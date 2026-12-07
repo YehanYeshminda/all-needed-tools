@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
-import { gsap, useGSAP } from '@/lib/gsap'
+import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings, type Settings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
@@ -295,7 +295,7 @@ function Single({ item, job, dropProps, dropClass, settings, actions }: SinglePr
     () => {
       if (!result) return
       gsap.fromTo('[data-anim="saved"]', { scale: 0.85 }, { scale: 1, ease: 'back.out(3)' })
-      gsap.fromTo('[data-anim="download"]', { scale: 0.95 }, { scale: 1, ease: 'back.out(3)' })
+      stamp('[data-anim="download"]')
     },
     { dependencies: [result?.url], scope: root },
   )

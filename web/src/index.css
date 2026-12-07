@@ -117,13 +117,19 @@
 [data-cat="Documents"] { --cat: #ff6b2c; --cat-fg: #111; }
 [data-cat="Developer"] { --cat: #19c37d; --cat-fg: #111; }
 
-/* Home page loops: they run on their own and never hold content back. Reduced motion stops them. */
+/* Loops: they run on their own and never hold content back. Reduced motion stops them. */
 @keyframes marquee { to { translate: -50% 0; } }
 @keyframes nudge { 50% { translate: 0 0.3rem; } }
 .marquee { animation: marquee 45s linear infinite; }
 .marquee:hover { animation-play-state: paused; }
 .nudge { animation: nudge 1.6s ease-in-out infinite; }
-.reduce-motion :is(.marquee, .nudge, .animate-ping) { animation: none; }
+/* "Working on it" bar: diagonal ink stripes running along while the server processes a file. */
+@keyframes stripes { to { background-position: 16px 0; } }
+.stripes {
+    background: linear-gradient(45deg, var(--foreground) 25%, transparent 25% 50%, var(--foreground) 50% 75%, transparent 75%) 0 0 / 16px 16px;
+    animation: stripes 0.5s linear infinite;
+}
+.reduce-motion :is(.marquee, .nudge, .animate-ping, .stripes) { animation: none; }
 
 @layer base {
   * {

@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { OFFLINE, statusMessage } from '@/lib/api'
-import { gsap, reducedMotion, useGSAP } from '@/lib/gsap'
+import { gsap, reducedMotion, stamp, useGSAP } from '@/lib/gsap'
 import { getSettings } from '@/lib/settings'
 
 type Format = 'png' | 'svg'
@@ -73,7 +73,7 @@ export default function QrGenerator() {
       }
       if (!hadQr.current) {
         gsap.fromTo('img', { scale: 0.92 }, { scale: 1, ease: 'back.out(2)' })
-        gsap.fromTo('[data-anim="download"]', { scale: 0.95 }, { scale: 1, ease: 'back.out(3)' })
+        stamp('[data-anim="download"]')
       }
       hadQr.current = true
     },

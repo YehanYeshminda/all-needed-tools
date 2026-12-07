@@ -1,12 +1,13 @@
 import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, type LucideIcon } from 'lucide-react'
-import { Fragment, useRef, type CSSProperties, type PointerEvent } from 'react'
+import { useRef } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
 import { MOD } from '@/components/search-command'
+import { SqueezeText } from '@/components/squeeze-text'
 import { StatusDot } from '@/components/top-bar'
 import { Button } from '@/components/ui/button'
 import { checkHealth, useHealth, useLimits } from '@/lib/api'
-import { gsap, reducedMotion, useGSAP } from '@/lib/gsap'
+import { gsap, useGSAP } from '@/lib/gsap'
 import { Link } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { APP_NAME, tools, toolsByCategory } from '@/tools'
@@ -26,7 +27,14 @@ export function Home() {
   return (
     <>
       <section className={cn(gutter, 'py-12 md:py-14')}>
-        <Headline />
+        {/* Letters near the mouse squeeze narrower along Archivo's width axis, then spring back. */}
+        <SqueezeText
+          lines={['File tools', 'without the', 'nonsense']}
+          label="File tools without the nonsense."
+          className={cn(display, 'text-[clamp(2.25rem,9vw,8.5rem)] leading-[0.86] tracking-[-0.035em]')}
+        >
+          <span className="text-[#2b4eff]">.</span>
+        </SqueezeText>
         <div className="mt-10 flex flex-wrap items-end justify-between gap-6 md:mt-11">
           <p className="max-w-[32rem] text-lg leading-snug md:text-[1.2rem]">
             {tools.length} free tools for images, PDFs and code. No sign-up, no watermarks. Files are processed in memory on a Rust server and never stored.
@@ -121,68 +129,6 @@ export function Home() {
         </span>
       </footer>
     </>
-  )
-}
-
-const LINES = ['File tools', 'without the', 'nonsense']
-type Letter = { el: HTMLElement; to: (width: number) => void }
-
-/** The poster headline. Letters near the mouse squeeze narrower along Archivo's width axis, then spring back. */
-function Headline() {
-  const ref = useRef<HTMLHeadingElement>(null)
-  const letters = useRef<Letter[]>([])
-  const centres = useRef<[number, number][]>([])
-
-  useGSAP(
-    () => {
-      letters.current = gsap.utils.toArray<HTMLElement>('[data-ch]').map((el) => ({ el, to: gsap.quickTo(el, '--w', { duration: 0.45 }) }))
-    },
-    { scope: ref },
-  )
-
-  // Measured when the pointer arrives (in page coordinates), so the squeeze itself doesn't move the targets.
-  const enter = () => {
-    centres.current = letters.current.map(({ el }) => {
-      const r = el.getBoundingClientRect()
-      return [r.left + r.width / 2 + scrollX, r.top + r.height / 2 + scrollY]
-    })
-  }
-  const move = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse' || reducedMotion()) return
-    letters.current.forEach(({ to }, i) => {
-      const [x, y] = centres.current[i] ?? [0, 0]
-      to(125 - 60 * Math.max(0, 1 - Math.hypot(e.pageX - x, e.pageY - y) / 260))
-    })
-  }
-  const leave = () => letters.current.forEach(({ to }) => to(125))
-
-  return (
-    <h1
-      ref={ref}
-      onPointerEnter={enter}
-      onPointerMove={move}
-      onPointerLeave={leave}
-      className={cn(display, 'text-[clamp(2.25rem,9vw,8.5rem)] leading-[0.86] tracking-[-0.035em]')}
-    >
-      <span className="sr-only">File tools without the nonsense.</span>
-      <span aria-hidden="true">
-        {LINES.map((line, i) => (
-          <Fragment key={line}>
-            {i > 0 && <br />}
-            {[...line].map((ch, j) =>
-              ch === ' ' ? (
-                ' '
-              ) : (
-                <span key={j} data-ch style={{ '--w': 125, fontStretch: 'calc(var(--w) * 1%)' } as CSSProperties}>
-                  {ch}
-                </span>
-              ),
-            )}
-          </Fragment>
-        ))}
-        <span className="text-[#2b4eff]">.</span>
-      </span>
-    </h1>
   )
 }
 

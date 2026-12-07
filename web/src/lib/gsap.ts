@@ -25,6 +25,18 @@ applyMotion()
 osReduce.addEventListener('change', applyMotion)
 subscribeSettings(applyMotion)
 
+/** The category colour in effect on an element (see [data-cat] in index.css), or its text colour outside one. */
+export const catColor = (el: Element) => getComputedStyle(el).getPropertyValue('--cat').trim() || getComputedStyle(el).color
+
+/** "Your result is here": the element jumps up-left onto a hard shadow in its category colour, then settles. */
+export function stamp(targets: gsap.TweenTarget) {
+  return gsap.fromTo(
+    targets,
+    { x: -5, y: -5, boxShadow: (_: number, el: Element) => `5px 5px 0 0 ${catColor(el)}` },
+    { x: 0, y: 0, boxShadow: (_: number, el: Element) => `0px 0px 0 0 ${catColor(el)}`, duration: 0.5, clearProps: 'transform,boxShadow' },
+  )
+}
+
 // Rule for this app: never hide or delay content. Animate only in response to something the
 // user did or a result arriving, keep it around 0.3s, and start from a visible state.
 export { Flip, gsap, useGSAP }

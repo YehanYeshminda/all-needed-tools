@@ -7,7 +7,7 @@ import { pad, Panel, Spec } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
-import { Flip, gsap, useGSAP } from '@/lib/gsap'
+import { catColor, Flip, gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
@@ -47,16 +47,19 @@ export default function PdfMerger() {
       if (!state) return
       flipState.current = null
       Flip.from(state, {
+        // The rows now, including new ones, so onEnter sees them (Flip only tracks what's in `state` otherwise).
+        targets: list.current?.querySelectorAll('[data-flip-id]'),
         duration: 0.3,
         ease: 'power3.inOut',
-        onEnter: (added) => gsap.fromTo(added, { autoAlpha: 0.4, x: -12 }, { autoAlpha: 1, x: 0, duration: 0.25 }),
+        // New rows flash in the tool's colour as they land.
+        onEnter: (added) => gsap.fromTo(added, { backgroundColor: (_: number, el: Element) => catColor(el) }, { backgroundColor: 'transparent', duration: 0.7, ease: 'power2.out', clearProps: 'backgroundColor' }),
       })
     },
     { dependencies: [items], scope: root },
   )
   useGSAP(
     () => {
-      if (result) gsap.fromTo('[data-anim="download"]', { scale: 0.95 }, { scale: 1, ease: 'back.out(3)' })
+      if (result) stamp('[data-anim="download"]')
     },
     { dependencies: [result], scope: root },
   )

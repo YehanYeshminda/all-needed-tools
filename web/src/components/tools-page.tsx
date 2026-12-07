@@ -54,8 +54,9 @@ export function ToolsSidebar() {
   )
 }
 
+// The black block behind the open tool is a pseudo-element that wipes in from the left (and out again).
 const sideLink =
-  'block px-2.5 py-2 text-sm outline-none hover:underline focus-visible:underline aria-[current=page]:bg-foreground aria-[current=page]:font-bold aria-[current=page]:text-background aria-[current=page]:no-underline'
+  'relative isolate block px-2.5 py-2 text-sm outline-none transition-colors duration-300 before:absolute before:inset-0 before:-z-10 before:origin-left before:scale-x-0 before:bg-foreground before:transition-transform before:duration-300 before:ease-out hover:underline focus-visible:underline aria-[current=page]:font-bold aria-[current=page]:text-background aria-[current=page]:no-underline aria-[current=page]:before:scale-x-100'
 
 function SideGroup({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
@@ -92,7 +93,8 @@ export function ToolTabs() {
           key={t.path}
           href={t.path}
           aria-current={path === t.path ? 'page' : undefined}
-          className="shrink-0 px-3.5 py-3 text-sm font-bold whitespace-nowrap outline-none hover:underline focus-visible:underline aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:no-underline"
+          // The open tool's tab rises out of the band's bottom edge.
+          className="relative isolate shrink-0 px-3.5 py-3 text-sm font-bold whitespace-nowrap outline-none transition-colors duration-300 before:absolute before:inset-0 before:-z-10 before:origin-bottom before:scale-y-0 before:bg-background before:transition-transform before:duration-300 before:ease-out hover:underline focus-visible:underline aria-[current=page]:text-foreground aria-[current=page]:no-underline aria-[current=page]:before:scale-y-100"
         >
           {t.name}
         </Link>

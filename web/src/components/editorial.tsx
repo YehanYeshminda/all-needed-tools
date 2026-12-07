@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
+import { SqueezeText } from '@/components/squeeze-text'
 import { cn } from '@/lib/utils'
 
 // The app's page language (the "poster" look): heavy wide uppercase titles, mono labels, ink rules, flat colour blocks.
@@ -22,15 +23,16 @@ type BandProps = Omit<ComponentProps<'section'>, 'title'> & {
 
 /**
  * A page's full-width header block, in its category's colour (data-cat) or ink.
- * Children go along its bottom edge (the tool tabs on narrow screens).
+ * Children go along its bottom edge (the tool tabs on narrow screens). Its colour glides to the
+ * next tool's when you switch, and the title squeezes under the mouse.
  */
 export function Band({ kicker, title, description, meta, action, children, className, ...props }: BandProps) {
   return (
-    <section className={cn('bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))]', className)} {...props}>
+    <section className={cn('group/band bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))] transition-colors duration-300', className)} {...props}>
       <div className={cn(gutter, 'flex items-start justify-between gap-5 pt-7 pb-6')}>
         <div className="min-w-0 space-y-3">
           <p className={cn(eyebrow, 'flex items-center gap-2')}>{kicker}</p>
-          <h1 className={cn(display, 'text-[clamp(2rem,5vw,4.5rem)] leading-[0.9] tracking-[-0.03em] text-balance')}>{title}</h1>
+          <SqueezeText key={title} lines={[title]} label={title} className={cn(display, 'text-[clamp(2rem,5vw,4.5rem)] leading-[0.9] tracking-[-0.03em] text-balance')} />
           <p className="max-w-3xl text-pretty md:text-[1.05rem]">
             {description}
             {meta && <span className="ml-2 font-mono text-xs whitespace-nowrap uppercase">{meta}</span>}

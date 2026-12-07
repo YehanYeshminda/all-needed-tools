@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError, upload, useLimits } from '@/lib/api'
-import { gsap, useGSAP } from '@/lib/gsap'
+import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
@@ -48,12 +48,8 @@ export default function JsonFormatter() {
     () => {
       if (attempt.n === 0) return
       if (attempt.ok) {
-        // Success: a green glow fades off the output.
-        gsap.fromTo(
-          '#json-output',
-          { boxShadow: '0 0 0 4px rgb(16 185 129 / 0.45)' },
-          { boxShadow: '0 0 0 0px rgb(16 185 129 / 0)', duration: 0.6, ease: 'power2.out', clearProps: 'boxShadow' },
-        )
+        // Success: the output gets the "result is here" stamp.
+        stamp('#json-output')
       } else {
         // Error: the message shakes so you notice it even when it was already showing.
         gsap.fromTo('[role="alert"]', { x: -8 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.35)' })

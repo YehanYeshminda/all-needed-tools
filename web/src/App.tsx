@@ -40,7 +40,12 @@ export default function App() {
               title={tool.name}
               description={tool.description}
               meta={tool.limit && limits && `Up to ${tool.limit(limits)}`}
-              action={<PinButton tool={tool} className="size-10 border-2 border-current hover:bg-transparent hover:text-current" />}
+              action={
+                <div className="flex shrink-0 items-start gap-5">
+                  <tool.icon aria-hidden strokeWidth={1.75} className="hidden size-14 transition-transform duration-300 ease-out group-hover/band:-rotate-12 group-hover/band:scale-110 sm:block" />
+                  <PinButton tool={tool} className="size-10 border-2 border-current hover:bg-transparent hover:text-current" />
+                </div>
+              }
             >
               <ToolTabs />
             </Band>
