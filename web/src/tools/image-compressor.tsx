@@ -1,10 +1,10 @@
 import { zipSync } from 'fflate'
 import { Download, FileArchive, Plus, RotateCcw, X } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { pad, Panel, Spec } from '@/components/editorial'
+import { eyebrow, pad, Panel, Spec } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -22,22 +22,25 @@ export const WIDTHS = ['3840', '2560', '1920', '1280', '800']
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const PARALLEL = 3 // the server runs 4 compressions at once
 
-type Item = { id: string; file: File; url: string }
+type Opts = Settings['image']
+/** `own` is set when this image has its own output settings instead of the shared ones. */
+type Item = { id: string; file: File; url: string; own?: Opts }
 type Result = { url: string; size: number; ext: string; blob: Blob }
 /** One compression of an item. `sig` is the settings it was made with, so changing a setting redoes it. */
 type Job = { sig: string; status: 'working' | 'done' | 'error'; sent: number; result?: Result; error?: string }
 
 const outName = (file: File, ext: string) => `${file.name.replace(/\.[^.]+$/, '')}-compressed.${ext}`
+const sigOf = (o: Opts) => `${o.format}|${o.quality}|${o.maxWidth}`
+// PNG output (or keeping PNG/GIF as they are) is lossless, so quality doesn't apply.
+const isPng = (o: Opts, items: Item[]) => o.format === 'png' || (o.format === 'same' && items.every((i) => /png|gif/.test(i.file.type)))
 
 export default function ImageCompressor() {
   const limits = useLimits()
-  const [defaults] = useState(() => getSettings().image)
   const [items, setItems] = useState<Item[]>([])
   const [jobs, setJobs] = useState<Record<string, Job>>({})
-  const [format, setFormat] = useState<Settings['image']['format']>(defaults.format)
-  const [quality, setQuality] = useState(defaults.quality)
-  const [qualityDraft, setQualityDraft] = useState(defaults.quality)
-  const [maxWidth, setMaxWidth] = useState(defaults.maxWidth)
+  const [opts, setOpts] = useState<Opts>(() => getSettings().image)
+  const [selected, setSelected] = useState<string>()
+  const optsOf = (i: Item) => i.own ?? opts
 
   function add(files: File[]) {
     const images = files.filter((f) => accepts(ACCEPT, f))
@@ -53,14 +56,23 @@ export default function ImageCompressor() {
   const drop = useDropTarget(add)
 
   function remove(id: string) {
-    setItems((prev) => prev.filter((i) => i.id !== id))
+    const rest = items.filter((i) => i.id !== id)
+    // Down to one image: its own settings become the settings, so its result is kept.
+    if (rest.length === 1 && rest[0].own) {
+      setOpts(rest[0].own)
+      rest[0] = { ...rest[0], own: undefined }
+    }
+    setItems(rest)
     setJobs((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)))
   }
 
-  // (Re)compress every image that has no result for the current settings, a few at a time.
-  // Adding or removing images restarts the ones in flight; finished ones are kept.
-  const sig = `${format}|${quality}|${maxWidth}`
-  const ids = items.map((i) => i.id).join()
+  // Changing an image back to the shared settings means it follows them again.
+  const setOwn = (id: string, own?: Opts) =>
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, own: own && sigOf(own) !== sigOf(opts) ? own : undefined } : i)))
+
+  // (Re)compress every image that has no result for its settings (its own, or the shared ones), a few at a time.
+  // Adding or removing images, or changing settings, restarts the ones in flight; finished ones are kept.
+  const plan = items.map((i) => `${i.id}:${sigOf(optsOf(i))}`).join()
   const jobsNow = useRef(jobs)
   useEffect(() => {
     jobsNow.current = jobs
@@ -68,19 +80,16 @@ export default function ImageCompressor() {
   useEffect(() => {
     const todo = items.filter((i) => {
       const job = jobsNow.current[i.id]
-      return !(job?.sig === sig && job.status !== 'working')
+      return !(job?.sig === sigOf(optsOf(i)) && job.status !== 'working')
     })
     if (!todo.length) return
     const ctrl = new AbortController()
-    const params = new URLSearchParams({ quality: String(quality) })
-    if (format !== 'same') params.set('format', format)
-    if (maxWidth !== 'original') params.set('max_width', maxWidth)
     const patch = (id: string, change: Partial<Job>) => setJobs((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...change } } : prev))
 
     // The old result stays on screen until the new one replaces it.
     setJobs((prev) => {
       const next = { ...prev }
-      for (const { id } of todo) next[id] = { sig, status: 'working', sent: 0, result: prev[id]?.result }
+      for (const i of todo) next[i.id] = { sig: sigOf(optsOf(i)), status: 'working', sent: 0, result: prev[i.id]?.result }
       return next
     })
     const queue = [...todo]
@@ -88,6 +97,10 @@ export default function ImageCompressor() {
       while (!ctrl.signal.aborted) {
         const item = queue.shift()
         if (!item) return
+        const o = optsOf(item)
+        const params = new URLSearchParams({ quality: String(o.quality) })
+        if (o.format !== 'same') params.set('format', o.format)
+        if (o.maxWidth !== 'original') params.set('max_width', o.maxWidth)
         try {
           const blob = await upload(`/api/image/compress?${params}`, item.file, {
             signal: ctrl.signal,
@@ -103,9 +116,9 @@ export default function ImageCompressor() {
     }
     for (let i = 0; i < PARALLEL; i++) worker()
     return () => ctrl.abort()
-    // Keyed on the list of ids and the settings only: progress updates must not restart the run.
+    // Keyed on the images and their settings only: progress updates must not restart the run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, sig])
+  }, [plan])
 
   // Free object URLs once nothing on screen uses them.
   const live = useRef(new Set<string>())
@@ -128,54 +141,7 @@ export default function ImageCompressor() {
     )
   }
 
-  const outIsPng = format === 'png' || (format === 'same' && items.every((i) => /png|gif/.test(i.file.type)))
-  const settings = (
-    <FieldGroup>
-      <Field>
-        <FieldLabel>Output format</FieldLabel>
-        <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={format} onValueChange={(v) => v && setFormat(v as typeof format)}>
-          <ToggleGroupItem value="same" className="flex-1">Same</ToggleGroupItem>
-          <ToggleGroupItem value="jpeg" className="flex-1">JPEG</ToggleGroupItem>
-          <ToggleGroupItem value="png" className="flex-1">PNG</ToggleGroupItem>
-          <ToggleGroupItem value="webp" className="flex-1">WebP</ToggleGroupItem>
-        </ToggleGroup>
-        <FieldDescription>WebP is usually the smallest. PNG is lossless.</FieldDescription>
-      </Field>
-      {!outIsPng && (
-        <Field>
-          <div className="flex items-center justify-between">
-            <FieldLabel>Quality</FieldLabel>
-            <span className="text-sm tabular-nums text-muted-foreground">{qualityDraft}</span>
-          </div>
-          <Slider
-            min={1}
-            max={100}
-            step={1}
-            value={[qualityDraft]}
-            onValueChange={([v]) => setQualityDraft(v)}
-            onValueCommit={([v]) => setQuality(v)}
-            aria-label="Quality"
-          />
-          <FieldDescription>70–80 looks the same as the original for most photos.</FieldDescription>
-        </Field>
-      )}
-      <Field>
-        <FieldLabel htmlFor="max-width">Max width</FieldLabel>
-        <Select value={maxWidth} onValueChange={setMaxWidth}>
-          <SelectTrigger id="max-width" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="original">Keep original size</SelectItem>
-            {WIDTHS.map((w) => (
-              <SelectItem key={w} value={w}>{w} px wide</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <FieldDescription>Smaller images never get enlarged.</FieldDescription>
-      </Field>
-    </FieldGroup>
-  )
+  const settings = <OutputSettings value={opts} onChange={setOpts} png={isPng(opts, items)} />
   const actions = (
     // Secondary actions, side by side under the main button.
     <div className="grid grid-cols-2 gap-2">
@@ -215,6 +181,8 @@ export default function ImageCompressor() {
   const after = done.reduce((n, i) => n + jobs[i.id].result!.size, 0)
   const saved = before ? Math.round((1 - after / before) * 100) : 0
   const working = finished < items.length
+  // The image shown under the list: the one clicked last, or the first.
+  const current = items.find((i) => i.id === selected) ?? items[0]
 
   async function downloadZip() {
     const files: Record<string, Uint8Array> = {}
@@ -235,22 +203,59 @@ export default function ImageCompressor() {
 
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <Panel
-        label={`Images · ${pad(items.length)}`}
-        aside={
-          <span aria-live="polite" className="font-mono text-xs text-muted-foreground">
-            {working ? `${finished} of ${items.length} done` : 'All done'}
-          </span>
-        }
-        {...drop.props}
-        className={dropClass}
-      >
-        <ol className="-mt-5">
-          {items.map((item, i) => (
-            <Row key={item.id} n={i + 1} item={item} job={jobs[item.id]} onRemove={() => remove(item.id)} />
-          ))}
-        </ol>
-      </Panel>
+      <div className="min-w-0 space-y-10">
+        <Panel
+          label={`Images · ${pad(items.length)}`}
+          aside={
+            <span aria-live="polite" className="font-mono text-xs text-muted-foreground">
+              {working ? `${finished} of ${items.length} done` : 'All done'}
+            </span>
+          }
+          {...drop.props}
+          className={dropClass}
+        >
+          {/* A long batch scrolls inside, so the selected image's panel stays close by. */}
+          <ol className="-mt-5 max-h-[26rem] overflow-y-auto">
+            {items.map((item, i) => (
+              <Row
+                key={item.id}
+                n={i + 1}
+                item={item}
+                job={jobs[item.id]}
+                selected={item === current}
+                onSelect={() => setSelected(item.id)}
+                onRemove={() => remove(item.id)}
+              />
+            ))}
+          </ol>
+        </Panel>
+
+        {/* The selected image: its own output settings, then its before/after. */}
+        <Panel
+          label={`Image ${pad(items.indexOf(current) + 1)}`}
+          aside={
+            <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={current.file.name}>
+              {current.file.name}
+            </span>
+          }
+        >
+          <div className="@container space-y-4">
+            <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className={eyebrow}>{current.own ? 'Custom settings' : 'Same as all images'}</p>
+              {current.own ? (
+                <Button variant="outline" size="sm" onClick={() => setOwn(current.id)}>
+                  <RotateCcw />
+                  Use all-images settings
+                </Button>
+              ) : (
+                <p className="text-sm text-muted-foreground">Change anything here to set this image apart.</p>
+              )}
+            </div>
+            <OutputSettings value={optsOf(current)} onChange={(o) => setOwn(current.id, o)} png={isPng(optsOf(current), [current])} compact />
+          </div>
+          <Preview key={current.id} item={current} job={jobs[current.id]} />
+        </Panel>
+      </div>
 
       {/* Stays in view while a long list scrolls. */}
       <aside className="space-y-10 lg:sticky lg:top-20 lg:self-start">
@@ -281,8 +286,79 @@ export default function ImageCompressor() {
 // A green poster chip, like the Developer category block.
 const savedColor = 'bg-[#19c37d] px-1.5 py-0.5 font-bold text-[#111]'
 
+/** Format, quality and max width. `compact` lays them out in a row (when there's room) without the hints. */
+function OutputSettings({ value, onChange, png, compact }: { value: Opts; onChange: (o: Opts) => void; png: boolean; compact?: boolean }) {
+  const id = useId()
+  // The slider moves freely; the setting (and a new compression) only changes when it's let go.
+  const [draft, setDraft] = useState<number>()
+  const set = (change: Partial<Opts>) => onChange({ ...value, ...change })
+  return (
+    <FieldGroup className={cn(compact && '@2xl:grid @2xl:grid-cols-3 @2xl:items-start @2xl:gap-6 [&_[data-slot=field-description]]:hidden')}>
+      <Field>
+        <FieldLabel>Output format</FieldLabel>
+        <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={value.format} onValueChange={(v) => v && set({ format: v as Opts['format'] })}>
+          <ToggleGroupItem value="same" className="flex-1">Same</ToggleGroupItem>
+          <ToggleGroupItem value="jpeg" className="flex-1">JPEG</ToggleGroupItem>
+          <ToggleGroupItem value="png" className="flex-1">PNG</ToggleGroupItem>
+          <ToggleGroupItem value="webp" className="flex-1">WebP</ToggleGroupItem>
+        </ToggleGroup>
+        <FieldDescription>WebP is usually the smallest. PNG is lossless.</FieldDescription>
+      </Field>
+      {!png && (
+        <Field>
+          <div className="flex items-center justify-between">
+            <FieldLabel>Quality</FieldLabel>
+            <span className="text-sm tabular-nums text-muted-foreground">{draft ?? value.quality}</span>
+          </div>
+          <Slider
+            min={1}
+            max={100}
+            step={1}
+            value={[draft ?? value.quality]}
+            onValueChange={([v]) => setDraft(v)}
+            onValueCommit={([v]) => (setDraft(undefined), set({ quality: v }))}
+            aria-label="Quality"
+          />
+          <FieldDescription>70–80 looks the same as the original for most photos.</FieldDescription>
+        </Field>
+      )}
+      <Field>
+        <FieldLabel htmlFor={id}>Max width</FieldLabel>
+        <Select value={value.maxWidth} onValueChange={(maxWidth) => set({ maxWidth })}>
+          <SelectTrigger id={id} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="original">Keep original size</SelectItem>
+            {WIDTHS.map((w) => (
+              <SelectItem key={w} value={w}>{w} px wide</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldDescription>Smaller images never get enlarged.</FieldDescription>
+      </Field>
+    </FieldGroup>
+  )
+}
+
 // The preview is as big as fits on screen under the page header, never taller.
 const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'
+
+/** The image in a frame exactly its shape: before/after once there's a result, the original until then. */
+function Preview({ item, job }: { item: Item; job?: Job }) {
+  const [ratio, setRatio] = useState(0)
+  useEffect(() => {
+    const img = new Image()
+    img.onload = () => setRatio(img.naturalWidth / img.naturalHeight)
+    img.src = item.url
+  }, [item.url])
+  const frame = ratio ? { aspectRatio: String(ratio), width: `min(100%, calc((${PREVIEW_HEIGHT}) * ${ratio}))` } : { height: `calc(${PREVIEW_HEIGHT})` }
+  return (
+    <div className={cn('mx-auto transition-opacity', job?.status === 'working' && 'opacity-70')} style={frame}>
+      {job?.result ? <Compare before={item.url} after={job.result.url} /> : <img src={item.url} alt="Original" className="size-full rounded-lg object-contain" />}
+    </div>
+  )
+}
 
 type SingleProps = { item: Item; job?: Job; dropProps: object; dropClass: string; settings: ReactNode; actions: ReactNode }
 
@@ -301,15 +377,6 @@ function Single({ item, job, dropProps, dropClass, settings, actions }: SinglePr
   )
   const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
 
-  // The image's shape, so the frame can be exactly as wide as the image is at that height.
-  const [ratio, setRatio] = useState(0)
-  useEffect(() => {
-    const img = new Image()
-    img.onload = () => setRatio(img.naturalWidth / img.naturalHeight)
-    img.src = item.url
-  }, [item.url])
-  const frame = ratio ? { aspectRatio: String(ratio), width: `min(100%, calc((${PREVIEW_HEIGHT}) * ${ratio}))` } : { height: `calc(${PREVIEW_HEIGHT})` }
-
   return (
     <div ref={root} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
       <Panel
@@ -322,9 +389,7 @@ function Single({ item, job, dropProps, dropClass, settings, actions }: SinglePr
         {...dropProps}
         className={dropClass}
       >
-        <div className={cn('mx-auto transition-opacity', job?.status === 'working' && 'opacity-70')} style={frame}>
-          {result ? <Compare before={item.url} after={result.url} /> : <img src={item.url} alt="Original" className="size-full rounded-lg object-contain" />}
-        </div>
+        <Preview item={item} job={job} />
         {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" />}
         {job?.error && (
           <p role="alert" className="text-sm text-destructive">
@@ -377,8 +442,10 @@ function Single({ item, job, dropProps, dropClass, settings, actions }: SinglePr
   )
 }
 
-/** One image in a batch: number, thumbnail, sizes, progress, and its own download. */
-function Row({ n, item, job, onRemove }: { n: number; item: Item; job?: Job; onRemove: () => void }) {
+type RowProps = { n: number; item: Item; job?: Job; selected: boolean; onSelect: () => void; onRemove: () => void }
+
+/** One image in a batch: number, thumbnail, sizes, progress, and its own download. Click it to show it under the list. */
+function Row({ n, item, job, selected, onSelect, onRemove }: RowProps) {
   const result = job?.result
   const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
   const root = useRef<HTMLLIElement>(null)
@@ -393,14 +460,25 @@ function Row({ n, item, job, onRemove }: { n: number; item: Item; job?: Job; onR
   )
 
   return (
-    <li ref={root} className="grid grid-cols-[1.75rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b py-3">
-      <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(n)}</span>
+    <li ref={root} className="relative grid grid-cols-[1.75rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b py-3">
+      {/* The selected image's number turns into a block of the category colour. */}
+      <span className={cn('justify-self-start px-1 py-0.5 font-mono text-xs tabular-nums transition-colors duration-200', selected ? 'bg-(--cat) text-(--cat-fg)' : 'text-muted-foreground')}>
+        {pad(n)}
+      </span>
       <img src={item.url} alt="" className="size-10 rounded-md bg-muted object-cover" />
       <div className="min-w-0 space-y-1">
         <div className="flex items-baseline gap-3">
-          <p className="min-w-0 flex-1 truncate text-sm font-medium" title={item.file.name}>
+          {/* The button covers the whole row. */}
+          <button
+            type="button"
+            onClick={onSelect}
+            aria-current={selected || undefined}
+            title={item.file.name}
+            className={cn('min-w-0 flex-1 cursor-pointer truncate text-left text-sm outline-none after:absolute after:inset-0 hover:underline focus-visible:underline', selected ? 'font-bold' : 'font-medium')}
+          >
             {item.file.name}
-          </p>
+          </button>
+          {item.own && <span className="shrink-0 border border-current px-1 font-mono text-[0.65rem] uppercase">Custom</span>}
           {result && saved > 0 && (
             <span data-anim="saved" className={cn('inline-block shrink-0 font-mono text-sm tabular-nums', savedColor)}>
               −{saved}%
@@ -420,7 +498,8 @@ function Row({ n, item, job, onRemove }: { n: number; item: Item; job?: Job; onR
           </p>
         )}
       </div>
-      <div className="flex">
+      {/* Above the row-wide button so they can be clicked on their own. */}
+      <div className="relative z-10 flex">
         {result ? (
           <Button variant="ghost" size="icon-sm" asChild>
             <a href={result.url} download={outName(item.file, result.ext)} aria-label={`Download ${item.file.name}`}>
