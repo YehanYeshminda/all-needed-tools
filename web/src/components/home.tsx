@@ -125,33 +125,36 @@ export function Home() {
 }
 
 const LINES = ['File tools', 'without the', 'nonsense']
-type Letter = { el: HTMLElement; x: number; y: number; to: (width: number) => void }
+type Letter = { el: HTMLElement; to: (width: number) => void }
 
 /** The poster headline. Letters near the mouse squeeze narrower along Archivo's width axis, then spring back. */
 function Headline() {
   const ref = useRef<HTMLHeadingElement>(null)
   const letters = useRef<Letter[]>([])
+  const centres = useRef<[number, number][]>([])
 
   useGSAP(
     () => {
-      letters.current = gsap.utils.toArray<HTMLElement>('[data-ch]').map((el) => ({ el, x: 0, y: 0, to: gsap.quickTo(el, '--w', { duration: 0.45 }) }))
+      letters.current = gsap.utils.toArray<HTMLElement>('[data-ch]').map((el) => ({ el, to: gsap.quickTo(el, '--w', { duration: 0.45 }) }))
     },
     { scope: ref },
   )
 
   // Measured when the pointer arrives (in page coordinates), so the squeeze itself doesn't move the targets.
   const enter = () => {
-    for (const l of letters.current) {
-      const r = l.el.getBoundingClientRect()
-      l.x = r.left + r.width / 2 + scrollX
-      l.y = r.top + r.height / 2 + scrollY
-    }
+    centres.current = letters.current.map(({ el }) => {
+      const r = el.getBoundingClientRect()
+      return [r.left + r.width / 2 + scrollX, r.top + r.height / 2 + scrollY]
+    })
   }
   const move = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || reducedMotion()) return
-    for (const l of letters.current) l.to(125 - 60 * Math.max(0, 1 - Math.hypot(e.pageX - l.x, e.pageY - l.y) / 260))
+    letters.current.forEach(({ to }, i) => {
+      const [x, y] = centres.current[i] ?? [0, 0]
+      to(125 - 60 * Math.max(0, 1 - Math.hypot(e.pageX - x, e.pageY - y) / 260))
+    })
   }
-  const leave = () => letters.current.forEach((l) => l.to(125))
+  const leave = () => letters.current.forEach(({ to }) => to(125))
 
   return (
     <h1
