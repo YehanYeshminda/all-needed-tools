@@ -70,3 +70,13 @@ export function Spec({ label, children, className, valueClassName }: { label: Re
 
 /** "01", "02"… */
 export const pad = (n: number) => String(n).padStart(2, '0')
+
+/** A slim section heading for screen-sized tools: mono label on the left, a note on the right. */
+export function Head({ label, children }: { label: string; children?: ReactNode }) {
+  return (
+    <header className="flex min-h-7 items-center justify-between gap-3 border-b-2 border-foreground pb-1.5">
+      <h2 className={eyebrow}>{label}</h2>
+      <span className="flex min-w-0 items-center gap-3 font-mono text-xs text-muted-foreground">{children}</span>
+    </header>
+  )
+}

@@ -1,10 +1,10 @@
 import { zipSync } from 'fflate'
 import { Download, FileArchive, Plus, RotateCcw, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { display, eyebrow, pad } from '@/components/editorial'
+import { display, Head, pad } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -394,19 +394,6 @@ const stripAction =
 
 // A green poster chip, like the Developer category block.
 const savedColor = 'bg-[#19c37d] font-bold text-[#111]'
-
-// The preview is as big as fits on screen under the page header, never taller. (Resize & convert uses it.)
-export const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'
-
-/** A slim section heading: mono label on the left, a note on the right. */
-function Head({ label, children }: { label: string; children?: ReactNode }) {
-  return (
-    <header className="flex min-h-7 items-center justify-between gap-3 border-b-2 border-foreground pb-1.5">
-      <h2 className={eyebrow}>{label}</h2>
-      <span className="flex min-w-0 items-center gap-3 font-mono text-xs text-muted-foreground">{children}</span>
-    </header>
-  )
-}
 
 const formatHint: Record<Opts['format'], string> = {
   same: 'Each image keeps the format it has.',
