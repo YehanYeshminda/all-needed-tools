@@ -6,6 +6,7 @@ mod office;
 mod password;
 mod pdf;
 mod qr;
+mod slides;
 mod text;
 
 use std::{sync::OnceLock, time::Instant};

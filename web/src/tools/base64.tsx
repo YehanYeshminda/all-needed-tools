@@ -225,7 +225,7 @@ export default function Base64() {
           )}
           <FieldDescription className="text-xs">
             {mode === 'decode'
-              ? 'Takes standard or URL-safe Base64, with or without = at the end, or a whole data: URL. Pictures, PDFs, Word documents, spreadsheets, audio and video show here; any other file is named by what it is, ready to download.'
+              ? 'Takes standard or URL-safe Base64, with or without = at the end, or a whole data: URL. Pictures, PDFs, Word documents, spreadsheets, slide decks, audio and video show here; any other file is named by what it is, ready to download.'
               : dataUrl
                 ? 'Starts with data:<type>;base64, so it can go straight into HTML or CSS.'
                 : urlSafe

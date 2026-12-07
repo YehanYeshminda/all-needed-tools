@@ -1,4 +1,4 @@
-//! A look inside Word documents and spreadsheets, as plain data the page draws itself (so nothing in the file runs).
+//! A look inside Word documents, spreadsheets and slide decks, as plain data the page draws itself (so nothing in the file runs).
 
 use std::{
     collections::HashMap,
@@ -7,26 +7,30 @@ use std::{
 
 use axum::{Json, body::Bytes, http::StatusCode};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use calamine::{DataRef, Reader, Sheets};
+use calamine::{Data, Reader, Sheets};
 use roxmltree::{Document, Node, ParsingOptions};
 use serde::Serialize;
 use serde_json::{Value, json};
 use zip::ZipArchive;
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// Unpacked, a file may be this big at most: a few MB that unpack to gigabytes are refused before they're read.
 const MAX_UNPACKED: u128 = 256 << 20;
 /// Paragraphs and tables shown, and the pictures' total size.
 const MAX_BLOCKS: usize = 5000;
-const MAX_PICTURES: usize = 20 << 20;
+pub(crate) const MAX_PICTURES: usize = 20 << 20;
+/// An .xls workbook's sheets may hold this many cells between them, counting the empty ones inside each sheet's used area.
+const MAX_XLS_CELLS: u64 = 3_000_000;
+const UNSUPPORTED: &str = "Previews work for Word documents (.docx), Excel spreadsheets (.xlsx, .xlsb, .xls) and PowerPoint decks (.pptx).";
 /// Of each sheet, this many rows and columns from the first used cell, and this many sheets.
 const MAX_ROWS: u32 = 500;
 const MAX_COLS: u32 = 50;
 const MAX_SHEETS: usize = 20;
 
-/// POST /api/document/preview — body is a .docx, .xlsx or .xlsb file.
-/// `{kind: "document", blocks, truncated}` or `{kind: "spreadsheet", sheets: [{name, first_row, first_col, rows, more_rows, more_cols}], more_sheets}`.
+/// POST /api/document/preview — body is a .docx, .xlsx, .xlsb, .xls or .pptx file.
+/// `{kind: "document", blocks, truncated}`, `{kind: "spreadsheet", sheets: [{name, first_row, first_col, rows, more_rows, more_cols}], more_sheets}`
+/// or `{kind: "slides", ratio, slides: [{background, picture, hidden, shapes}], more_slides}`.
 pub async fn preview(body: Bytes) -> (StatusCode, Json<Value>) {
     match tokio::task::spawn_blocking(move || read(&body)).await {
         Ok(Ok(v)) => (StatusCode::OK, Json(v)),
@@ -36,7 +40,9 @@ pub async fn preview(body: Bytes) -> (StatusCode, Json<Value>) {
 }
 
 fn read(bytes: &[u8]) -> Result<Value, String> {
-    const UNSUPPORTED: &str = "Previews work for Word documents (.docx) and Excel spreadsheets (.xlsx, .xlsb).";
+    if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
+        return old_excel(bytes);
+    }
     let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| UNSUPPORTED)?;
     // Entries read from the archive stop at their declared size, so the declared sizes bound what unpacking costs.
     let unpacked = (0..zip.len()).map(|i| zip.by_index_raw(i).map_or(u64::MAX, |f| f.size())).fold(0, u64::saturating_add);
@@ -46,12 +52,15 @@ fn read(bytes: &[u8]) -> Result<Value, String> {
     if zip.index_for_name("word/document.xml").is_some() {
         return word(&mut zip);
     }
+    if zip.index_for_name("ppt/presentation.xml").is_some() {
+        return crate::slides::deck(&mut zip);
+    }
+    // .xlsx and .xlsb are read cell by cell, stopping once there's enough.
     match calamine::open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(|_| UNSUPPORTED)? {
-        // ponytail: .xls and .ods only open as whole sheets, which a tiny file can make gigabytes big; add them with a size check.
         Sheets::Xlsx(mut book) => Ok(sheets(book.sheet_names(), |name, add| {
             let mut cells = book.worksheet_cells_reader(name).map_err(|e| e.to_string())?;
             while let Some(cell) = cells.next_cell().map_err(|e| e.to_string())? {
-                if !add(cell.get_position(), show(cell.get_value())) {
+                if !add(cell.get_position(), show(cell.get_value().clone().into())) {
                     break;
                 }
             }
@@ -60,14 +69,89 @@ fn read(bytes: &[u8]) -> Result<Value, String> {
         Sheets::Xlsb(mut book) => Ok(sheets(book.sheet_names(), |name, add| {
             let mut cells = book.worksheet_cells_reader(name).map_err(|e| e.to_string())?;
             while let Some(cell) = cells.next_cell().map_err(|e| e.to_string())? {
-                if !add(cell.get_position(), show(cell.get_value())) {
+                if !add(cell.get_position(), show(cell.get_value().clone().into())) {
                     break;
                 }
             }
             Ok(())
         })),
+        // ponytail: .ods opens as whole sheets too, with no record scan to size them first; add one if it's asked for.
         _ => Err(UNSUPPORTED.into()),
     }
+}
+
+/// An old .xls workbook. calamine builds every sheet as a full grid when it opens one, and a few KB can claim a grid of
+/// billions of cells, so the cell records are sized up first, the way calamine will read them.
+fn old_excel(bytes: &[u8]) -> Result<Value, String> {
+    const UNREADABLE: &str = "This Excel file couldn't be read.";
+    let mut cfb = cfb::CompoundFile::open(Cursor::new(bytes)).map_err(|_| UNSUPPORTED)?;
+    let name = if cfb.exists("Workbook") { "Workbook" } else { "Book" };
+    let mut stream = vec![];
+    cfb.open_stream(name).and_then(|mut s| s.read_to_end(&mut stream)).map_err(|_| UNREADABLE)?;
+    if xls_cells(&stream) > MAX_XLS_CELLS {
+        return Err("This workbook's sheets are too big to preview.".into());
+    }
+    let Sheets::Xls(mut book) = calamine::open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(|_| UNREADABLE)? else {
+        return Err(UNSUPPORTED.into());
+    };
+    Ok(sheets(book.sheet_names(), |name, add| {
+        let range = book.worksheet_range(name).map_err(|e| e.to_string())?;
+        let (top, left) = range.start().unwrap_or((0, 0));
+        for (r, c, value) in range.used_cells() {
+            if !add((top + r as u32, left + c as u32), show(value.clone())) {
+                break;
+            }
+        }
+        Ok(())
+    }))
+}
+
+/// How many cells calamine's grids for an .xls workbook stream would hold, all sheets together: each sheet's area from
+/// its first to its last cell. Read like calamine reads it: the sheet list from the first part, then each sheet from
+/// where the list says it starts to its end, leaving out embedded charts.
+fn xls_cells(stream: &[u8]) -> u64 {
+    // (type, data) of each record from `at`, until the stream runs out.
+    let records = |mut at: usize| {
+        std::iter::from_fn(move || {
+            let head = stream.get(at..at + 4)?;
+            let (kind, len) = (u16::from_le_bytes([head[0], head[1]]), u16::from_le_bytes([head[2], head[3]]) as usize);
+            let data = stream.get(at + 4..at + 4 + len)?;
+            at += 4 + len;
+            Some((kind, data))
+        })
+    };
+    let u16_at = |d: &[u8], i: usize| u32::from(u16::from_le_bytes([d[i], d[i + 1]]));
+    let starts = records(0).take_while(|(kind, _)| *kind != 0x000A).filter(|(kind, d)| *kind == 0x0085 && d.len() >= 4).map(|(_, d)| u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as usize);
+    starts
+        .map(|start| {
+            let (mut seen_bof, mut depth) = (false, 0usize);
+            let mut area: Option<(u32, u32, u32, u32)> = None; // top, bottom, left, right
+            for (kind, d) in records(start) {
+                if depth > 0 {
+                    match kind {
+                        0x0809 => depth += 1,
+                        0x000A => depth -= 1,
+                        _ => {}
+                    }
+                    continue;
+                }
+                match kind {
+                    0x0809 if seen_bof => depth = 1,
+                    0x0809 => seen_bof = true,
+                    0x000A => break,
+                    // Number, Label, RString, BoolErr, Rk, LabelSst, Formula; MulRk spans columns to the one in its last 2 bytes.
+                    0x0203 | 0x0204 | 0x00D6 | 0x0205 | 0x027E | 0x00FD | 0x0006 | 0x00BD if d.len() >= 6 => {
+                        let (row, first) = (u16_at(d, 0), u16_at(d, 2));
+                        let last = if kind == 0x00BD { u16_at(d, d.len() - 2) } else { first };
+                        let (top, bottom, left, right) = area.unwrap_or((row, row, first, first));
+                        area = Some((top.min(row), bottom.max(row), left.min(first.min(last)), right.max(first.max(last))));
+                    }
+                    _ => {}
+                }
+            }
+            area.map_or(0, |(top, bottom, left, right)| u64::from(bottom - top + 1) * u64::from(right - left + 1))
+        })
+        .fold(0, u64::saturating_add)
 }
 
 // ---- Spreadsheets ----
@@ -119,17 +203,16 @@ fn sheets(names: Vec<String>, mut cells: impl FnMut(&str, &mut dyn FnMut((u32, u
 }
 
 /// A cell as Excel would show it, near enough: dates as dates, no floating-point noise.
-fn show(value: &DataRef) -> String {
+fn show(value: Data) -> String {
     match value {
-        DataRef::Empty => String::new(),
-        DataRef::Bool(b) => (if *b { "TRUE" } else { "FALSE" }).into(),
-        DataRef::Float(f) => {
+        Data::Bool(b) => (if b { "TRUE" } else { "FALSE" }).into(),
+        Data::Float(f) => {
             let s = format!("{f:.10}");
             s.trim_end_matches('0').trim_end_matches('.').to_string()
         }
-        DataRef::DateTime(d) if d.is_duration() => d.as_duration().map_or_else(|| d.to_string(), |t| format!("{}:{:02}:{:02}", t.num_hours(), t.num_minutes() % 60, t.num_seconds() % 60)),
-        DataRef::DateTime(d) => d.as_datetime().map_or_else(|| d.to_string(), |t| t.format(if t.format("%T").to_string() == "00:00:00" { "%Y-%m-%d" } else { "%Y-%m-%d %H:%M" }).to_string()),
-        other => calamine::Data::from(other.clone()).to_string(),
+        Data::DateTime(d) if d.is_duration() => d.as_duration().map_or_else(|| d.to_string(), |t| format!("{}:{:02}:{:02}", t.num_hours(), t.num_minutes() % 60, t.num_seconds() % 60)),
+        Data::DateTime(d) => d.as_datetime().map_or_else(|| d.to_string(), |t| t.format(if t.format("%T").to_string() == "00:00:00" { "%Y-%m-%d" } else { "%Y-%m-%d %H:%M" }).to_string()),
+        other => other.to_string(),
     }
 }
 
@@ -196,7 +279,7 @@ struct Level {
 /// What the document's other parts say: style names, list formats, where pictures are, and list counters so far.
 struct Word<'z, R> {
     zip: &'z mut ZipArchive<R>,
-    links: HashMap<String, String>,
+    links: HashMap<String, (String, String)>,
     styles: HashMap<String, (String, Option<(String, u8)>)>,
     lists: HashMap<String, Vec<Level>>,
     counters: HashMap<String, [u32; 9]>,
@@ -207,7 +290,7 @@ struct Word<'z, R> {
 fn word<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Value, String> {
     let main = text_of(zip, "word/document.xml").ok_or("This Word document couldn't be read.")?;
     let doc = parse(&main).ok_or("This Word document couldn't be read.")?;
-    let links = text_of(zip, "word/_rels/document.xml.rels").map(|xml| relationships(&xml)).unwrap_or_default();
+    let links = links(zip, "word/document.xml");
     let styles = text_of(zip, "word/styles.xml").map(|xml| styles(&xml)).unwrap_or_default();
     let lists = text_of(zip, "word/numbering.xml").map(|xml| numbering(&xml)).unwrap_or_default();
     let mut ctx = Word { zip, links, styles, lists, counters: HashMap::new(), picture_bytes: 0, blocks: 0 };
@@ -330,19 +413,8 @@ impl<R: Read + Seek> Word<'_, R> {
             "imagedata" => n.attribute((R, "id")),
             _ => None,
         })?;
-        let target = self.links.get(id)?;
-        let path = target.strip_prefix('/').map_or_else(|| format!("word/{target}"), str::to_string);
-        let mime = match path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "gif" => "image/gif",
-            "bmp" => "image/bmp",
-            "webp" => "image/webp",
-            _ => return None,
-        };
-        let bytes = bytes_of(self.zip, &path, MAX_PICTURES.saturating_sub(self.picture_bytes))?;
-        self.picture_bytes += bytes.len();
-        Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+        let (_, path) = self.links.get(id)?;
+        picture(self.zip, path, &mut self.picture_bytes)
     }
 }
 
@@ -360,8 +432,23 @@ fn push_text(out: &mut Vec<Inline>, text: String, (b, i, u, s): (bool, bool, boo
     out.push(Inline::Text { text, b, i, u, s });
 }
 
+/// A picture in the file as a data URL, if it's a kind browsers show (not EMF or WMF) and `used` leaves room for it.
+pub(crate) fn picture<R: Read + Seek>(zip: &mut ZipArchive<R>, path: &str, used: &mut usize) -> Option<String> {
+    let mime = match path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    let bytes = bytes_of(zip, path, MAX_PICTURES.saturating_sub(*used))?;
+    *used += bytes.len();
+    Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+}
+
 /// 3 as "3", "c", "C", "iii" or "III".
-fn number(n: u32, format: &str) -> String {
+pub(crate) fn number(n: u32, format: &str) -> String {
     let letters = |n: u32| char::from(b'a' + ((n.max(1) - 1) % 26) as u8).to_string().repeat(((n.max(1) - 1) / 26 + 1) as usize);
     let roman = |mut n: u32| {
         let mut s = String::new();
@@ -383,14 +470,37 @@ fn number(n: u32, format: &str) -> String {
     }
 }
 
-/// Relationship ids to where they point, for pictures.
-fn relationships(xml: &str) -> HashMap<String, String> {
-    let Some(doc) = parse(xml) else { return HashMap::new() };
+/// What a part of the file links to: relationship ids to the kind of link ("image", "slideLayout"…) and the part's path.
+pub(crate) fn links<R: Read + Seek>(zip: &mut ZipArchive<R>, part: &str) -> HashMap<String, (String, String)> {
+    let (dir, file) = part.rsplit_once('/').unwrap_or(("", part));
+    let Some(xml) = text_of(zip, &format!("{dir}/_rels/{file}.rels")) else { return HashMap::new() };
+    let Some(doc) = parse(&xml) else { return HashMap::new() };
     doc.root_element()
         .children()
         .filter(|n| n.tag_name().name() == "Relationship" && n.attribute("TargetMode") != Some("External"))
-        .filter_map(|n| Some((n.attribute("Id")?.to_string(), n.attribute("Target")?.to_string())))
+        .filter_map(|n| {
+            let kind = n.attribute("Type").and_then(|t| t.rsplit('/').next()).unwrap_or("").to_string();
+            Some((n.attribute("Id")?.to_string(), (kind, resolve(dir, n.attribute("Target")?))))
+        })
         .collect()
+}
+
+/// A link's target as a path in the file: "../media/a.png" from "ppt/slides" is "ppt/media/a.png".
+fn resolve(dir: &str, target: &str) -> String {
+    if let Some(path) = target.strip_prefix('/') {
+        return path.into();
+    }
+    let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+    for p in target.split('/') {
+        match p {
+            ".." => {
+                parts.pop();
+            }
+            "." | "" => {}
+            p => parts.push(p),
+        }
+    }
+    parts.join("/")
 }
 
 /// Paragraph style ids to their names in lower case ("heading 1"), and the list a style makes its paragraphs part of.
@@ -431,7 +541,7 @@ fn numbering(xml: &str) -> HashMap<String, Vec<Level>> {
         .collect()
 }
 
-fn parse(xml: &str) -> Option<Document<'_>> {
+pub(crate) fn parse(xml: &str) -> Option<Document<'_>> {
     Document::parse_with_options(xml, ParsingOptions { allow_dtd: false, nodes_limit: 4_000_000, ..Default::default() }).ok()
 }
 
@@ -447,7 +557,7 @@ fn val<'a>(n: Node<'a, '_>) -> Option<&'a str> {
     n.attribute((W, "val"))
 }
 
-fn text_of<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<String> {
+pub(crate) fn text_of<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<String> {
     String::from_utf8(bytes_of(zip, name, MAX_UNPACKED as usize)?).ok()
 }
 
@@ -527,8 +637,29 @@ mod tests {
         assert_eq!((sales["more_rows"].as_bool(), sales["more_cols"].as_bool()), (Some(true), Some(true)));
         assert_eq!(v["sheets"][1]["rows"], json!([]));
 
-        assert_eq!(show(&DataRef::Float(0.1 + 0.2)), "0.3");
-        assert_eq!(show(&DataRef::Float(3.0)), "3");
+        assert_eq!(show(Data::Float(0.1 + 0.2)), "0.3");
+        assert_eq!(show(Data::Float(3.0)), "3");
         assert!(read(b"not a zip").unwrap_err().contains(".docx"));
+        assert_eq!(resolve("ppt/slides", "../media/a.png"), "ppt/media/a.png");
+        assert_eq!(resolve("word", "/word/media/b.png"), "word/media/b.png");
+    }
+
+    #[test]
+    fn sizes_up_old_excel_sheets_before_opening_them() {
+        let record = |kind: u16, data: &[u8]| [&kind.to_le_bytes()[..], &(data.len() as u16).to_le_bytes(), data].concat();
+        let number = |row: u16, col: u16| record(0x0203, &[&row.to_le_bytes()[..], &col.to_le_bytes(), &[0; 10]].concat());
+        let stream = |cells: Vec<Vec<u8>>| {
+            let globals = [record(0x0809, &[0; 16]), record(0x0085, &[0; 8]), record(0x000A, &[])].concat(); // the sheet's place is set below
+            let sheet = [vec![record(0x0809, &[0; 16])], cells, vec![record(0x000A, &[])]].concat().concat();
+            let mut all = [globals, sheet].concat();
+            let start = (4 + 16 + 4 + 8 + 4) as u32;
+            all[24..28].copy_from_slice(&start.to_le_bytes());
+            all
+        };
+        assert_eq!(xls_cells(&stream(vec![number(2, 1), number(4, 3)])), 3 * 3);
+        // A chart inside the sheet doesn't count; a cell far away does.
+        let chart = vec![record(0x0809, &[0; 16]), number(60000, 200), record(0x000A, &[])];
+        assert_eq!(xls_cells(&stream([vec![number(0, 0)], chart].concat())), 1);
+        assert!(xls_cells(&stream(vec![number(0, 0), number(65535, 255)])) > MAX_XLS_CELLS);
     }
 }

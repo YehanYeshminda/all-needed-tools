@@ -1,16 +1,33 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { pad } from '@/components/editorial'
 import { upload } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 /** File extensions /api/document/preview can show. */
-const PREVIEWS = ['docx', 'xlsx', 'xlsb']
+const PREVIEWS = ['docx', 'xlsx', 'xlsb', 'xls', 'pptx']
 
 type Inline = { text: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean } | { picture: string }
 type Block = { type: 'p'; heading?: number; marker?: string; level?: number; align?: 'center' | 'right' | 'justify'; inlines: Inline[] } | { type: 'table'; rows: { span?: number; blocks: Block[] }[][] }
 type Sheet = { name: string; first_row: number; first_col: number; rows: string[][]; more_rows: boolean; more_cols: boolean }
-type Preview = { kind: 'document'; blocks: Block[]; truncated: boolean } | { kind: 'spreadsheet'; sheets: Sheet[]; more_sheets: boolean }
+/** Slides: positions and sizes are percentages of the slide's width (x, w) and height (y, h); text sizes of its height. */
+type Para = { align?: 'center' | 'right' | 'justify'; bullet?: string; level?: number; size: number; runs: { text: string; size: number; color?: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean }[] }
+type Shape = {
+  x: number
+  y: number
+  w: number
+  h: number
+  rot?: number
+  fill?: string
+  round?: 'ellipse' | 'round'
+  picture?: string
+  anchor?: 'top' | 'middle' | 'bottom'
+  paragraphs?: Para[]
+  table?: { span?: number; rows?: number; merged?: boolean; fill?: string; paragraphs: Para[] }[][]
+}
+type Slide = { background?: string; picture?: string; hidden?: boolean; shapes: Shape[] }
+type Preview = { kind: 'document'; blocks: Block[]; truncated: boolean } | { kind: 'spreadsheet'; sheets: Sheet[]; more_sheets: boolean } | { kind: 'slides'; ratio: number; slides: Slide[]; more_slides: boolean }
 
-/** A Word document or spreadsheet (by its extension `ext`) drawn from what the server read out of it; `fallback` for other files or if it can't be read. */
+/** A Word document, spreadsheet or slide deck (by its extension `ext`) drawn from what the server read out of it; `fallback` for other files or if it can't be read. */
 export function OfficePreview({ file, ext, fallback }: { file: Blob; ext: string; fallback: ReactNode }) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [failed, setFailed] = useState(false)
@@ -26,7 +43,99 @@ export function OfficePreview({ file, ext, fallback }: { file: Blob; ext: string
 
   if (failed || !can) return fallback
   if (!preview) return <p className="flex min-h-0 flex-1 items-center justify-center font-mono text-xs text-muted-foreground uppercase">Opening…</p>
+  if (preview.kind === 'slides') return <Slides ratio={preview.ratio} slides={preview.slides} more={preview.more_slides} />
   return preview.kind === 'document' ? <Document blocks={preview.blocks} truncated={preview.truncated} /> : <Sheets sheets={preview.sheets} more={preview.more_sheets} />
+}
+
+// ---- Slides ----
+
+/** A deck as its slides, one under another. Each slide is a size container, so everything on it scales with it (cqw, cqh). */
+function Slides({ ratio, slides, more }: { ratio: number; slides: Slide[]; more: boolean }) {
+  return (
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-muted p-3 sm:p-5">
+      {slides.map((slide, k) => (
+        <figure key={k} className="space-y-1.5">
+          <figcaption className="font-mono text-xs text-muted-foreground uppercase">
+            {pad(k + 1)}
+            {slide.hidden && ' · Hidden in the show'}
+          </figcaption>
+          <div
+            className={cn("relative overflow-hidden bg-cover bg-center font-['Calibri','Carlito',Arial,sans-serif] text-black shadow-[0_0_0_1px_#0002] [container-type:size]", slide.hidden && 'opacity-60')}
+            style={{ aspectRatio: ratio, backgroundColor: slide.background ?? '#fff', backgroundImage: slide.picture ? `url(${slide.picture})` : undefined }}
+          >
+            {slide.shapes.map((shape, s) => (
+              <SlideShape key={s} shape={shape} />
+            ))}
+          </div>
+        </figure>
+      ))}
+      {more && <p className="font-mono text-xs text-muted-foreground uppercase">The preview stops at 100 slides. Download the file for the rest.</p>}
+    </div>
+  )
+}
+
+function SlideShape({ shape }: { shape: Shape }) {
+  const box: CSSProperties = {
+    left: `${shape.x}%`,
+    top: `${shape.y}%`,
+    width: `${shape.w}%`,
+    height: `${shape.h}%`,
+    rotate: shape.rot ? `${shape.rot}deg` : undefined,
+    backgroundColor: shape.fill,
+    borderRadius: shape.round === 'ellipse' ? '50%' : shape.round === 'round' ? '0.8cqh' : undefined,
+  }
+  return (
+    <div className="absolute" style={box}>
+      {shape.picture && <img src={shape.picture} alt="" className="absolute inset-0 size-full" />}
+      {shape.table ? (
+        <table className="absolute inset-0 size-full border-collapse">
+          <tbody>
+            {shape.table.map((row, r) => (
+              <tr key={r}>
+                {row.map((cell, c) =>
+                  cell.merged ? null : (
+                    <td key={c} colSpan={cell.span} rowSpan={cell.rows} className="border border-black/25 px-[0.6cqw] py-[0.4cqh] align-top" style={{ backgroundColor: cell.fill }}>
+                      {cell.paragraphs.map((p, k) => (
+                        <SlideParagraph key={k} p={p} />
+                      ))}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        !!shape.paragraphs?.length && (
+          <div className={cn('absolute inset-0 flex flex-col px-[0.75cqw] py-[0.65cqh]', shape.anchor === 'middle' && 'justify-center', shape.anchor === 'bottom' && 'justify-end')}>
+            {shape.paragraphs.map((p, k) => (
+              <SlideParagraph key={k} p={p} />
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  )
+}
+
+function SlideParagraph({ p }: { p: Para }) {
+  const first = p.runs[0]
+  const text = p.runs.map((r, k) => (
+    <span key={k} className={cn(r.b && 'font-bold', r.i && 'italic', r.u && 'underline', r.s && 'line-through')} style={{ fontSize: `${r.size}cqh`, color: r.color }}>
+      {r.text}
+    </span>
+  ))
+  return (
+    <div className={cn('flex min-h-[1lh] leading-[1.15]', p.align === 'center' && 'justify-center', p.align === 'right' && 'justify-end')} style={{ fontSize: `${p.size}cqh`, paddingLeft: p.level ? `${p.level * 3.5}cqw` : undefined }}>
+      {/* The bullet hangs, so wrapped lines line up with the text. */}
+      {p.bullet && (
+        <span className="shrink-0 pr-[0.6em]" style={{ fontSize: `${first?.size ?? p.size}cqh`, color: first?.color }}>
+          {p.bullet}
+        </span>
+      )}
+      <p className={cn('min-w-0 break-words whitespace-pre-wrap', p.align && aligns[p.align], !p.bullet && !p.align && 'flex-1')}>{text}</p>
+    </div>
+  )
 }
 
 // ---- Documents ----

@@ -82,6 +82,12 @@ fn identify(bytes: &[u8], given: Option<&str>) -> (String, String) {
     // Text can start like a binary format by chance ("MZ…" is a Windows program), so for text trust only formats that are text-like themselves.
     let known = infer::get(bytes).filter(|kind| text.is_none() || kind.matcher_type() == infer::MatcherType::Text || matches!(kind.extension(), "pdf" | "rtf" | "ps"));
     if let Some(kind) = known {
+        // Office files are ZIPs, and some don't order their parts the way infer expects, so look at what's inside.
+        if kind.extension() == "zip"
+            && let Some((mime, ext)) = office(bytes)
+        {
+            return (mime.into(), ext.into());
+        }
         return (kind.mime_type().into(), kind.extension().into());
     }
     let fallback = if text.is_some() { "txt" } else { "bin" };
@@ -90,6 +96,20 @@ fn identify(bytes: &[u8], given: Option<&str>) -> (String, String) {
         None if text.is_some() => ("text/plain; charset=utf-8".into(), "txt".into()),
         None => ("application/octet-stream".into(), "bin".into()),
     }
+}
+
+/// Which Office file a ZIP is, by the part only that kind has.
+fn office(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
+    [
+        ("word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+        ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+        ("xl/workbook.bin", "application/vnd.ms-excel.sheet.binary.macroEnabled.12", "xlsb"),
+        ("ppt/presentation.xml", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"),
+    ]
+    .into_iter()
+    .find(|(part, ..)| zip.index_for_name(part).is_some())
+    .map(|(_, mime, ext)| (mime, ext))
 }
 
 /// An extension from a type like `text/csv`: its subtype, when that's a short plain word.
@@ -150,6 +170,12 @@ mod tests {
         zip.write_all(b"<w:document/>").unwrap();
         let docx = zip.finish().unwrap().into_inner();
         assert_eq!(named(&docx, Some("application/octet-stream")).1, "docx");
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for part in ["docProps/app.xml", "ppt/presentation.xml"] {
+            zip.start_file(part, SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"<x/>").unwrap();
+        }
+        assert_eq!(named(&zip.finish().unwrap().into_inner(), None).1, "pptx");
 
         // Text is text, even when it starts like a program; a data: URL's type names it.
         assert_eq!(named(b"MZ is a postcode area", None), pair("text/plain; charset=utf-8", "txt"));
