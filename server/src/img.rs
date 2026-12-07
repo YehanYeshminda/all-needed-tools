@@ -90,6 +90,61 @@ pub async fn resize_handler(Query(p): Query<ResizeParams>, body: Bytes) -> Respo
     run(move || resize(&body, &p)).await
 }
 
+#[derive(Deserialize)]
+pub struct EditParams {
+    format: Option<Format>,
+    /// Higher than the compressor's default: an edit shouldn't visibly cost quality.
+    #[serde(default = "edit_quality")]
+    quality: u8,
+    /// Clockwise: 0, 90, 180 or 270.
+    #[serde(default)]
+    rotate: u16,
+    /// Mirrored left to right, and top to bottom, after turning.
+    #[serde(default)]
+    flip_h: bool,
+    #[serde(default)]
+    flip_v: bool,
+    /// `x,y,width,height` in pixels of the turned and flipped image.
+    crop: Option<String>,
+}
+
+fn edit_quality() -> u8 {
+    90
+}
+
+/// POST /api/image/edit?rotate=90&flip_h=true&crop=10,20,800,600&format=jpeg — body is the raw image file.
+/// Turns, then flips, then crops.
+pub async fn edit_handler(Query(p): Query<EditParams>, body: Bytes) -> Response {
+    run(move || edit(&body, &p)).await
+}
+
+fn edit(input: &[u8], p: &EditParams) -> Result<(Format, Vec<u8>), String> {
+    let (_, default_out, img) = decode(input)?;
+    let mut img = match p.rotate {
+        0 => img,
+        90 => img.rotate90(),
+        180 => img.rotate180(),
+        270 => img.rotate270(),
+        _ => return Err("Turn by 90, 180 or 270 degrees.".into()),
+    };
+    if p.flip_h {
+        img = img.fliph();
+    }
+    if p.flip_v {
+        img = img.flipv();
+    }
+    if let Some(crop) = &p.crop {
+        let n: Vec<u32> = crop.split(',').map(|v| v.trim().parse()).collect::<Result<_, _>>().map_err(|_| "The crop should be x,y,width,height in pixels.")?;
+        let [x, y, w, h] = n[..] else { return Err("The crop should be x,y,width,height in pixels.".into()) };
+        if w == 0 || h == 0 || x.saturating_add(w) > img.width() || y.saturating_add(h) > img.height() {
+            return Err(format!("The crop has to fit inside the {} × {} image.", img.width(), img.height()));
+        }
+        img = img.crop_imm(x, y, w, h);
+    }
+    let format = p.format.unwrap_or(default_out);
+    Ok((format, encode(&img, format, p.quality)?))
+}
+
 /// Runs an image job off the async threads, a few at a time, and sends back the image.
 async fn run(job: impl FnOnce() -> Result<(Format, Vec<u8>), String> + Send + 'static) -> Response {
     let _permit = JOBS.acquire().await.expect("semaphore is never closed");
@@ -248,6 +303,32 @@ mod tests {
 
     fn params(format: Option<Format>, max_width: Option<u32>) -> Params {
         Params { format, quality: 75, max_width }
+    }
+
+    #[test]
+    fn turns_flips_then_crops() {
+        // 4 × 2, every pixel its own colour: red value = x, green = y.
+        let src = DynamicImage::ImageRgb8(RgbImage::from_fn(4, 2, |x, y| Rgb([x as u8 * 60, y as u8 * 200, 0])));
+        let input = png_bytes(src);
+        let edited = |rotate, flip_h, crop: Option<&str>| {
+            let p = EditParams { format: Some(Format::Png), quality: 90, rotate, flip_h, flip_v: false, crop: crop.map(Into::into) };
+            image::load_from_memory(&edit(&input, &p).unwrap().1).unwrap().to_rgb8()
+        };
+        // A quarter turn clockwise: 2 × 4, and the old bottom-left corner is now top-left.
+        let turned = edited(90, false, None);
+        assert_eq!(turned.dimensions(), (2, 4));
+        assert_eq!(turned.get_pixel(0, 0).0, [0, 200, 0]);
+        // Then mirrored: the old top-left corner is top-left again.
+        assert_eq!(edited(90, true, None).get_pixel(0, 0).0, [0, 0, 0]);
+        // Then cropped, in the turned image's pixels.
+        let cropped = edited(90, false, Some("1,1,1,3"));
+        assert_eq!(cropped.dimensions(), (1, 3));
+        assert_eq!(cropped.get_pixel(0, 0).0, [60, 0, 0]);
+
+        let bad = |rotate, crop: &str| edit(&input, &EditParams { format: None, quality: 90, rotate, flip_h: false, flip_v: false, crop: Some(crop.into()) }).err().unwrap();
+        assert!(bad(0, "0,0,5,1").contains("fit inside the 4 × 2"));
+        assert!(bad(0, "1,2").contains("x,y,width,height"));
+        assert!(bad(45, "0,0,1,1").contains("90, 180 or 270"));
     }
 
     #[test]

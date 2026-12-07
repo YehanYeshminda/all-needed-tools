@@ -1,9 +1,10 @@
-import { Binary, Braces, FileImage, Files, ImageDown, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, Crop, FileImage, Files, ImageDown, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import Base64 from '@/tools/base64'
 import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
+import ImageCropper from '@/tools/image-cropper'
 import ImageResizer from '@/tools/image-resizer'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
@@ -60,6 +61,18 @@ export const tools: Tool[] = [
     formats: 'JPG PNG WebP GIF',
     limit: (l) => formatBytes(l.image_bytes),
     page: ImageResizer,
+  },
+  {
+    path: '/crop-image',
+    name: 'Crop, rotate & flip',
+    description: 'Crop an image freely or to a shape like 1:1 or 16:9, turn it, mirror it, and save it in any format.',
+    icon: Crop,
+    category: 'Images',
+    keywords: 'crop cut trim rotate turn flip mirror square aspect ratio 16:9 4:3 instagram straighten jpg png webp',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => formatBytes(l.image_bytes),
+    page: ImageCropper,
   },
   {
     path: '/qr-code-generator',

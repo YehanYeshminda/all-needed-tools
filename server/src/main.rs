@@ -56,6 +56,7 @@ async fn main() {
         // Routes added after .layer() skip it, so these upload routes get only their own larger limits.
         .route("/api/image/compress", post(img::handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/resize", post(img::resize_handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/edit", post(img::edit_handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/pdf/merge", post(pdf::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/info", post(pdf::info).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/split", post(pdf::split_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))

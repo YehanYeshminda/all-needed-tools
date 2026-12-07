@@ -2,7 +2,7 @@
 
 Everyday tools in one web app, with more on the way:
 
-- **Images:** image compressor, resize & convert, QR code generator
+- **Images:** image compressor, resize & convert, crop, rotate & flip, QR code generator
 - **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF
 - **Text:** word counter
 - **Developer:** JSON formatter, Base64 encoder
@@ -53,6 +53,7 @@ cd server && cargo test
 | `POST /api/base64/decode` | Body: Base64 (either alphabet, padding optional) or a `data:` URL. Responds with the bytes, typed by what they are. |
 | `POST /api/image/compress?format=webp&quality=75&max_width=1920` | Body: the image file. |
 | `POST /api/image/resize?width=800&height=600&fit=cover&format=webp` | Body: the image file. One side keeps the shape; both use `fit`: `contain`, `cover` or `stretch`. |
+| `POST /api/image/edit?rotate=90&flip_h=true&crop=0,200,600,600&format=jpeg` | Body: the image file. Turns clockwise, then mirrors (`flip_h`, `flip_v`), then crops to `x,y,width,height` of the turned image. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |
