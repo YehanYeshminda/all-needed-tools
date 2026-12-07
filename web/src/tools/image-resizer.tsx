@@ -2,7 +2,7 @@ import { Download, Plus, RotateCcw, X as Times } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { Head } from '@/components/editorial'
+import { Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
-import { reducedMotion, stamp, useGSAP } from '@/lib/gsap'
+import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings, type Settings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
@@ -72,12 +72,7 @@ export default function ImageResizer() {
     if (outUrl) URL.revokeObjectURL(outUrl)
   }, [outUrl])
 
-  // An image in: scroll the band away so the whole workbench fits the screen.
-  const hadSrc = useRef(false)
-  useEffect(() => {
-    if (src && !hadSrc.current) root.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
-    hadSrc.current = !!src
-  }, [src])
+  useFitScreen(root, !!src)
 
   const w = Number(width)
   const h = Number(height)
@@ -149,7 +144,7 @@ export default function ImageResizer() {
       ref={root}
       {...drop.props}
       className={cn(
-        'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-7rem))] lg:grid-cols-[minmax(0,1fr)_300px]',
+        workbench,
         drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
       )}
     >

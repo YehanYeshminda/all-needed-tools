@@ -173,12 +173,18 @@ fn merge(files: &[(String, Bytes)]) -> Result<Vec<u8>, String> {
     save(out) // pruning drops what only the old catalogs used (forms, name trees)
 }
 
-/// POST /api/pdf/info — body is one PDF. Responds with each page's size in points, as shown (rotation applied),
-/// and a small picture of each page as a WebP `data:` URL, or `null` where one couldn't be drawn.
-pub async fn info(body: Bytes) -> Response {
+#[derive(Deserialize)]
+pub struct InfoParams {
+    /// Draw only this many pages from the start, e.g. 1 for just the first page. All of them by default.
+    thumbs: Option<usize>,
+}
+
+/// POST /api/pdf/info?thumbs=1 — body is one PDF. Responds with each page's size in points, as shown (rotation applied),
+/// and a small picture of each page drawn as a WebP `data:` URL, or `null` where one couldn't be drawn.
+pub async fn info(Query(p): Query<InfoParams>, body: Bytes) -> Response {
     let job = move || {
         let pages = page_sizes(&body)?;
-        let thumbs = thumbnails(body, pages.len());
+        let thumbs = thumbnails(body, pages.len(), p.thumbs.unwrap_or(usize::MAX));
         Ok((pages, thumbs))
     };
     match blocking(job).await {
@@ -187,13 +193,14 @@ pub async fn info(body: Bytes) -> Response {
     }
 }
 
-/// Draws the pages on all cores, until they're done or the time budget runs out.
-fn thumbnails(bytes: Bytes, count: usize) -> Vec<Option<String>> {
+/// Draws the first `draw` of the `count` pages on all cores, until they're done or the time budget runs out.
+fn thumbnails(bytes: Bytes, count: usize, draw: usize) -> Vec<Option<String>> {
+    let draw = draw.min(count);
     let data = Arc::new(bytes);
     let start = Instant::now();
     let next = AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(count);
-    let mut thumbs = vec![None; count];
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(draw);
+    let mut thumbs = vec![None; draw];
     std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
@@ -208,7 +215,7 @@ fn thumbnails(bytes: Bytes, count: usize) -> Vec<Option<String>> {
                     let cache = RenderCache::new();
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= count || start.elapsed() > THUMB_BUDGET {
+                        if i >= draw || start.elapsed() > THUMB_BUDGET {
                             return drawn;
                         }
                         // A page that trips up the renderer just goes without a picture.
@@ -470,7 +477,9 @@ mod tests {
 
     #[test]
     fn draws_a_picture_of_each_page() {
-        let thumbs = thumbnails(Bytes::from(sample("A", 3, 842)), 3);
+        let pdf = Bytes::from(sample("A", 3, 842));
+        assert_eq!(thumbnails(pdf.clone(), 3, 1).len(), 1); // just the first page
+        let thumbs = thumbnails(pdf, 3, usize::MAX);
         for thumb in &thumbs {
             let data = thumb.as_deref().unwrap().strip_prefix("data:image/webp;base64,").unwrap();
             let img = image::load_from_memory(&STANDARD.decode(data).unwrap()).unwrap().to_luma8();
@@ -478,7 +487,7 @@ mod tests {
             assert!(img.pixels().any(|p| p.0[0] < 128), "the page's text is drawn");
         }
         // Not a PDF hayro can read: no pictures, and no failure.
-        assert_eq!(thumbnails(Bytes::from_static(b"not a pdf"), 2), [None, None]);
+        assert_eq!(thumbnails(Bytes::from_static(b"not a pdf"), 2, 2), [None, None]);
     }
 
     #[test]

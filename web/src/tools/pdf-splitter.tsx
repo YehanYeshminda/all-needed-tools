@@ -1,15 +1,15 @@
 import { Download, Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Head, pad, Panel } from '@/components/editorial'
+import { display, Figure, Head, pad, Panel, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { upload, useLimits } from '@/lib/api'
-import { reducedMotion, stamp, useGSAP } from '@/lib/gsap'
+import { stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { ACCEPT, isPdf } from '@/tools/pdf-merger'
@@ -87,12 +87,7 @@ export default function PdfSplitter() {
   useIncomingFiles(open)
   const drop = useDropTarget(open)
 
-  // A PDF in: scroll the band away so the whole workbench fits the screen.
-  const hadDoc = useRef(false)
-  useEffect(() => {
-    if (doc && !hadDoc.current) root.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
-    hadDoc.current = !!doc
-  }, [doc])
+  useFitScreen(root, !!doc)
 
   if (!doc) {
     return reading ? (
@@ -182,7 +177,7 @@ export default function PdfSplitter() {
       ref={root}
       {...drop.props}
       className={cn(
-        'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-7rem))] lg:grid-cols-[minmax(0,1fr)_300px]',
+        workbench,
         drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
       )}
     >
@@ -267,10 +262,7 @@ export default function PdfSplitter() {
           <Head label="Result">
             {fileOf.size} of {count} pages
           </Head>
-          <div className={cn('flex items-end justify-between gap-3 px-4 py-3', figure ? 'bg-(--cat) text-(--cat-fg)' : 'border-2 border-dashed border-foreground/30 text-muted-foreground')}>
-            <p className={cn(display, 'text-[clamp(2.75rem,8svh,4.5rem)] leading-[0.85] tracking-[-0.03em] tabular-nums')}>{figure ? pad(figure) : '—'}</p>
-            <p className="max-w-[9rem] pb-0.5 text-right font-mono text-[0.7rem] leading-tight uppercase">{figure ? figureLabel : mode === 'extract' ? 'Pick some pages' : 'Set how to split'}</p>
-          </div>
+          <Figure on={!!figure} value={figure ? pad(figure) : '—'} label={figure ? figureLabel : mode === 'extract' ? 'Pick some pages' : 'Set how to split'} />
           <Button data-anim="download" className="w-full" disabled={busy || !figure} onClick={run}>
             <Download />
             {busy ? 'Splitting…' : files.length > 1 ? 'Download ZIP' : 'Download PDF'}

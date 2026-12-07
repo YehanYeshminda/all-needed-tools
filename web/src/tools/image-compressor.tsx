@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { display, Head, pad } from '@/components/editorial'
+import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
-import { gsap, reducedMotion, stamp, useGSAP } from '@/lib/gsap'
+import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings, type Settings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
@@ -130,13 +130,8 @@ export default function ImageCompressor() {
   })
   useEffect(() => () => live.current.forEach((url) => URL.revokeObjectURL(url)), [])
 
-  // The first images in: scroll the band away so the whole workbench fits the screen.
   const root = useRef<HTMLDivElement>(null)
-  const hadItems = useRef(false)
-  useEffect(() => {
-    if (items.length && !hadItems.current) root.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
-    hadItems.current = items.length > 0
-  }, [items.length])
+  useFitScreen(root, items.length > 0)
 
   // Batch totals over the images that are done.
   const done = items.filter((i) => jobs[i.id]?.status === 'done')
@@ -231,7 +226,8 @@ export default function ImageCompressor() {
       ref={root}
       {...drop.props}
       className={cn(
-        'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-7rem))] lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)_auto]',
+        workbench,
+        'lg:grid-rows-[minmax(0,1fr)_auto]',
         drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
       )}
     >
@@ -297,20 +293,22 @@ export default function ImageCompressor() {
         <section className="space-y-3">
           <Head label="Result">{batch ? (working ? `${finished} of ${items.length} done` : 'All done') : result?.ext.toUpperCase()}</Head>
           {/* The saving as a poster block, green once there is one. */}
-          <div className={cn('flex items-end justify-between gap-3 px-4 py-3', saved > 0 ? 'bg-[#19c37d] text-[#111]' : 'border-2 border-dashed border-foreground/30 text-muted-foreground')}>
-            <p data-anim="figure" className={cn(display, 'origin-bottom-left text-[clamp(2.75rem,8svh,4.5rem)] leading-[0.85] tracking-[-0.03em] tabular-nums')}>
-              {!has ? '—' : saved > 0 ? <CountUp value={saved} format={(v) => `−${Math.round(v)}%`} /> : '0%'}
-            </p>
-            <p className="pb-0.5 text-right font-mono text-[0.7rem] leading-tight uppercase">
-              {!has ? (working ? 'Working…' : 'No result') : saved > 0 ? 'Saved' : 'Already optimal'}
-              {batch && has && (
-                <>
-                  <br />
-                  {done.length} {done.length === 1 ? 'image' : 'images'}
-                </>
-              )}
-            </p>
-          </div>
+          <Figure
+            on={saved > 0}
+            className={saved > 0 ? 'bg-[#19c37d] text-[#111]' : undefined}
+            value={!has ? '—' : saved > 0 ? <CountUp value={saved} format={(v) => `−${Math.round(v)}%`} /> : '0%'}
+            label={
+              <>
+                {!has ? (working ? 'Working…' : 'No result') : saved > 0 ? 'Saved' : 'Already optimal'}
+                {batch && has && (
+                  <>
+                    <br />
+                    {done.length} {done.length === 1 ? 'image' : 'images'}
+                  </>
+                )}
+              </>
+            }
+          />
           <p className="font-mono text-xs tabular-nums">
             {has ? (
               <>
@@ -485,7 +483,7 @@ function Stage({ item, job }: { item: Item; job?: Job }) {
 
 type TileProps = { n: number; item: Item; job?: Job; saved: number; selected: boolean; onSelect: () => void; onRemove: () => void }
 
-/** One image in the strip: thumbnail, number, how much it saved. The one on stage lifts with a shadow in the category colour. */
+/** One image in the strip: the whole image, its number, how much it saved. The one on stage lifts with a shadow in the category colour. */
 function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) {
   const result = job?.result
   const root = useRef<HTMLLIElement>(null)
@@ -515,7 +513,7 @@ function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) 
           selected && 'shadow-[5px_5px_0_var(--cat)]',
         )}
       >
-        <img src={item.url} alt="" className="size-full object-cover" />
+        <img src={item.url} alt="" className="size-full object-contain" />
         <span className={cn('absolute top-0 left-0 px-1 font-mono text-[0.65rem] tabular-nums transition-colors', selected ? 'bg-(--cat) text-(--cat-fg)' : 'bg-foreground text-background')}>{pad(n)}</span>
         {item.own && <span title="Has its own settings" className="absolute top-0 right-0 bg-background px-1 font-mono text-[0.6rem] uppercase">Own</span>}
         {job?.status === 'working' ? (

@@ -1,13 +1,12 @@
-import { Check, Copy, Eraser, LoaderCircle } from 'lucide-react'
+import { Check, Copy, Eraser, FileUp, LoaderCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { eyebrow } from '@/components/editorial'
+import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
-import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ApiError, upload, useLimits } from '@/lib/api'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
@@ -30,9 +29,11 @@ export default function JsonFormatter() {
   // Bumped on every attempt so repeating the same error or success still animates.
   const [attempt, setAttempt] = useState({ n: 0, ok: false })
   const root = useRef<HTMLDivElement>(null)
+  useFitScreen(root, !!input)
 
   // A .json file dropped here, or anywhere in the app, opens in the input.
   const open = async ([file]: File[]) => {
+    if (!file) return
     if (limits && file.size > limits.text_bytes) {
       setError({ message: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.text_bytes)}.` })
       return setAttempt((a) => ({ n: a.n + 1, ok: false }))
@@ -51,8 +52,8 @@ export default function JsonFormatter() {
         // Success: the output gets the "result is here" stamp.
         stamp('#json-output')
       } else {
-        // Error: the message shakes so you notice it even when it was already showing.
-        gsap.fromTo('[role="alert"]', { x: -8 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.35)' })
+        // Error: the figure and message shake so you notice them even when they were already showing.
+        gsap.fromTo('[data-anim="error"]', { x: -8 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.35)' })
       }
     },
     { dependencies: [attempt], scope: root },
@@ -90,93 +91,105 @@ export default function JsonFormatter() {
     }
   }
 
+  const copy = () =>
+    navigator.clipboard.writeText(output).then(() => {
+      toast.success('Copied to clipboard')
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    })
+  const lines = output ? output.split('\n').length : 0
+  const box = 'field-sizing-fixed min-h-0 flex-1 resize-none font-mono text-sm'
+
   return (
-    <div ref={root} className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => run(Number(indent))} disabled={busy}>
-          {busy && <LoaderCircle className="animate-spin" />}
-          {busy ? 'Formatting…' : 'Format'}
-        </Button>
-        <Button variant="outline" onClick={() => run(0)} disabled={busy}>
-          Minify
-        </Button>
-        <Select value={indent} onValueChange={setIndent}>
-          <SelectTrigger className="w-32" aria-label="Indentation">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="2">2 spaces</SelectItem>
-            <SelectItem value="4">4 spaces</SelectItem>
-          </SelectContent>
-        </Select>
-        <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-          <KbdGroup>
-            <Kbd>Ctrl</Kbd>
-            <Kbd>Enter</Kbd>
-          </KbdGroup>
-          to format
-        </span>
-      </div>
-
-      {error && (
-        <div role="alert" className="border-l-2 border-destructive bg-destructive/5 px-4 py-3 text-sm text-destructive">
-          {error.line ? <span className="mr-2 font-mono text-xs">Line {error.line}, column {error.column}</span> : null}
-          {error.message}
-        </div>
-      )}
-
-      <div className="grid gap-8 lg:grid-cols-2">
-        <div className="space-y-4">
-          <div className="flex min-h-9 items-center justify-between border-b pb-2">
-            <Label htmlFor="json-input" className={cn(eyebrow, 'font-normal')}>Input</Label>
-            <Button variant="ghost" size="sm" onClick={() => { setInput(''); setOutput(''); setError(null) }} disabled={!input}>
-              <Eraser />
-              Clear
-            </Button>
-          </div>
+    // Exactly a screen tall on wide screens: input and output side by side, the settings on the right.
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+      <div className="grid min-h-0 gap-x-6 gap-y-6 lg:grid-cols-2">
+        <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
+          <Head label="Input">
+            <KbdGroup className="hidden sm:flex">
+              <Kbd>Ctrl</Kbd>
+              <Kbd>Enter</Kbd>
+            </KbdGroup>
+            <span className="hidden sm:inline">formats</span>
+          </Head>
           <Textarea
-            id="json-input"
-            {...drop.props}
+            aria-label="JSON to format"
             spellCheck={false}
             placeholder='Paste JSON or drop a .json file, e.g. {"name": "Ada", "skills": ["math", "code"]}'
-            className={cn('field-sizing-fixed h-[max(13rem,calc(100svh-27rem))] resize-none font-mono text-sm', drop.over && 'ring-2 ring-primary')}
+            className={box}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) run(Number(indent))
             }}
           />
-        </div>
-        <div className="relative space-y-4">
-          {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-16 z-10 rounded-md border bg-background/90 p-2 shadow-sm" />}
-          <div className="flex min-h-9 items-center justify-between border-b pb-2">
-            <Label htmlFor="json-output" className={cn(eyebrow, 'font-normal')}>Output</Label>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={!output}
-              onClick={() =>
-                navigator.clipboard.writeText(output).then(() => {
-                  toast.success('Copied to clipboard')
-                  setCopied(true)
-                  setTimeout(() => setCopied(false), 1500)
-                })
-              }
-            >
-              {copied ? <Check data-anim="copied" className="text-emerald-600 dark:text-emerald-400" /> : <Copy />}
-              {copied ? 'Copied' : 'Copy'}
+        </section>
+        <section className="relative flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
+          <Head label="Output">{lines > 0 && `${lines.toLocaleString()} ${lines === 1 ? 'line' : 'lines'}`}</Head>
+          <Textarea id="json-output" aria-label="Formatted JSON" readOnly spellCheck={false} placeholder="Formatted JSON appears here" className={cn(box, 'bg-muted/40')} value={output} />
+          {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-12 z-10 border bg-background/90 p-2 shadow-sm" />}
+        </section>
+      </div>
+
+      <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto">
+        <section className="space-y-3">
+          <Head label="Format" />
+          <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={indent} onValueChange={(v) => v && setIndent(v)} aria-label="Indentation">
+            <ToggleGroupItem value="2" className="flex-1">2 spaces</ToggleGroupItem>
+            <ToggleGroupItem value="4" className="flex-1">4 spaces</ToggleGroupItem>
+          </ToggleGroup>
+          <div className="grid grid-cols-2 gap-2">
+            <Button onClick={() => run(Number(indent))} disabled={busy}>
+              {busy && <LoaderCircle className="animate-spin" />}
+              Format
+            </Button>
+            <Button variant="outline" onClick={() => run(0)} disabled={busy}>
+              Minify
             </Button>
           </div>
-          <Textarea
-            id="json-output"
-            readOnly
-            spellCheck={false}
-            placeholder="Formatted JSON appears here"
-            className="field-sizing-fixed h-[max(13rem,calc(100svh-27rem))] resize-none bg-muted/40 font-mono text-sm"
-            value={output}
-          />
+        </section>
+
+        <section className="space-y-3">
+          <Head label="Result">{output && `${formatBytes(new Blob([input]).size)} → ${formatBytes(new Blob([output]).size)}`}</Head>
+          {/* Valid: the line count in the category colour. Invalid: where the mistake is, in red. */}
+          {error ? (
+            <div data-anim="error">
+              <Figure on className="bg-destructive text-white" value={error.line ? `${error.line}:${error.column}` : '!'} label={error.line ? 'Mistake at line : column' : 'Not formatted'} />
+              <p role="alert" className="mt-2 text-xs text-destructive">
+                {error.message}
+              </p>
+            </div>
+          ) : (
+            <Figure on={!!output} value={output ? lines.toLocaleString() : '—'} label={output ? `Valid JSON · ${lines === 1 ? 'line' : 'lines'}` : 'Format to check it'} />
+          )}
+          <Button variant="outline" className="w-full" disabled={!output} onClick={copy}>
+            {copied ? <Check data-anim="copied" className="text-emerald-600 dark:text-emerald-400" /> : <Copy />}
+            {copied ? 'Copied' : 'Copy output'}
+          </Button>
+        </section>
+
+        <div className="mt-auto grid grid-cols-2 gap-2">
+          <Button variant="outline" asChild>
+            <label className="cursor-pointer">
+              <FileUp />
+              Open file
+              <input
+                type="file"
+                accept={ACCEPT}
+                className="sr-only"
+                onChange={(e) => {
+                  open([...(e.target.files ?? [])])
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          </Button>
+          <Button variant="outline" disabled={!input} onClick={() => (setInput(''), setOutput(''), setError(null))}>
+            <Eraser />
+            Clear
+          </Button>
         </div>
-      </div>
+      </aside>
     </div>
   )
 }
