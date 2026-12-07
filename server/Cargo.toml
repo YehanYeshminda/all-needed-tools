@@ -10,6 +10,7 @@ crc32fast = "1.5.6"
 diceware_wordlists = "1.2.3"
 hayro = "0.9.0"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+infer = "0.22.0"
 kamadak-exif = "0.6.2"
 lopdf = "0.48.0"
 mozjpeg = { version = "0.10.13", default-features = false, features = ["parallel"] }

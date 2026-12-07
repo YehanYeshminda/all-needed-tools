@@ -186,10 +186,10 @@ export const tools: Tool[] = [
   {
     path: '/base64',
     name: 'Base64 encoder',
-    description: 'Turn text or files into Base64 and back, including data: URLs.',
+    description: 'Turn text or files into Base64 and back, and see what Base64 holds: a picture, a PDF, any attachment.',
     icon: Binary,
     category: 'Developer',
-    keywords: 'base64 encode decode data url uri binary b64',
+    keywords: 'base64 encode decode data url uri binary b64 attachment pdf image file viewer',
     formats: 'Text, any file',
     limit: (l) => formatBytes(l.text_bytes),
     page: Base64,

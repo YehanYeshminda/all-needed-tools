@@ -20,7 +20,7 @@ type UploadOptions = {
   signal?: AbortSignal
 }
 
-/** POST that reports upload progress, which fetch can't. Resolves with the response body. */
+/** POST that reports upload progress, which fetch can't. Resolves with the response body: a File when the server names it (Content-Disposition). */
 export function upload(url: string, body: XMLHttpRequestBodyInit, { onProgress, signal }: UploadOptions = {}) {
   return new Promise<Blob>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
@@ -29,7 +29,10 @@ export function upload(url: string, body: XMLHttpRequestBodyInit, { onProgress, 
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
     xhr.upload.onload = () => onProgress?.(1)
     xhr.onload = async () => {
-      if (xhr.status < 300) return resolve(xhr.response)
+      if (xhr.status < 300) {
+        const name = /filename="?([^";]+)/.exec(xhr.getResponseHeader('Content-Disposition') ?? '')?.[1]
+        return resolve(name ? new File([xhr.response], name, { type: xhr.response.type }) : xhr.response)
+      }
       const body = await (xhr.response as Blob).text().then(JSON.parse).catch(() => ({}))
       reject(new ApiError(typeof body.error === 'string' ? body.error : statusMessage(xhr.status), body))
     }

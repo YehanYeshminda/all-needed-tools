@@ -52,7 +52,7 @@ cd server && cargo test
 | `POST /api/text/diff` | Body: `{before, after, ignore_case, ignore_whitespace}`. `{lines: [{kind: same/removed/added, old, new, parts: [[text, changed], …]}, …], same, removed, added}`: a line-by-line comparison, with the changed words of edited lines marked. |
 | `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
 | `GET /api/password?kind=password&length=20&count=6` | Random passwords (`lower`, `upper`, `digits`, `symbols`, `avoid_look_alikes`) or, with `kind=passphrase`, words from the [EFF long word list](https://www.eff.org/dice) (CC BY 3.0; `words`, `separator`, `capitalize`, `number`). `{passwords, bits}`; never cached or stored. |
-| `POST /api/base64/decode` | Body: Base64 (either alphabet, padding optional) or a `data:` URL. Responds with the bytes, typed by what they are. |
+| `POST /api/base64/decode` | Body: Base64 (either alphabet, padding optional) or a `data:` URL. Responds with the bytes, typed by what they are (pictures, PDFs, Office files, archives, audio, video and more, by their first bytes; the `data:` URL's type for text like CSV or JSON) and named `decoded.<ext>` in `Content-Disposition`. |
 | `POST /api/image/compress?format=webp&quality=75&max_width=1920` | Body: the image file. |
 | `POST /api/image/resize?width=800&height=600&fit=cover&format=webp` | Body: the image file. One side keeps the shape; both use `fit`: `contain`, `cover` or `stretch`. |
 | `POST /api/image/edit?rotate=90&flip_h=true&crop=0,200,600,600&format=jpeg` | Body: the image file. Turns clockwise, then mirrors (`flip_h`, `flip_v`), then crops to `x,y,width,height` of the turned image. |

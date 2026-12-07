@@ -1,7 +1,7 @@
 import { ArrowLeftRight, Check, Copy, Download, Eraser, FileUp, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { display, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { FieldDescription } from '@/components/ui/field'
@@ -14,20 +14,24 @@ import { useDropTarget } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
 type Mode = 'encode' | 'decode'
-/** Decoded bytes that aren't text: shown as a file to download (and previewed if they're an image). */
-type Binary = { url: string; type: string; size: number }
+/** Decoded bytes that aren't text: a file to download, shown here too when the browser can show it. */
+type Binary = { url: string; type: string; size: number; name: string }
 
-const EXT: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/svg+xml': 'svg',
-  'image/bmp': 'bmp',
-  'image/x-icon': 'ico',
-  'application/pdf': 'pdf',
-  'application/json': 'json',
-}
+/** Text that can go in the text box (HTML and XML as their source, never run). */
+const isText = (type: string) => type.startsWith('text/') || /^application\/(json|xml|javascript)\b/.test(type)
+const extOf = (name: string) => name.slice(name.lastIndexOf('.') + 1)
+
+/** What a file that can't be previewed here is, in words. */
+const KINDS: [RegExp, string][] = [
+  [/^(docx?|odt|rtf)$/, 'A word-processor document'],
+  [/^(xlsx?|ods)$/, 'A spreadsheet'],
+  [/^(pptx?|odp)$/, 'A slide presentation'],
+  [/^(zip|rar|7z|gz|tar|bz2|xz|zst|cab)$/, 'A compressed archive'],
+  [/^(exe|dll|msi|elf|dmg|deb|rpm|apk|wasm)$/, 'A program'],
+  [/^(ttf|otf|woff2?)$/, 'A font'],
+  [/^(epub|mobi)$/, 'An e-book'],
+  [/^(sqlite|db)$/, 'A database'],
+]
 const BOX = 'field-sizing-fixed min-h-0 flex-1 resize-none font-mono text-sm'
 const checkers = 'bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px]'
 
@@ -40,6 +44,7 @@ export default function Base64() {
   const [dataUrl, setDataUrl] = useState(false)
   const [output, setOutput] = useState('')
   const [binary, setBinary] = useState<Binary | null>(null)
+  const [textName, setTextName] = useState('') // decoded text's file name, e.g. decoded.csv
   const [error, setError] = useState('')
   const [sent, setSent] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
@@ -78,12 +83,14 @@ export default function Base64() {
       setSent(0)
       try {
         const res = await upload(mode === 'encode' ? `/api/base64/encode?${params}` : '/api/base64/decode', body, { signal: ctrl.signal, onProgress: setSent })
-        if (mode === 'encode' || res.type.startsWith('text/plain')) {
+        const name = res instanceof File ? res.name : 'decoded.bin'
+        if (mode === 'encode' || isText(res.type)) {
           setOutput(await res.text())
           setBinary(null)
+          setTextName(mode === 'decode' ? name : '')
         } else {
           setOutput('')
-          setBinary({ url: URL.createObjectURL(res), type: res.type, size: res.size })
+          setBinary({ url: URL.createObjectURL(res), type: res.type, size: res.size, name })
         }
         setError('')
       } catch (e) {
@@ -123,6 +130,11 @@ export default function Base64() {
     setText(output)
     switchMode(mode === 'encode' ? 'decode' : 'encode')
   }
+  function saveText() {
+    const url = URL.createObjectURL(new Blob([output], { type: 'text/plain' }))
+    Object.assign(document.createElement('a'), { href: url, download: textName }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
   function copy() {
     navigator.clipboard.writeText(output).then(() => {
       toast.success('Copied to clipboard')
@@ -132,7 +144,8 @@ export default function Base64() {
   }
 
   const busy = sent !== null
-  const ext = binary ? (EXT[binary.type] ?? 'bin') : ''
+  const ext = binary ? extOf(binary.name) : ''
+  const saveTextToo = mode === 'decode' && !!output && !!textName
   const inBytes = file && mode === 'encode' ? file.size : new Blob([text]).size
   const outBytes = binary ? binary.size : new Blob([output]).size
   const done = !!(output || binary)
@@ -151,7 +164,8 @@ export default function Base64() {
   return (
     // Exactly a screen tall on wide screens: what goes in and what comes out side by side, the settings on the right.
     <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
-      <div className="grid min-h-0 gap-x-6 gap-y-6 lg:grid-cols-2">
+      {/* A decoded file gets the wider half, to be read. */}
+      <div className={cn('grid min-h-0 gap-x-6 gap-y-6 lg:grid-cols-2', binary && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={mode === 'encode' ? 'Text or file' : 'Base64 or data: URL'}>{inBytes > 0 && formatBytes(inBytes)}</Head>
           {file ? (
@@ -160,7 +174,7 @@ export default function Base64() {
             <Textarea
               aria-label={mode === 'encode' ? 'Text to encode' : 'Base64 to decode'}
               spellCheck={false}
-              placeholder={mode === 'encode' ? 'Type or paste text, or drop a file here' : 'Paste Base64, e.g. SGVsbG8sIHdvcmxkIQ== or data:image/png;base64,…'}
+              placeholder={mode === 'encode' ? 'Type or paste text, or drop a file here' : 'Paste the Base64 of anything (text, a picture, a PDF, any attachment) or a whole data: URL'}
               className={BOX}
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -169,9 +183,9 @@ export default function Base64() {
         </section>
 
         <section className="relative flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
-          <Head label={mode === 'encode' ? 'Base64' : binary ? 'File' : 'Text'}>{output && `${output.length.toLocaleString()} chars`}</Head>
+          <Head label={mode === 'encode' ? 'Base64' : binary ? 'File' : 'Text'}>{output ? `${output.length.toLocaleString()} chars` : binary?.name}</Head>
           {binary ? (
-            <Decoded binary={binary} />
+            <Decoded key={binary.url} binary={binary} />
           ) : (
             <Textarea
               aria-label={mode === 'encode' ? 'Base64' : 'Decoded text'}
@@ -210,7 +224,7 @@ export default function Base64() {
           )}
           <FieldDescription className="text-xs">
             {mode === 'decode'
-              ? 'Takes standard or URL-safe Base64, with or without = at the end, or a whole data: URL.'
+              ? 'Takes standard or URL-safe Base64, with or without = at the end, or a whole data: URL. Pictures, PDFs, audio and video show here; any other file is named by what it is, ready to download.'
               : dataUrl
                 ? 'Starts with data:<type>;base64, so it can go straight into HTML or CSS.'
                 : urlSafe
@@ -224,11 +238,11 @@ export default function Base64() {
           <Figure
             on={done}
             value={done ? <span style={{ fontSize: `${Math.min(1, 4.5 / formatBytes(outBytes).length)}em` }}>{formatBytes(outBytes)}</span> : '—'}
-            label={!done ? (mode === 'encode' ? 'Type or add a file' : 'Paste some Base64') : mode === 'encode' ? 'Of Base64' : binary ? binary.type.split(';')[0] : 'Of text'}
+            label={!done ? (mode === 'encode' ? 'Type or add a file' : 'Paste some Base64') : mode === 'encode' ? 'Of Base64' : binary ? `${ext.toUpperCase()} file` : 'Of text'}
           />
           {binary ? (
             <Button data-anim="download" className="w-full" asChild>
-              <a href={binary.url} download={`decoded.${ext}`}>
+              <a href={binary.url} download={binary.name}>
                 <Download />
                 Download .{ext}
               </a>
@@ -239,10 +253,17 @@ export default function Base64() {
               {copied ? 'Copied' : mode === 'encode' ? 'Copy Base64' : 'Copy text'}
             </Button>
           )}
-          <Button variant="outline" className="w-full" disabled={!output || busy} onClick={swap} title="Puts the result back in as the input, the other way round">
-            <ArrowLeftRight />
-            {mode === 'encode' ? 'Decode it back' : 'Encode it back'}
-          </Button>
+          <div className={cn('grid gap-2', saveTextToo && 'grid-cols-2')}>
+            {saveTextToo && (
+              <Button variant="outline" onClick={saveText} title={`Download it as ${textName}`}>
+                <Download />.{extOf(textName)}
+              </Button>
+            )}
+            <Button variant="outline" disabled={!output || busy} onClick={swap} title="Puts the result back in as the input, the other way round">
+              <ArrowLeftRight />
+              {mode === 'encode' ? 'Decode it back' : 'Encode it back'}
+            </Button>
+          </div>
         </section>
 
         <div className="mt-auto grid grid-cols-2 gap-2">
@@ -294,20 +315,46 @@ function FileCard({ file, url, onRemove }: { file: File; url: string | null; onR
   )
 }
 
-/** Decoded bytes: the picture if it's an image, with its type, pixel size and file size. */
+/** Decoded bytes as the file they are: shown in place when the browser can show that kind of file, named by it either way. */
 function Decoded({ binary }: { binary: Binary }) {
   const [px, setPx] = useState('')
-  const image = binary.type.startsWith('image/')
+  const [unplayable, setUnplayable] = useState(false) // a format this browser can't show after all, like TIFF or HEIC
+  const type = binary.type.split(';')[0]
+  const ext = extOf(binary.name)
+  const kind = unplayable ? 'other' : type === 'application/pdf' ? 'pdf' : ((['image', 'audio', 'video'] as const).find((k) => type.startsWith(`${k}/`)) ?? 'other')
+  const failed = () => setUnplayable(true)
   return (
     <div className="flex min-h-0 flex-1 flex-col border-2 border-foreground">
-      {image ? (
+      {kind === 'image' && (
         <div className={cn('flex min-h-0 flex-1 items-center justify-center p-3', checkers)}>
-          <img src={binary.url} alt="Decoded image" className="max-h-full max-w-full object-contain" onLoad={(e) => setPx(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} />
+          <img src={binary.url} alt="Decoded image" className="max-h-full max-w-full object-contain" onError={failed} onLoad={(e) => setPx(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} />
         </div>
-      ) : (
-        <p className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">This isn't text, so it can't be shown here. Download it to open it.</p>
       )}
-      <p className="border-t-2 border-foreground p-3 font-mono text-xs uppercase">{[binary.type.split(';')[0], image && px, formatBytes(binary.size)].filter(Boolean).join(' · ')}</p>
+      {/* The browser's own PDF viewer: pages, zoom, search and print. */}
+      {kind === 'pdf' && <iframe src={binary.url} title="Decoded PDF" className="min-h-0 w-full flex-1 bg-muted" />}
+      {kind === 'audio' && (
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-(--cat) p-6">
+          <audio controls src={binary.url} className="w-full" onError={failed} />
+        </div>
+      )}
+      {kind === 'video' && (
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
+          <video controls src={binary.url} className="max-h-full max-w-full" onError={failed} />
+        </div>
+      )}
+      {kind === 'other' && (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-(--cat) p-6 text-center text-(--cat-fg)">
+          <p className={cn(display, 'text-[clamp(2.5rem,7svh,4.5rem)] leading-none')}>.{ext}</p>
+          <p className="max-w-[24rem] text-sm">
+            {ext === 'bin'
+              ? "These bytes don't start like any file type this knows. If you know what it is, download it and give it the right extension."
+              : `${KINDS.find(([re]) => re.test(ext))?.[1] ?? `A .${ext} file`}. Browsers can't show this kind of file, so download it and open it in the app it's for.`}
+          </p>
+        </div>
+      )}
+      <p className="truncate border-t-2 border-foreground p-3 font-mono text-xs uppercase" title={type}>
+        {[type, kind === 'image' && px, formatBytes(binary.size)].filter(Boolean).join(' · ')}
+      </p>
     </div>
   )
 }
