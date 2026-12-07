@@ -20,7 +20,7 @@ type Binary = { blob: Blob; url: string; type: string; size: number; name: strin
 
 /** Text that can go in the text box (HTML and XML as their source, never run). */
 const isText = (type: string) => type.startsWith('text/') || /^application\/(json|xml|javascript)\b/.test(type)
-const extOf = (name: string) => name.slice(name.lastIndexOf('.') + 1)
+const extOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : 'bin')
 
 /** What a file that can't be previewed here is, in words. */
 const KINDS: [RegExp, string][] = [
@@ -51,6 +51,8 @@ export default function Base64() {
   const [error, setError] = useState('')
   const [sent, setSent] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  // What Base64 typed in to encode turns out to hold, when it's a file (the text it was found in, so a change hides it).
+  const [inside, setInside] = useState<{ of: string; ext: string; bytes: number } | null>(null)
   const root = useRef<HTMLDivElement>(null)
   useFitScreen(root, !!text || !!file)
 
@@ -62,11 +64,29 @@ export default function Base64() {
   }
   const drop = useDropTarget(([f]) => f && pick(f))
 
-  // A picture of an image file being encoded.
-  const fileUrl = useMemo(() => (file?.type.startsWith('image/') ? URL.createObjectURL(file) : null), [file])
+  // The file being encoded, to show it.
+  const added = useMemo<Binary | null>(() => file && { blob: file, url: URL.createObjectURL(file), type: file.type, size: file.size, name: file.name }, [file])
   useEffect(() => () => {
-    if (fileUrl) URL.revokeObjectURL(fileUrl)
-  }, [fileUrl])
+    if (added) URL.revokeObjectURL(added.url)
+  }, [added])
+
+  // Base64 pasted in to encode may already be a file, like a PDF: the start of it is enough to tell.
+  useEffect(() => {
+    const t = text.trim()
+    const head = /^data:[^,]*;base64,/i.exec(t)?.[0] ?? ''
+    const b64 = t.slice(head.length).replace(/\s/g, '')
+    if (mode !== 'encode' || file || b64.length < 32 || !/^[\w+/-]+=*$/.test(b64)) return
+    const ctrl = new AbortController()
+    const timer = setTimeout(async () => {
+      const res = await fetch('/api/base64/decode', { method: 'POST', body: head + b64.slice(0, 8192), signal: ctrl.signal }).catch(() => null)
+      const ext = extOf(/filename="?([^";]+)/.exec(res?.headers.get('Content-Disposition') ?? '')?.[1] ?? '')
+      if (res?.ok && ext !== 'bin' && !isText(res.headers.get('Content-Type') ?? '')) setInside({ of: text, ext, bytes: Math.floor((b64.replace(/=+$/, '').length * 3) / 4) })
+    }, 300)
+    return () => {
+      clearTimeout(timer)
+      ctrl.abort()
+    }
+  }, [mode, file, text])
 
   // Convert a moment after the input stops changing.
   const binaryUrl = binary?.url
@@ -155,6 +175,7 @@ export default function Base64() {
   const inBytes = file && mode === 'encode' ? file.size : textBytes
   const outBytes = binary ? binary.size : outputBytes
   const done = !!(output || binary)
+  const found = mode === 'encode' && !file && inside?.of === text ? inside : null
   const fileInput = (
     <input
       type="file"
@@ -175,7 +196,7 @@ export default function Base64() {
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={mode === 'encode' ? 'Text or file' : 'Base64 or data: URL'}>{inBytes > 0 && formatBytes(inBytes)}</Head>
           {file ? (
-            <FileCard file={file} url={fileUrl} onRemove={() => setFile(null)} />
+            added && <FileView key={added.url} binary={added} onRemove={() => setFile(null)} />
           ) : text.length > LONG ? (
             <LongText text={text} note="Too long to edit here." onRemove={() => setText('')} />
           ) : (
@@ -200,8 +221,18 @@ export default function Base64() {
 
         <section className="relative flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={mode === 'encode' ? 'Base64' : binary ? 'File' : 'Text'}>{output ? `${output.length.toLocaleString()} chars` : binary?.name}</Head>
+          {found && (
+            <div className="flex items-center gap-3 border-2 border-foreground bg-(--cat) p-3 text-(--cat-fg)">
+              <p className="min-w-0 flex-1 text-sm">
+                That’s already Base64, of a <b>.{found.ext}</b> file ({formatBytes(found.bytes)}). Decode it to see it.
+              </p>
+              <Button size="sm" onClick={() => switchMode('decode')}>
+                Show it
+              </Button>
+            </div>
+          )}
           {binary ? (
-            <Decoded key={binary.url} binary={binary} />
+            <FileView key={binary.url} binary={binary} />
           ) : output.length > LONG ? (
             <LongText text={output} note="Showing the start. Copy or download it to get all of it." />
           ) : (
@@ -323,64 +354,40 @@ function LongText({ text, note, onRemove }: { text: string; note: string; onRemo
   )
 }
 
-/** A file to encode, standing in for the text box: a picture of it if it's an image. */
-function FileCard({ file, url, onRemove }: { file: File; url: string | null; onRemove: () => void }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col border-2 border-foreground">
-      {url ? (
-        <div className={cn('flex min-h-0 flex-1 items-center justify-center p-3', checkers)}>
-          <img src={url} alt={file.name} className="max-h-full max-w-full object-contain" />
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-(--cat) text-(--cat-fg)">
-          <FileUp className="size-12" strokeWidth={1.5} />
-        </div>
-      )}
-      <div className="flex items-center gap-3 border-t-2 border-foreground p-3">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold" title={file.name}>
-            {file.name}
-          </p>
-          <p className="font-mono text-xs text-muted-foreground uppercase">
-            {file.type || 'Unknown type'} · {formatBytes(file.size)}
-          </p>
-        </div>
-        <Button variant="ghost" size="sm" onClick={onRemove}>
-          <X />
-          Remove
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-/** Decoded bytes as the file they are: shown in place when the browser can show that kind of file, named by it either way. */
-function Decoded({ binary }: { binary: Binary }) {
+/**
+ * A file as what it is: shown in place when the browser can show that kind of file, named by it either way.
+ * Either decoded bytes, or a file added to encode (which can be removed).
+ */
+function FileView({ binary, onRemove }: { binary: Binary; onRemove?: () => void }) {
   const [px, setPx] = useState('')
   const [unplayable, setUnplayable] = useState(false) // a format this browser can't show after all, like TIFF or HEIC
   const type = binary.type.split(';')[0]
   const ext = extOf(binary.name)
   const kind = unplayable ? 'other' : type === 'application/pdf' ? 'pdf' : ((['image', 'audio', 'video'] as const).find((k) => type.startsWith(`${k}/`)) ?? 'other')
   const failed = () => setUnplayable(true)
+  const what = KINDS.find(([re]) => re.test(ext))?.[1] ?? `A .${ext} file`
   const poster = (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-(--cat) p-6 text-center text-(--cat-fg)">
       <p className={cn(display, 'text-[clamp(2.5rem,7svh,4.5rem)] leading-none')}>.{ext}</p>
       <p className="max-w-[24rem] text-sm">
-        {ext === 'bin'
-          ? "These bytes don't start like any file type this knows. If you know what it is, download it and give it the right extension."
-          : `${KINDS.find(([re]) => re.test(ext))?.[1] ?? `A .${ext} file`}. Browsers can't show this kind of file, so download it and open it in the app it's for.`}
+        {onRemove
+          ? `${ext === 'bin' ? 'A file' : what}. It can't be shown here, but it's encoded all the same.`
+          : ext === 'bin'
+            ? "These bytes don't start like any file type this knows. If you know what it is, download it and give it the right extension."
+            : `${what}. Browsers can't show this kind of file, so download it and open it in the app it's for.`}
       </p>
     </div>
   )
+  const facts = [type || 'Unknown type', kind === 'image' && px, formatBytes(binary.size)].filter(Boolean).join(' · ')
   return (
     <div className="flex min-h-0 flex-1 flex-col border-2 border-foreground">
       {kind === 'image' && (
         <div className={cn('flex min-h-0 flex-1 items-center justify-center p-3', checkers)}>
-          <img src={binary.url} alt="Decoded image" className="max-h-full max-w-full object-contain" onError={failed} onLoad={(e) => setPx(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} />
+          <img src={binary.url} alt={binary.name} className="max-h-full max-w-full object-contain" onError={failed} onLoad={(e) => setPx(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} />
         </div>
       )}
       {/* The browser's own PDF viewer: pages, zoom, search and print. */}
-      {kind === 'pdf' && <iframe src={binary.url} title="Decoded PDF" className="min-h-0 w-full flex-1 bg-muted" />}
+      {kind === 'pdf' && <iframe src={binary.url} title={binary.name} className="min-h-0 w-full flex-1 bg-muted" />}
       {kind === 'audio' && (
         <div className="flex min-h-0 flex-1 items-center justify-center bg-(--cat) p-6">
           <audio controls src={binary.url} className="w-full" onError={failed} />
@@ -393,10 +400,24 @@ function Decoded({ binary }: { binary: Binary }) {
       )}
       {/* Word documents and spreadsheets are read on the server and drawn here. */}
       {kind === 'other' && <OfficePreview file={binary.blob} ext={ext} fallback={poster} />}
-      <p className="truncate border-t-2 border-foreground p-3 font-mono text-xs uppercase" title={type}>
-        {[type, kind === 'image' && px, formatBytes(binary.size)].filter(Boolean).join(' · ')}
-      </p>
+      {onRemove ? (
+        <div className="flex items-center gap-3 border-t-2 border-foreground p-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold" title={binary.name}>
+              {binary.name}
+            </p>
+            <p className="truncate font-mono text-xs text-muted-foreground uppercase">{facts}</p>
+          </div>
+          <Button variant="ghost" size="sm" onClick={onRemove}>
+            <X />
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <p className="truncate border-t-2 border-foreground p-3 font-mono text-xs uppercase" title={type}>
+          {facts}
+        </p>
+      )}
     </div>
   )
 }
-
