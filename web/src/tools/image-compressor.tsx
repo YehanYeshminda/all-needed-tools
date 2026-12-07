@@ -67,19 +67,12 @@ export default function ImageCompressor() {
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url) }, [result])
 
   const root = useRef<HTMLDivElement>(null)
-  // Settings and preview slide in once a file is picked.
-  useGSAP(
-    () => {
-      if (file) gsap.from('[data-anim="panel"]', { y: 24, autoAlpha: 0, stagger: 0.1, duration: 0.55 })
-    },
-    { dependencies: [!!file], scope: root },
-  )
   // Each new result: the savings badge and download button pop.
   useGSAP(
     () => {
       if (!result) return
-      gsap.fromTo('[data-anim="saved"]', { scale: 0.5, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.5, ease: 'back.out(2.5)' })
-      gsap.fromTo('[data-anim="download"]', { scale: 0.92 }, { scale: 1, duration: 0.5, ease: 'back.out(3)' })
+      gsap.fromTo('[data-anim="saved"]', { scale: 0.85 }, { scale: 1, ease: 'back.out(3)' })
+      gsap.fromTo('[data-anim="download"]', { scale: 0.95 }, { scale: 1, ease: 'back.out(3)' })
     },
     { dependencies: [result?.url], scope: root },
   )
@@ -101,7 +94,7 @@ export default function ImageCompressor() {
 
   return (
     <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card data-anim="panel">
+      <Card>
         <CardContent className="space-y-4">
           <div className="relative">
             {result ? <Compare before={originalUrl} after={result.url} /> : <img src={originalUrl} alt="Original" className="w-full rounded-lg" />}
@@ -132,7 +125,7 @@ export default function ImageCompressor() {
         </CardContent>
       </Card>
 
-      <Card data-anim="panel" className="h-fit">
+      <Card className="h-fit">
         <CardHeader>
           <CardTitle>Settings</CardTitle>
         </CardHeader>
@@ -223,10 +216,10 @@ function Compare({ before, after }: { before: string; after: string }) {
   useGSAP(() => {
     const p = { v: 50 }
     hint.current = gsap
-      .timeline({ delay: 0.5, defaults: { ease: 'power2.inOut' }, onUpdate: () => setPos(Math.round(p.v * 10) / 10) })
-      .to(p, { v: 28, duration: 0.6 })
-      .to(p, { v: 72, duration: 0.9 })
-      .to(p, { v: 50, duration: 0.6 })
+      .timeline({ delay: 0.15, defaults: { ease: 'power2.inOut' }, onUpdate: () => setPos(Math.round(p.v * 10) / 10) })
+      .to(p, { v: 35, duration: 0.35 })
+      .to(p, { v: 65, duration: 0.5 })
+      .to(p, { v: 50, duration: 0.35 })
   })
   const tag = 'pointer-events-none absolute top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white'
   return (

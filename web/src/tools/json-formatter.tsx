@@ -29,18 +29,18 @@ export default function JsonFormatter() {
         gsap.fromTo(
           '#json-output',
           { boxShadow: '0 0 0 4px rgb(16 185 129 / 0.45)' },
-          { boxShadow: '0 0 0 0px rgb(16 185 129 / 0)', duration: 1, ease: 'power2.out', clearProps: 'boxShadow' },
+          { boxShadow: '0 0 0 0px rgb(16 185 129 / 0)', duration: 0.6, ease: 'power2.out', clearProps: 'boxShadow' },
         )
       } else {
         // Error: the message shakes so you notice it even when it was already showing.
-        gsap.fromTo('[role="alert"]', { x: -10 }, { x: 0, duration: 0.7, ease: 'elastic.out(1.2, 0.3)' })
+        gsap.fromTo('[role="alert"]', { x: -8 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.35)' })
       }
     },
     { dependencies: [attempt], scope: root },
   )
   useGSAP(
     () => {
-      if (copied) gsap.fromTo('[data-anim="copied"]', { scale: 0, rotate: -45 }, { scale: 1, rotate: 0, duration: 0.45, ease: 'back.out(3)' })
+      if (copied) gsap.fromTo('[data-anim="copied"]', { scale: 0.5, rotate: -45 }, { scale: 1, rotate: 0, ease: 'back.out(3)' })
     },
     { dependencies: [copied], scope: root },
   )

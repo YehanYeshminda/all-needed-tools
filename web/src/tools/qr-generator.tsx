@@ -61,18 +61,16 @@ export default function QrGenerator() {
 
   const preview = useRef<HTMLDivElement>(null)
   const hadQr = useRef(false)
-  // First code pops in; later ones (while typing) just crossfade so it doesn't feel jumpy.
+  // First code gets a quick pop; updates while typing just swap in.
   useGSAP(
     () => {
       if (!qr) {
         hadQr.current = false
         return
       }
-      if (hadQr.current) {
-        gsap.fromTo('img', { autoAlpha: 0.5, scale: 0.98 }, { autoAlpha: 1, scale: 1, duration: 0.25 })
-      } else {
-        gsap.fromTo('img', { autoAlpha: 0, scale: 0.8, rotate: -8 }, { autoAlpha: 1, scale: 1, rotate: 0, duration: 0.6, ease: 'back.out(1.7)' })
-        gsap.fromTo('[data-anim="download"]', { scale: 0.92 }, { scale: 1, duration: 0.5, ease: 'back.out(3)' })
+      if (!hadQr.current) {
+        gsap.fromTo('img', { scale: 0.92 }, { scale: 1, ease: 'back.out(2)' })
+        gsap.fromTo('[data-anim="download"]', { scale: 0.95 }, { scale: 1, ease: 'back.out(3)' })
       }
       hadQr.current = true
     },

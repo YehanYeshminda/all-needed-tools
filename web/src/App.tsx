@@ -15,23 +15,10 @@ import { APP_NAME, tools } from '@/tools'
 export default function App() {
   const path = usePath()
   const tool = tools.find((t) => t.path === path)
-  const main = useRef<HTMLElement>(null)
 
   useEffect(() => {
     document.title = tool ? `${tool.name} · ${APP_NAME}` : APP_NAME
   }, [tool])
-
-  // Page transition: title, then description, then the tool rise into place. Home has its own entrance.
-  useGSAP(
-    () => {
-      if (!tool) return
-      gsap
-        .timeline()
-        .from('[data-anim="head"] > *', { y: 14, autoAlpha: 0, stagger: 0.07 })
-        .from('[data-anim="body"]', { y: 20, autoAlpha: 0, duration: 0.55 }, '-=0.3')
-    },
-    { dependencies: [path], scope: main, revertOnUpdate: true },
-  )
 
   return (
     <SidebarProvider>
@@ -43,17 +30,15 @@ export default function App() {
           <SearchCommand />
           <ThemeToggle />
         </header>
-        <main ref={main} className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
           {tool ? (
-            <div key={path}>
-              <div data-anim="head" className="mb-6 space-y-1">
+            <>
+              <div className="mb-6 space-y-1">
                 <h1 className="text-2xl font-semibold tracking-tight">{tool.name}</h1>
                 <p className="text-muted-foreground">{tool.description}</p>
               </div>
-              <div data-anim="body">
-                <tool.page />
-              </div>
-            </div>
+              <tool.page />
+            </>
           ) : path === '/' ? (
             <Home />
           ) : (
@@ -79,7 +64,7 @@ function ThemeToggle() {
   // The new icon spins in whenever the theme flips.
   useGSAP(
     () => {
-      gsap.fromTo('svg', { rotate: -120, scale: 0.3, autoAlpha: 0 }, { rotate: 0, scale: 1, autoAlpha: 1, duration: 0.6, ease: 'back.out(2.2)' })
+      gsap.fromTo('svg', { rotate: -90, scale: 0.6 }, { rotate: 0, scale: 1, duration: 0.3, ease: 'back.out(2)' })
     },
     { dependencies: [dark], scope: button },
   )

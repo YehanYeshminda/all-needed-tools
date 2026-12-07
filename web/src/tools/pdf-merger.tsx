@@ -44,34 +44,23 @@ export default function PdfMerger() {
       if (!state) return
       flipState.current = null
       Flip.from(state, {
-        duration: 0.5,
+        duration: 0.3,
         ease: 'power3.inOut',
-        onEnter: (added) => gsap.fromTo(added, { autoAlpha: 0, x: -24 }, { autoAlpha: 1, x: 0, stagger: 0.05, duration: 0.4 }),
+        onEnter: (added) => gsap.fromTo(added, { autoAlpha: 0.4, x: -12 }, { autoAlpha: 1, x: 0, duration: 0.25 }),
       })
     },
     { dependencies: [items], scope: root },
   )
-  // First files added: the panels and rows rise in.
   useGSAP(
     () => {
-      if (!items.length) return
-      gsap
-        .timeline()
-        .from('[data-anim="panel"]', { y: 24, autoAlpha: 0, stagger: 0.1, duration: 0.55 })
-        .from('[data-flip-id]', { x: -20, autoAlpha: 0, stagger: 0.05, duration: 0.4 }, '-=0.35')
-    },
-    { dependencies: [items.length > 0], scope: root },
-  )
-  useGSAP(
-    () => {
-      if (result) gsap.fromTo('[data-anim="download"]', { scale: 0.85, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.5, ease: 'back.out(2.5)' })
+      if (result) gsap.fromTo('[data-anim="download"]', { scale: 0.95 }, { scale: 1, ease: 'back.out(3)' })
     },
     { dependencies: [result], scope: root },
   )
 
   // Fade the row out first, then drop it; Flip slides the rest up into the gap.
   const remove = contextSafe((id: string, row: Element | null) => {
-    gsap.to(row, { autoAlpha: 0, x: 32, duration: 0.2, ease: 'power2.in', onComplete: () => update((prev) => prev.filter((it) => it.id !== id)) })
+    gsap.to(row, { autoAlpha: 0, x: 24, duration: 0.15, ease: 'power2.in', onComplete: () => update((prev) => prev.filter((it) => it.id !== id)) })
   })
 
   function add(files: File[]) {
@@ -126,7 +115,7 @@ export default function PdfMerger() {
 
   return (
     <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card data-anim="panel">
+      <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div className="space-y-1">
             <CardTitle>Files ({items.length})</CardTitle>
@@ -203,7 +192,7 @@ export default function PdfMerger() {
         </CardContent>
       </Card>
 
-      <Card data-anim="panel" className="h-fit">
+      <Card className="h-fit">
         <CardHeader>
           <CardTitle>Merge</CardTitle>
           <CardDescription>Each file becomes a bookmark in the merged PDF, so it's easy to jump between them.</CardDescription>
