@@ -1,7 +1,9 @@
+mod b64;
 mod img;
 mod json;
 mod pdf;
 mod qr;
+mod text;
 
 use std::{sync::OnceLock, time::Instant};
 
@@ -13,7 +15,7 @@ use axum::{
 use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
 
-/// Request size limit for the JSON formatter and QR generator.
+/// Request size limit for the text tools: JSON formatter, QR generator, Base64 and word counter.
 const BODY_LIMIT: usize = 5 * 1024 * 1024;
 static STARTED: OnceLock<Instant> = OnceLock::new();
 
@@ -28,7 +30,7 @@ async fn health() -> Json<Value> {
 async fn config() -> Json<Value> {
     Json(json!({
         "limits": {
-            "json_bytes": BODY_LIMIT,
+            "text_bytes": BODY_LIMIT,
             "image_bytes": img::MAX_UPLOAD_BYTES,
             "pdf_total_bytes": pdf::MAX_TOTAL_BYTES,
             "pdf_max_files": pdf::MAX_FILES,
@@ -47,10 +49,16 @@ async fn main() {
         .route("/api/config", get(config))
         .route("/api/json/format", post(json::handler))
         .route("/api/qr", post(qr::handler))
+        .route("/api/base64/encode", post(b64::encode))
+        .route("/api/base64/decode", post(b64::decode))
+        .route("/api/text/stats", post(text::stats))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         // Routes added after .layer() skip it, so these upload routes get only their own larger limits.
         .route("/api/image/compress", post(img::handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/resize", post(img::resize_handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/pdf/merge", post(pdf::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/info", post(pdf::info).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/split", post(pdf::split_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();

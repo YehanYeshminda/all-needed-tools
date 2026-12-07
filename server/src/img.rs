@@ -19,6 +19,8 @@ use tokio::sync::Semaphore;
 // ponytail: fixed 4 concurrent jobs × ≤256 MB decoded each bounds memory; tune to the deploy box's CPU/RAM.
 static JOBS: Semaphore = Semaphore::const_new(4);
 const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
+/// WebP's limit, so every format can write the result.
+const MAX_SIDE: u32 = 16383;
 pub const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
@@ -56,8 +58,42 @@ fn default_quality() -> u8 {
 
 /// POST /api/image/compress?format=webp&quality=75&max_width=1920 — body is the raw image file.
 pub async fn handler(Query(p): Query<Params>, body: Bytes) -> Response {
+    run(move || compress(&body, &p)).await
+}
+
+#[derive(Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "lowercase")]
+enum Fit {
+    /// Fit inside the box, keeping the shape.
+    #[default]
+    Contain,
+    /// Fill the box exactly, cropping what sticks out.
+    Cover,
+    /// Fill the box exactly, squashing or stretching.
+    Stretch,
+}
+
+#[derive(Deserialize)]
+pub struct ResizeParams {
+    format: Option<Format>,
+    #[serde(default = "default_quality")]
+    quality: u8,
+    /// Give one side to scale to it, both to fit/fill/stretch to that box, or neither to only convert.
+    width: Option<u32>,
+    height: Option<u32>,
+    #[serde(default)]
+    fit: Fit,
+}
+
+/// POST /api/image/resize?width=800&height=600&fit=cover&format=webp — body is the raw image file. Enlarges too.
+pub async fn resize_handler(Query(p): Query<ResizeParams>, body: Bytes) -> Response {
+    run(move || resize(&body, &p)).await
+}
+
+/// Runs an image job off the async threads, a few at a time, and sends back the image.
+async fn run(job: impl FnOnce() -> Result<(Format, Vec<u8>), String> + Send + 'static) -> Response {
     let _permit = JOBS.acquire().await.expect("semaphore is never closed");
-    match tokio::task::spawn_blocking(move || compress(&body, &p)).await {
+    match tokio::task::spawn_blocking(job).await {
         Ok(Ok((format, bytes))) => ([(header::CONTENT_TYPE, format.image_format().to_mime_type())], bytes).into_response(),
         Ok(Err(msg)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
         // A codec panicked (mozjpeg reports errors by unwinding).
@@ -65,7 +101,32 @@ pub async fn handler(Query(p): Query<Params>, body: Bytes) -> Response {
     }
 }
 
-fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
+fn resize(input: &[u8], p: &ResizeParams) -> Result<(Format, Vec<u8>), String> {
+    let (_, default_out, img) = decode(input)?;
+    // A missing side follows the image's shape.
+    let scaled = |side: u32, by: u32, of: u32| ((side as u64 * by as u64) as f64 / of as f64).round().max(1.0) as u32;
+    let (w, h) = (img.width(), img.height());
+    let target = match (p.width.filter(|&v| v > 0), p.height.filter(|&v| v > 0)) {
+        (None, None) => None,
+        (Some(tw), None) => Some((tw, scaled(h, tw, w), Fit::Stretch)),
+        (None, Some(th)) => Some((scaled(w, th, h), th, Fit::Stretch)),
+        (Some(tw), Some(th)) => Some((tw, th, p.fit)),
+    };
+    let img = match target {
+        None => img,
+        Some((tw, th, _)) if tw > MAX_SIDE || th > MAX_SIDE || tw as u64 * th as u64 * 4 > MAX_DECODED_BYTES => {
+            return Err(format!("{tw} × {th} is too big. Keep each side under {} px and the image under 64 megapixels.", MAX_SIDE + 1));
+        }
+        Some((tw, th, Fit::Contain)) => img.resize(tw, th, FilterType::Lanczos3),
+        Some((tw, th, Fit::Cover)) => img.resize_to_fill(tw, th, FilterType::Lanczos3),
+        Some((tw, th, Fit::Stretch)) => img.resize_exact(tw, th, FilterType::Lanczos3),
+    };
+    let format = p.format.unwrap_or(default_out);
+    Ok((format, encode(&img, format, p.quality)?))
+}
+
+/// The image upright, its file type, and the format to write when none is asked for (GIF becomes PNG).
+fn decode(input: &[u8]) -> Result<(Option<ImageFormat>, Format, DynamicImage), String> {
     const UNSUPPORTED: &str = "Unsupported or corrupt image. Use JPEG, PNG, WebP or GIF.";
     let mut reader = ImageReader::new(Cursor::new(input)).with_guessed_format().map_err(|_| UNSUPPORTED)?;
     let in_format = reader.format();
@@ -84,7 +145,20 @@ fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
     let mut img = DynamicImage::from_decoder(decoder).map_err(decode_err)?;
     // Phone photos store rotation in EXIF; bake it in since EXIF is dropped on re-encode.
     img.apply_orientation(orientation);
+    Ok((in_format, default_out, img))
+}
 
+fn encode(img: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, String> {
+    let quality = quality.clamp(1, 100) as f32;
+    match format {
+        Format::Jpeg => encode_jpeg(img, quality),
+        Format::Png => encode_png(img),
+        Format::Webp => Ok(encode_webp(img, quality)),
+    }
+}
+
+fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
+    let (in_format, default_out, mut img) = decode(input)?;
     let resized = match p.max_width {
         Some(w) if w > 0 && w < img.width() => {
             img = img.resize(w, u32::MAX, FilterType::Lanczos3);
@@ -94,12 +168,7 @@ fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
     };
 
     let out_format = p.format.unwrap_or(default_out);
-    let quality = p.quality.clamp(1, 100) as f32;
-    let out = match out_format {
-        Format::Jpeg => encode_jpeg(&img, quality)?,
-        Format::Png => encode_png(&img)?,
-        Format::Webp => encode_webp(&img, quality),
-    };
+    let out = encode(&img, out_format, p.quality)?;
 
     // Re-encoding an already-optimized file can make it bigger: hand back the original instead.
     let same_file_type = in_format == Some(out_format.image_format());
@@ -210,5 +279,24 @@ mod tests {
         assert!(fmt == Format::Png && again.len() <= opt.len());
 
         assert!(compress(b"definitely not an image", &params(None, None)).is_err());
+    }
+
+    #[test]
+    fn resizes_to_one_side_or_a_box() {
+        let input = png_bytes(DynamicImage::ImageRgb8(RgbImage::from_fn(400, 200, |x, _| Rgb([(x % 256) as u8, 0, 0]))));
+        let size = |width, height, fit| {
+            let p = ResizeParams { format: Some(Format::Png), quality: 75, width, height, fit };
+            let (_, out) = resize(&input, &p).unwrap();
+            let img = image::load_from_memory(&out).unwrap();
+            (img.width(), img.height())
+        };
+        assert_eq!(size(Some(100), None, Fit::Contain), (100, 50)); // one side keeps the shape
+        assert_eq!(size(None, Some(400), Fit::Contain), (800, 400)); // and can enlarge
+        assert_eq!(size(Some(100), Some(100), Fit::Contain), (100, 50)); // fits inside
+        assert_eq!(size(Some(100), Some(100), Fit::Cover), (100, 100)); // crops to fill
+        assert_eq!(size(Some(50), Some(300), Fit::Stretch), (50, 300));
+        assert_eq!(size(None, None, Fit::Contain), (400, 200)); // convert only
+        let huge = ResizeParams { format: None, quality: 75, width: Some(20000), height: None, fit: Fit::Contain };
+        assert!(resize(&input, &huge).err().unwrap().contains("too big"));
     }
 }

@@ -1,16 +1,20 @@
-import { Braces, Files, ImageDown, QrCode, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, Files, ImageDown, QrCode, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
+import Base64 from '@/tools/base64'
 import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
+import ImageResizer from '@/tools/image-resizer'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
+import PdfSplitter from '@/tools/pdf-splitter'
 import QrGenerator from '@/tools/qr-generator'
+import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
 
 export const APP_NAME = 'All Tools'
 
 // Each category has a color (see [data-cat] in index.css), used for its icons, tiles and active states.
-export const categories = ['Images', 'Documents', 'Developer'] as const
+export const categories = ['Images', 'Documents', 'Text', 'Developer'] as const
 
 export type Tool = {
   path: string
@@ -44,6 +48,18 @@ export const tools: Tool[] = [
     page: ImageCompressor,
   },
   {
+    path: '/resize-image',
+    name: 'Resize & convert',
+    description: 'Set an image to an exact size, crop it to fit, or turn it into JPG, PNG or WebP.',
+    icon: Scaling,
+    category: 'Images',
+    keywords: 'resize scale crop convert dimensions width height pixels enlarge shrink jpg jpeg png webp format change',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => formatBytes(l.image_bytes),
+    page: ImageResizer,
+  },
+  {
     path: '/qr-code-generator',
     name: 'QR code generator',
     description: 'Turn any link or text into a QR code you can download as PNG or SVG.',
@@ -66,6 +82,30 @@ export const tools: Tool[] = [
     page: PdfMerger,
   },
   {
+    path: '/split-pdf',
+    name: 'Split PDF',
+    description: 'Pull pages out of a PDF, or split it into several files.',
+    icon: Scissors,
+    category: 'Documents',
+    keywords: 'pdf split extract pages separate divide cut remove',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: PdfSplitter,
+  },
+  {
+    path: '/word-counter',
+    name: 'Word counter',
+    description: 'Count words, characters, sentences and reading time as you type.',
+    icon: WholeWord,
+    category: 'Text',
+    keywords: 'word count character letter sentence paragraph reading time essay length',
+    accept: TEXT_FILES,
+    formats: 'Text, TXT',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: WordCounter,
+  },
+  {
     path: '/json-formatter',
     name: 'JSON formatter',
     description: 'Format, validate and minify JSON, with exact error locations.',
@@ -74,8 +114,19 @@ export const tools: Tool[] = [
     keywords: 'json beautify prettify validate minify lint',
     accept: JSON_FILES,
     formats: 'JSON',
-    limit: (l) => formatBytes(l.json_bytes),
+    limit: (l) => formatBytes(l.text_bytes),
     page: JsonFormatter,
+  },
+  {
+    path: '/base64',
+    name: 'Base64 encoder',
+    description: 'Turn text or files into Base64 and back, including data: URLs.',
+    icon: Binary,
+    category: 'Developer',
+    keywords: 'base64 encode decode data url uri binary b64',
+    formats: 'Text, any file',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: Base64,
   },
 ]
 

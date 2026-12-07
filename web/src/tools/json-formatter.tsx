@@ -33,8 +33,8 @@ export default function JsonFormatter() {
 
   // A .json file dropped here, or anywhere in the app, opens in the input.
   const open = async ([file]: File[]) => {
-    if (limits && file.size > limits.json_bytes) {
-      setError({ message: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.json_bytes)}.` })
+    if (limits && file.size > limits.text_bytes) {
+      setError({ message: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.text_bytes)}.` })
       return setAttempt((a) => ({ n: a.n + 1, ok: false }))
     }
     setInput(await file.text())
@@ -70,8 +70,8 @@ export default function JsonFormatter() {
       return setAttempt((a) => ({ n: a.n + 1, ok: false }))
     }
     const body = new Blob([input])
-    if (limits && body.size > limits.json_bytes) {
-      setError({ message: `That's ${formatBytes(body.size)} of JSON. The limit is ${formatBytes(limits.json_bytes)}.` })
+    if (limits && body.size > limits.text_bytes) {
+      setError({ message: `That's ${formatBytes(body.size)} of JSON. The limit is ${formatBytes(limits.text_bytes)}.` })
       return setAttempt((a) => ({ n: a.n + 1, ok: false }))
     }
     setSent(0)

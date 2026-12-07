@@ -115,6 +115,7 @@
    They are poster blocks, too light (orange, green) for small text on white. */
 [data-cat="Images"] { --cat: #2b4eff; --cat-fg: #fff; }
 [data-cat="Documents"] { --cat: #ff6b2c; --cat-fg: #111; }
+[data-cat="Text"] { --cat: #ffd23f; --cat-fg: #111; }
 [data-cat="Developer"] { --cat: #19c37d; --cat-fg: #111; }
 
 /* Loops: they run on their own and never hold content back. Reduced motion stops them. */

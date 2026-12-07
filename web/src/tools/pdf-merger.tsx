@@ -12,7 +12,7 @@ import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
 export const ACCEPT = 'application/pdf,.pdf'
-const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 type Item = { id: string; file: File }
 

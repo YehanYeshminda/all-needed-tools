@@ -1,23 +1,62 @@
-use std::collections::HashSet;
+use std::{
+    collections::{BTreeSet, HashSet},
+    io::{Cursor, Write},
+};
 
 use axum::{
     Json,
     body::Bytes,
-    extract::Multipart,
+    extract::{Multipart, Query},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use lopdf::{Bookmark, Dictionary, Document, Object, ObjectId, dictionary};
+use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
+use zip::{ZipWriter, write::SimpleFileOptions};
 
-// ponytail: fixed 4 concurrent merges (each holds every input parsed in memory); tune to the deploy box.
+// ponytail: fixed 4 concurrent PDF jobs (each holds its inputs parsed in memory); tune to the deploy box.
 static JOBS: Semaphore = Semaphore::const_new(4);
+/// Upload limit: all files together for a merge, the one file for a split.
 pub const MAX_TOTAL_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_FILES: usize = 30;
+/// Most files one split can make.
+const MAX_SPLIT_FILES: usize = 500;
 
 fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
+}
+
+/// Runs CPU-heavy PDF work off the async threads, a few jobs at a time.
+async fn blocking<T: Send + 'static>(job: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, Response> {
+    let _permit = JOBS.acquire().await.expect("semaphore is never closed");
+    match tokio::task::spawn_blocking(job).await {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(msg)) => Err(error(StatusCode::BAD_REQUEST, msg)),
+        Err(_) => Err(error(StatusCode::INTERNAL_SERVER_ERROR, "Could not process this file.")),
+    }
+}
+
+fn load(name: &str, bytes: &[u8]) -> Result<Document, String> {
+    let locked = || format!("{name} is password-protected. Remove the password and try again.");
+    let doc = Document::load_mem(bytes).map_err(|e| match e {
+        lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_) => locked(),
+        _ => format!("{name} isn't a valid PDF or is damaged."),
+    })?;
+    // lopdf opens PDFs that only restrict editing (empty open-password) itself; if it couldn't, it loads them still locked.
+    if doc.is_encrypted() && !doc.was_encrypted() {
+        return Err(locked());
+    }
+    Ok(doc)
+}
+
+fn save(mut doc: Document) -> Result<Vec<u8>, String> {
+    doc.prune_objects(); // drops what nothing points to any more
+    doc.compress();
+    let mut pdf = Vec::new();
+    doc.save_to(&mut pdf).map_err(|e| e.to_string())?;
+    Ok(pdf)
 }
 
 /// POST /api/pdf/merge — multipart form, one `files` part per PDF, merged in the order sent.
@@ -43,11 +82,9 @@ pub async fn handler(mut form: Multipart) -> Response {
         return error(StatusCode::BAD_REQUEST, "Add at least two PDF files to merge.");
     }
 
-    let _permit = JOBS.acquire().await.expect("semaphore is never closed");
-    match tokio::task::spawn_blocking(move || merge(&files)).await {
-        Ok(Ok(pdf)) => ([(header::CONTENT_TYPE, "application/pdf")], pdf).into_response(),
-        Ok(Err(msg)) => error(StatusCode::BAD_REQUEST, msg),
-        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Could not merge these files."),
+    match blocking(move || merge(&files)).await {
+        Ok(pdf) => ([(header::CONTENT_TYPE, "application/pdf")], pdf).into_response(),
+        Err(response) => response,
     }
 }
 
@@ -66,15 +103,7 @@ fn merge(files: &[(String, Bytes)]) -> Result<Vec<u8>, String> {
     let mut bookmarks = Vec::new();
 
     for (name, bytes) in files {
-        let locked = || format!("{name} is password-protected. Remove the password and try again.");
-        let mut doc = Document::load_mem(bytes).map_err(|e| match e {
-            lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_) => locked(),
-            _ => format!("{name} isn't a valid PDF or is damaged."),
-        })?;
-        // lopdf opens PDFs that only restrict editing (empty open-password) itself; if it couldn't, it loads them still locked.
-        if doc.is_encrypted() && !doc.was_encrypted() {
-            return Err(locked());
-        }
+        let mut doc = load(name, bytes)?;
 
         // Pages can inherit size, rotation and fonts from the tree we're about to drop: copy them onto each page.
         for id in doc.get_pages().into_values() {
@@ -123,11 +152,123 @@ fn merge(files: &[(String, Bytes)]) -> Result<Vec<u8>, String> {
         out.catalog_mut().map_err(|e| e.to_string())?.set("Outlines", outline);
     }
 
-    out.prune_objects(); // drops what only the old catalogs used (forms, name trees)
-    out.compress();
-    let mut pdf = Vec::new();
-    out.save_to(&mut pdf).map_err(|e| e.to_string())?;
-    Ok(pdf)
+    save(out) // pruning drops what only the old catalogs used (forms, name trees)
+}
+
+/// POST /api/pdf/info — body is one PDF. Responds with each page's size in points, as shown (rotation applied).
+pub async fn info(body: Bytes) -> Response {
+    match blocking(move || page_sizes(&body)).await {
+        Ok(pages) => Json(json!({ "pages": pages })).into_response(),
+        Err(response) => response,
+    }
+}
+
+fn page_sizes(bytes: &[u8]) -> Result<Vec<[f32; 2]>, String> {
+    let doc = load("This file", bytes)?;
+    let damaged = |_| "This file has a damaged page.".to_string();
+    doc.get_pages()
+        .into_values()
+        .map(|id| {
+            let page = with_inherited_attributes(&doc, id).map_err(damaged)?;
+            let corners = doc.dereference(page.get(b"CropBox").map_err(damaged)?).map_err(damaged)?.1.as_array().map_err(damaged)?;
+            let n: Vec<f32> = corners.iter().map(|c| doc.dereference(c).and_then(|(_, c)| c.as_float()).unwrap_or(0.0)).collect();
+            let [x1, y1, x2, y2] = n[..] else { return Err("This file has a damaged page.".to_string()) };
+            let (w, h) = ((x2 - x1).abs(), (y2 - y1).abs());
+            let turned = page.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0).rem_euclid(180) == 90;
+            Ok(if turned { [h, w] } else { [w, h] })
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+pub struct SplitParams {
+    /// One output file per `;`-separated part, each a page list like `1-3,5` or `9-` (to the end).
+    ranges: String,
+    /// The original file name without `.pdf`, to name the files in a ZIP.
+    #[serde(default = "default_name")]
+    name: String,
+}
+
+fn default_name() -> String {
+    "document".into()
+}
+
+/// POST /api/pdf/split?ranges=1-3;4-6&name=report — body is one PDF.
+/// One part comes back as a PDF, several as a ZIP of PDFs. Pages keep their order in the document.
+pub async fn split_handler(Query(p): Query<SplitParams>, body: Bytes) -> Response {
+    match blocking(move || split(&body, &p.ranges, &p.name)).await {
+        Ok((content_type, bytes)) => ([(header::CONTENT_TYPE, content_type)], bytes).into_response(),
+        Err(response) => response,
+    }
+}
+
+fn split(bytes: &[u8], ranges: &str, name: &str) -> Result<(&'static str, Vec<u8>), String> {
+    let doc = load("This file", bytes)?;
+    let count = doc.get_pages().len() as u32;
+    let parts = ranges.split(';').filter(|r| !r.trim().is_empty()).map(|r| parse_pages(r, count)).collect::<Result<Vec<_>, _>>()?;
+    match parts.len() {
+        0 => return Err("Choose at least one page.".into()),
+        1 => return Ok(("application/pdf", extract(&doc, &parts[0])?)),
+        n if n > MAX_SPLIT_FILES => return Err(format!("That would make {n} files. The most is {MAX_SPLIT_FILES}.")),
+        _ => {}
+    }
+
+    let name = name.replace(['/', '\\'], "_");
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for pages in &parts {
+        let label = if pages.len() == 1 { "page" } else { "pages" };
+        // PDFs are already compressed, so the ZIP just stores them.
+        zip.start_file(format!("{name}-{label}-{}.pdf", compact(pages)), SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        zip.write_all(&extract(&doc, pages)?).map_err(|e| e.to_string())?;
+    }
+    Ok(("application/zip", zip.finish().map_err(|e| e.to_string())?.into_inner()))
+}
+
+/// Page numbers from a list like `1-3, 5, 9-` (to the end), checked against the page count, sorted and without repeats.
+fn parse_pages(spec: &str, count: u32) -> Result<Vec<u32>, String> {
+    let mut pages = BTreeSet::new();
+    for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let bad = || format!("\"{part}\" isn't a page or range. Use numbers like 1-3, 5 or 9-.");
+        let num = |s: &str| s.trim().parse::<u32>().map_err(|_| bad());
+        let (from, to) = match part.split_once('-') {
+            Some((a, b)) => (num(a)?, if b.trim().is_empty() { count } else { num(b)? }),
+            None => (num(part)?, num(part)?),
+        };
+        let last = from.max(to);
+        if from == 0 || last > count {
+            let pages = if count == 1 { "page" } else { "pages" };
+            return Err(format!("There's no page {}: this PDF has {count} {pages}.", if from == 0 { 0 } else { last }));
+        }
+        if from > to {
+            return Err(format!("\"{part}\" runs backwards. Write it as {to}-{from}."));
+        }
+        pages.extend(from..=to);
+    }
+    if pages.is_empty() {
+        return Err("Choose at least one page.".into());
+    }
+    Ok(pages.into_iter().collect())
+}
+
+/// `[1, 2, 3, 5]` → `1-3,5`
+fn compact(pages: &[u32]) -> String {
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for &p in pages {
+        match runs.last_mut() {
+            Some((_, end)) if *end + 1 == p => *end = p,
+            _ => runs.push((p, p)),
+        }
+    }
+    runs.iter().map(|&(a, b)| if a == b { a.to_string() } else { format!("{a}-{b}") }).collect::<Vec<_>>().join(",")
+}
+
+/// A copy of the document with only these pages (sorted page numbers).
+// ponytail: clones the whole document per output file; copy just the pages' objects if big splits get slow.
+fn extract(doc: &Document, keep: &[u32]) -> Result<Vec<u8>, String> {
+    let mut out = doc.clone();
+    let others: Vec<u32> = out.get_pages().into_keys().filter(|n| keep.binary_search(n).is_err()).collect();
+    out.delete_pages(&others);
+    save(out)
 }
 
 /// The page dictionary with MediaBox, CropBox, Resources and Rotate resolved through its parents.
@@ -220,6 +361,30 @@ mod tests {
         let toc = merged.get_toc().unwrap();
         let titles: Vec<_> = toc.toc.iter().map(|t| (t.title.as_str(), t.page)).collect();
         assert_eq!(titles, [("intro", 1), ("appendix", 3), ("intro", 6)]);
+    }
+
+    #[test]
+    fn splits_into_one_pdf_or_a_zip_and_reads_page_sizes() {
+        let pdf = sample("A", 5, 842);
+        assert_eq!(page_sizes(&pdf).unwrap(), vec![[842.0, 792.0]; 5]);
+
+        let (kind, one) = split(&pdf, "4-, 2", "doc").unwrap();
+        assert_eq!(kind, "application/pdf");
+        let one = Document::load_mem(&one).unwrap();
+        let text: Vec<String> = (1..=3).map(|n| one.extract_text(&[n]).unwrap().trim().to_string()).collect();
+        assert_eq!(text, ["A page 2", "A page 4", "A page 5"]); // document order, not the order asked
+
+        let (kind, zip) = split(&pdf, "1-2;3;4-5", "doc").unwrap();
+        assert_eq!(kind, "application/zip");
+        let mut zip = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
+        let names: Vec<_> = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        assert_eq!(names, ["doc-pages-1-2.pdf", "doc-page-3.pdf", "doc-pages-4-5.pdf"]);
+
+        assert_eq!(parse_pages("1-3, 3, 5", 5).unwrap(), [1, 2, 3, 5]);
+        assert!(parse_pages("6", 5).unwrap_err().contains("no page 6"));
+        assert!(parse_pages("4-2", 5).unwrap_err().contains("backwards"));
+        assert!(parse_pages("two", 5).is_err());
+        assert_eq!(compact(&[1, 2, 3, 5, 7, 8]), "1-3,5,7-8");
     }
 
     #[test]

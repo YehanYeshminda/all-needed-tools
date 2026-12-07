@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, type LucideIcon } from 'lucide-react'
 import { useRef } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
 import { MOD } from '@/components/search-command'
 import { SqueezeText } from '@/components/squeeze-text'
+import { dropFormats, formatList } from '@/components/tools-page'
 import { StatusDot } from '@/components/top-bar'
 import { Button } from '@/components/ui/button'
 import { checkHealth, useHealth, useLimits } from '@/lib/api'
@@ -12,12 +13,7 @@ import { Link } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { APP_NAME, tools, toolsByCategory } from '@/tools'
 
-const dropFormats = tools
-  .filter((t) => t.accept)
-  .map((t) => t.formats)
-  .join(' · ')
-
-const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Developer: Braces }
+const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces }
 
 // Motion on this page never holds content back: the ticker and arrow loop on their own, the
 // headline and blocks react to the pointer, and server numbers flash when a new reading arrives.
@@ -63,12 +59,7 @@ export function Home() {
                 <span className={cn(display, 'text-7xl leading-[0.8] transition-[font-stretch] duration-300 group-hover/block:font-stretch-62%')}>{pad(i + 1)}</span>
                 {Icon && <Icon aria-hidden strokeWidth={1.75} className="size-14 transition-transform duration-300 ease-out group-hover/block:-rotate-12 group-hover/block:scale-110" />}
               </div>
-              <h2 className={cn(display, 'flex items-baseline justify-between gap-3 text-3xl')}>
-                {category}
-                <span className="font-mono text-xs font-normal">
-                  {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
-                </span>
-              </h2>
+              <h2 className={cn(display, 'text-3xl')}>{category}</h2>
               <ul className="border-t-2 border-current/50">
                 {tools.map((t) => (
                   <li key={t.path} className="border-b-2 border-current/50">
@@ -82,7 +73,12 @@ export function Home() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-auto font-mono text-xs uppercase">{tools.map((t) => t.formats).join(' · ')}</p>
+              <p className="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 font-mono text-xs uppercase">
+                <span>{formatList(tools)}</span>
+                <span>
+                  {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
+                </span>
+              </p>
             </section>
           )
         })}

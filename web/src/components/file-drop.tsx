@@ -1,5 +1,6 @@
 import { ArrowRight, FileUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { dropFormats } from '@/components/tools-page'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { accepts, openWithFiles } from '@/lib/incoming-files'
 import { tools } from '@/tools'
@@ -64,7 +65,7 @@ export function FileDrop() {
               <FileUp className="size-5" />
             </div>
             <p className="text-3xl leading-none font-black uppercase font-stretch-125%">Drop to find the right tool</p>
-            <p className="font-mono text-xs uppercase">{tools.filter((t) => t.accept).map((t) => t.formats).join(' · ')}</p>
+            <p className="font-mono text-xs uppercase">{dropFormats}</p>
           </div>
         </div>
       )}

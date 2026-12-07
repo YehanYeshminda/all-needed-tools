@@ -1,6 +1,11 @@
 # All Tools
 
-Everyday tools in one web app: image compressor, QR code generator, PDF merger and JSON formatter, with more on the way.
+Everyday tools in one web app, with more on the way:
+
+- **Images:** image compressor, resize & convert, QR code generator
+- **Documents:** merge PDF, split PDF
+- **Text:** word counter
+- **Developer:** JSON formatter, Base64 encoder
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
@@ -43,8 +48,14 @@ cd server && cargo test
 | `GET /api/config` | Upload limits. The UI reads them from here instead of keeping its own copy. |
 | `POST /api/json/format?indent=2` | Body: JSON text. |
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |
+| `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |
+| `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
+| `POST /api/base64/decode` | Body: Base64 (either alphabet, padding optional) or a `data:` URL. Responds with the bytes, typed by what they are. |
 | `POST /api/image/compress?format=webp&quality=75&max_width=1920` | Body: the image file. |
+| `POST /api/image/resize?width=800&height=600&fit=cover&format=webp` | Body: the image file. One side keeps the shape; both use `fit`: `contain`, `cover` or `stretch`. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
+| `POST /api/pdf/info` | Body: a PDF. `{pages: [[width, height], …]}` in points. |
+| `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |
 
 Errors come back as `{"error": "..."}`.
 

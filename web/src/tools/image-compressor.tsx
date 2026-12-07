@@ -342,7 +342,7 @@ function OutputSettings({ value, onChange, png, compact }: { value: Opts; onChan
 }
 
 // The preview is as big as fits on screen under the page header, never taller.
-const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'
+export const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'
 
 /** The image in a frame exactly its shape: before/after once there's a result, the original until then. */
 function Preview({ item, job }: { item: Item; job?: Job }) {

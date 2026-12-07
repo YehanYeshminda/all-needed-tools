@@ -8,10 +8,9 @@ import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import { toolMeta, toolNumber, tools, toolsByCategory, type Tool } from '@/tools'
 
-export const dropFormats = tools
-  .filter((t) => t.accept)
-  .map((t) => t.formats)
-  .join(' · ')
+/** Each format once, e.g. "JPG PNG WebP GIF · PDF" (several tools take the same files). */
+export const formatList = (list: Tool[]) => [...new Set(list.map((t) => t.formats))].join(' · ')
+export const dropFormats = formatList(tools.filter((t) => t.accept))
 
 /** Every tool, by category, beside the open one. Wide screens only; narrower ones get ToolTabs in the band. */
 export function ToolsSidebar() {

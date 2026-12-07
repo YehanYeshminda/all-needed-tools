@@ -43,7 +43,7 @@ export function upload(url: string, body: XMLHttpRequestBodyInit, { onProgress, 
 
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
 
-export type Limits = { json_bytes: number; image_bytes: number; pdf_total_bytes: number; pdf_max_files: number }
+export type Limits = { text_bytes: number; image_bytes: number; pdf_total_bytes: number; pdf_max_files: number }
 
 let limits: Limits | null = null
 let loading: Promise<void> | null = null
