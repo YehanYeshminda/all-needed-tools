@@ -1,4 +1,4 @@
-import { Binary, Braces, FileImage, Files, ImageDown, QrCode, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, FileImage, Files, ImageDown, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
@@ -7,6 +7,7 @@ import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
 import ImageResizer from '@/tools/image-resizer'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
+import PdfOrganizer from '@/tools/pdf-organizer'
 import PdfSplitter from '@/tools/pdf-splitter'
 import PdfToImages from '@/tools/pdf-to-images'
 import QrGenerator from '@/tools/qr-generator'
@@ -105,6 +106,18 @@ export const tools: Tool[] = [
     formats: 'PDF',
     limit: (l) => formatBytes(l.pdf_total_bytes),
     page: PdfToImages,
+  },
+  {
+    path: '/organize-pdf',
+    name: 'Rotate & organize PDF',
+    description: 'Turn pages the right way up, take some out and drag the rest into a new order.',
+    icon: RotateCwSquare,
+    category: 'Documents',
+    keywords: 'pdf rotate turn reorder rearrange sort organize delete remove pages upside down sideways',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: PdfOrganizer,
   },
   {
     path: '/word-counter',

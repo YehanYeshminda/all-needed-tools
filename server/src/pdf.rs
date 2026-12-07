@@ -434,6 +434,68 @@ fn split(bytes: &[u8], ranges: &str, name: &str) -> Result<(&'static str, Vec<u8
     Ok(("application/zip", zip.finish().map_err(|e| e.to_string())?.into_inner()))
 }
 
+#[derive(Deserialize)]
+pub struct OrganizeParams {
+    /// The pages to keep, in their new order, each with an optional clockwise turn: `3,1:90,2:180`.
+    order: String,
+}
+
+/// POST /api/pdf/organize?order=3,1:90,2 — body is one PDF. Responds with a PDF of just those pages, in that order, turned.
+pub async fn organize_handler(Query(p): Query<OrganizeParams>, body: Bytes) -> Response {
+    match blocking(move || organize(&body, &p.order)).await {
+        Ok(pdf) => ([(header::CONTENT_TYPE, "application/pdf")], pdf).into_response(),
+        Err(response) => response,
+    }
+}
+
+fn organize(bytes: &[u8], order: &str) -> Result<Vec<u8>, String> {
+    let mut doc = load("This file", bytes)?;
+    let count = doc.get_pages().len() as u32;
+    let mut plan: Vec<(u32, i64)> = Vec::new();
+    for part in order.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let bad = || format!("\"{part}\" isn't a page. Use numbers like 3 or 3:90.");
+        let (n, turn) = part.split_once(':').unwrap_or((part, "0"));
+        let n: u32 = n.trim().parse().map_err(|_| bad())?;
+        let turn: i64 = turn.trim().parse().map_err(|_| bad())?;
+        if n == 0 || n > count {
+            return Err(format!("There's no page {n}: this PDF has {count} {}.", if count == 1 { "page" } else { "pages" }));
+        }
+        if turn % 90 != 0 {
+            return Err(format!("Page {n} can only turn in quarter turns: 90, 180 or 270."));
+        }
+        if plan.iter().any(|&(m, _)| m == n) {
+            return Err(format!("Page {n} is listed twice."));
+        }
+        plan.push((n, turn));
+    }
+    if plan.is_empty() {
+        return Err("Keep at least one page.".into());
+    }
+
+    let others: Vec<u32> = (1..=count).filter(|n| !plan.iter().any(|&(m, _)| m == *n)).collect();
+    doc.delete_pages(&others);
+    let ids = doc.get_pages(); // still keyed by number in the original order, now with gaps
+    let damaged = |_| "This file has a damaged page.".to_string();
+    let root = doc.catalog().and_then(|c| c.get(b"Pages")).and_then(Object::as_reference).map_err(damaged)?;
+    let mut kids = Vec::new();
+    for &(n, turn) in &plan {
+        // The n-th of the kept pages, counting in document order.
+        let kept = plan.iter().filter(|&&(m, _)| m < n).count();
+        let id = *ids.values().nth(kept).ok_or("This file has a damaged page.")?;
+        // Hang every page straight off the root, carrying what it inherited from the nodes in between.
+        let mut page = with_inherited_attributes(&doc, id).map_err(damaged)?;
+        let rotate = page.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0);
+        page.set("Rotate", (rotate + turn).rem_euclid(360));
+        page.set("Parent", root);
+        doc.objects.insert(id, Object::Dictionary(page));
+        kids.push(Object::Reference(id));
+    }
+    let tree = doc.get_dictionary_mut(root).map_err(damaged)?;
+    tree.set("Count", kids.len() as i64);
+    tree.set("Kids", kids);
+    save(doc) // pruning drops the nodes in between, now unused
+}
+
 /// Page numbers from a list like `1-3, 5, 9-` (to the end), checked against the page count, sorted and without repeats.
 fn parse_pages(spec: &str, count: u32) -> Result<Vec<u32>, String> {
     let mut pages = BTreeSet::new();
@@ -595,6 +657,22 @@ mod tests {
         assert!(parse_pages("4-2", 5).unwrap_err().contains("backwards"));
         assert!(parse_pages("two", 5).is_err());
         assert_eq!(compact(&[1, 2, 3, 5, 7, 8]), "1-3,5,7-8");
+    }
+
+    #[test]
+    fn reorders_turns_and_drops_pages() {
+        let pdf = sample("A", 4, 842);
+        let out = Document::load_mem(&organize(&pdf, "3, 1:90, 4:-90").unwrap()).unwrap();
+        let text: Vec<String> = (1..=3).map(|n| out.extract_text(&[n]).unwrap().trim().to_string()).collect();
+        assert_eq!(text, ["A page 3", "A page 1", "A page 4"]);
+        let mut saved = Vec::new();
+        out.clone().save_to(&mut saved).unwrap();
+        assert_eq!(page_sizes(&saved).unwrap(), [[842.0, 792.0], [792.0, 842.0], [792.0, 842.0]]);
+
+        assert!(organize(&pdf, "2,2").unwrap_err().contains("twice"));
+        assert!(organize(&pdf, "5").unwrap_err().contains("no page 5"));
+        assert!(organize(&pdf, "1:45").unwrap_err().contains("quarter"));
+        assert!(organize(&pdf, "").unwrap_err().contains("at least one"));
     }
 
     #[test]

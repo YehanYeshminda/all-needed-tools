@@ -3,7 +3,7 @@
 Everyday tools in one web app, with more on the way:
 
 - **Images:** image compressor, resize & convert, QR code generator
-- **Documents:** merge PDF, split PDF, PDF to images
+- **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF
 - **Text:** word counter
 - **Developer:** JSON formatter, Base64 encoder
 
@@ -57,6 +57,7 @@ cd server && cargo test
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |
 | `POST /api/pdf/images?pages=1-3&format=jpeg&dpi=150&quality=85&name=report` | Body: a PDF. Each page as a JPEG, PNG or WebP at 36–600 DPI (all pages if `pages` is left out); one comes back as an image, several as a ZIP. |
+| `POST /api/pdf/organize?order=3,1:90,2` | Body: a PDF. A PDF of just the listed pages, in that order, each turned clockwise by its `:degrees`. |
 
 Errors come back as `{"error": "..."}`.
 
