@@ -1,10 +1,10 @@
 import { zipSync } from 'fflate'
 import { Download, FileArchive, Plus, RotateCcw, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { eyebrow, pad, Panel, Spec } from '@/components/editorial'
+import { display, eyebrow, pad } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
-import { gsap, stamp, useGSAP } from '@/lib/gsap'
+import { gsap, reducedMotion, stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings, type Settings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
@@ -39,7 +39,8 @@ export default function ImageCompressor() {
   const [items, setItems] = useState<Item[]>([])
   const [jobs, setJobs] = useState<Record<string, Job>>({})
   const [opts, setOpts] = useState<Opts>(() => getSettings().image)
-  const [selected, setSelected] = useState<string>()
+  const [selected, setSelected] = useState<string>() // the image on stage
+  const [scope, setScope] = useState<'all' | 'one'>('all') // whether the settings change every image or only the one on stage
   const optsOf = (i: Item) => i.own ?? opts
 
   function add(files: File[]) {
@@ -129,7 +130,38 @@ export default function ImageCompressor() {
   })
   useEffect(() => () => live.current.forEach((url) => URL.revokeObjectURL(url)), [])
 
-  if (items.length === 0) {
+  // The first images in: scroll the band away so the whole workbench fits the screen.
+  const root = useRef<HTMLDivElement>(null)
+  const hadItems = useRef(false)
+  useEffect(() => {
+    if (items.length && !hadItems.current) root.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    hadItems.current = items.length > 0
+  }, [items.length])
+
+  // Batch totals over the images that are done.
+  const done = items.filter((i) => jobs[i.id]?.status === 'done')
+  const finished = items.filter((i) => jobs[i.id] && jobs[i.id].status !== 'working').length
+  const working = finished < items.length
+  const current = items.find((i) => i.id === selected) ?? items[0]
+  const job = current && jobs[current.id]
+  const result = job?.result
+
+  // Each new result of the image on stage: its figure pops and the download button gets the stamp.
+  // A finished batch stamps the ZIP button.
+  const seen = useRef({ url: result?.url, working })
+  useGSAP(
+    () => {
+      if (result && result.url !== seen.current.url) {
+        gsap.fromTo('[data-anim="figure"]', { scale: 0.85 }, { scale: 1, ease: 'back.out(3)' })
+        if (items.length === 1) stamp('[data-anim="download"]')
+      }
+      if (items.length > 1 && seen.current.working && !working) stamp('[data-anim="download"]')
+      seen.current = { url: result?.url, working }
+    },
+    { dependencies: [result?.url, working], scope: root },
+  )
+
+  if (!current) {
     return (
       <Dropzone
         accept={ACCEPT}
@@ -141,48 +173,16 @@ export default function ImageCompressor() {
     )
   }
 
-  const settings = <OutputSettings value={opts} onChange={setOpts} png={isPng(opts, items)} />
-  const actions = (
-    // Secondary actions, side by side under the main button.
-    <div className="grid grid-cols-2 gap-2">
-      <Button variant="outline" asChild>
-        <label className="cursor-pointer">
-          <Plus />
-          Add images
-          <input
-            type="file"
-            accept={ACCEPT}
-            multiple
-            className="sr-only"
-            onChange={(e) => {
-              add([...(e.target.files ?? [])])
-              e.target.value = ''
-            }}
-          />
-        </label>
-      </Button>
-      <Button variant="outline" onClick={() => (setItems([]), setJobs({}))}>
-        <RotateCcw />
-        Start over
-      </Button>
-    </div>
-  )
-  const dropClass = cn('rounded-sm transition-shadow', drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')
-
-  if (items.length === 1) {
-    const [item] = items
-    return <Single item={item} job={jobs[item.id]} dropProps={drop.props} dropClass={dropClass} settings={settings} actions={actions} />
-  }
-
-  // Batch: totals over the images that are done.
-  const done = items.filter((i) => jobs[i.id]?.status === 'done')
-  const finished = items.filter((i) => jobs[i.id] && jobs[i.id].status !== 'working').length
-  const before = done.reduce((n, i) => n + i.file.size, 0)
-  const after = done.reduce((n, i) => n + jobs[i.id].result!.size, 0)
-  const saved = before ? Math.round((1 - after / before) * 100) : 0
-  const working = finished < items.length
-  // The image shown under the list: the one clicked last, or the first.
-  const current = items.find((i) => i.id === selected) ?? items[0]
+  const batch = items.length > 1
+  const n = items.indexOf(current) + 1
+  const editing = batch && scope === 'one' // the settings apply to the image on stage only
+  const shown = editing ? optsOf(current) : opts
+  const custom = items.filter((i) => i.own)
+  const before = batch ? done.reduce((s, i) => s + i.file.size, 0) : current.file.size
+  const after = batch ? done.reduce((s, i) => s + jobs[i.id].result!.size, 0) : (result?.size ?? 0)
+  const has = batch ? done.length > 0 : !!result
+  const saved = has && before ? Math.round((1 - after / before) * 100) : 0
+  const savedOf = (i: Item) => (jobs[i.id]?.result ? Math.round((1 - jobs[i.id].result!.size / i.file.size) * 100) : 0)
 
   async function downloadZip() {
     const files: Record<string, Uint8Array> = {}
@@ -190,125 +190,256 @@ export default function ImageCompressor() {
       const { blob, ext } = jobs[i.id].result!
       const name = outName(i.file, ext)
       let unique = name
-      for (let n = 2; unique in files; n++) unique = name.replace(/(\.[^.]+)$/, ` (${n})$1`)
+      for (let k = 2; unique in files; k++) unique = name.replace(/(\.[^.]+)$/, ` (${k})$1`)
       files[unique] = new Uint8Array(await blob.arrayBuffer())
     }
     // Images are already compressed, so the ZIP just stores them.
     const zip = zipSync(files, { level: 0 })
     const url = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }))
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'compressed-images.zip' })
-    a.click()
+    Object.assign(document.createElement('a'), { href: url, download: 'compressed-images.zip' }).click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
 
+  const startOver = () => (setItems([]), setJobs({}), setScope('all'))
+
+  // ← and → step through the strip.
+  function step(e: KeyboardEvent<HTMLElement>) {
+    const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    const next = items[n - 1 + by]
+    if (!by || !next) return
+    e.preventDefault()
+    setSelected(next.id)
+    e.currentTarget.querySelectorAll<HTMLElement>('[data-tile]')[n - 1 + by]?.focus()
+  }
+
+  const addButton = (
+    <input
+      type="file"
+      accept={ACCEPT}
+      multiple
+      className="sr-only"
+      onChange={(e) => {
+        add([...(e.target.files ?? [])])
+        e.target.value = ''
+      }}
+    />
+  )
+
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="min-w-0 space-y-10">
-        <Panel
-          label={`Images · ${pad(items.length)}`}
-          aside={
-            <span aria-live="polite" className="font-mono text-xs text-muted-foreground">
-              {working ? `${finished} of ${items.length} done` : 'All done'}
-            </span>
-          }
-          {...drop.props}
-          className={dropClass}
-        >
-          {/* A long batch scrolls inside, so the selected image's panel stays close by. */}
-          <ol className="-mt-5 max-h-[26rem] overflow-y-auto">
+    // The workbench is exactly a screen tall on wide screens: preview, strip and settings, no scrolling.
+    <div
+      ref={root}
+      {...drop.props}
+      className={cn(
+        'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-7rem))] lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)_auto]',
+        drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
+      )}
+    >
+      <section className={cn('flex h-[min(60svh,30rem)] min-h-0 flex-col gap-3 lg:h-auto', !batch && 'lg:row-span-2')}>
+        <Head label={batch ? `Image ${pad(n)} of ${pad(items.length)}` : 'Preview'}>
+          <span className="min-w-0 truncate" title={current.file.name}>
+            {current.file.name}
+          </span>
+          {batch && (
+            // The image on stage: its sizes and its own download.
+            <>
+              <span className="hidden shrink-0 tabular-nums sm:inline">
+                {formatBytes(current.file.size)} → {result ? formatBytes(result.size) : '…'}
+              </span>
+              <Button variant="outline" size="icon-xs" disabled={!result} asChild={!!result} aria-label={`Download ${current.file.name}`} className="shrink-0 text-foreground">
+                {result ? (
+                  <a href={result.url} download={outName(current.file, result.ext)}>
+                    <Download />
+                  </a>
+                ) : (
+                  <Download />
+                )}
+              </Button>
+            </>
+          )}
+        </Head>
+        <Stage key={current.id} item={current} job={job} />
+      </section>
+
+      {batch && (
+        <section aria-label="Images" className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <ol onKeyDown={step} className="flex gap-3 overflow-x-auto px-1 pt-3 pb-2">
             {items.map((item, i) => (
-              <Row
+              <Tile
                 key={item.id}
                 n={i + 1}
                 item={item}
                 job={jobs[item.id]}
+                saved={savedOf(item)}
                 selected={item === current}
                 onSelect={() => setSelected(item.id)}
                 onRemove={() => remove(item.id)}
               />
             ))}
+            <li className="shrink-0">
+              <label className={stripAction}>
+                <Plus className="size-5" />
+                Add
+                {addButton}
+              </label>
+            </li>
+            <li className="shrink-0">
+              <button type="button" className={stripAction} onClick={startOver}>
+                <RotateCcw className="size-5" />
+                Start over
+              </button>
+            </li>
           </ol>
-        </Panel>
+        </section>
+      )}
 
-        {/* The selected image: its own output settings, then its before/after. */}
-        <Panel
-          label={`Image ${pad(items.indexOf(current) + 1)}`}
-          aside={
-            <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={current.file.name}>
-              {current.file.name}
-            </span>
-          }
-        >
-          <div className="@container space-y-4">
-            <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <p className={eyebrow}>{current.own ? 'Custom settings' : 'Same as all images'}</p>
-              {current.own ? (
-                <Button variant="outline" size="sm" onClick={() => setOwn(current.id)}>
-                  <RotateCcw />
-                  Use all-images settings
-                </Button>
-              ) : (
-                <p className="text-sm text-muted-foreground">Change anything here to set this image apart.</p>
+      <aside className="flex min-h-0 flex-col gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:overflow-y-auto">
+        <section className="space-y-3">
+          <Head label="Result">{batch ? (working ? `${finished} of ${items.length} done` : 'All done') : result?.ext.toUpperCase()}</Head>
+          {/* The saving as a poster block, green once there is one. */}
+          <div className={cn('flex items-end justify-between gap-3 px-4 py-3', saved > 0 ? 'bg-[#19c37d] text-[#111]' : 'border-2 border-dashed border-foreground/30 text-muted-foreground')}>
+            <p data-anim="figure" className={cn(display, 'origin-bottom-left text-[clamp(2.75rem,8svh,4.5rem)] leading-[0.85] tracking-[-0.03em] tabular-nums')}>
+              {!has ? '—' : saved > 0 ? <CountUp value={saved} format={(v) => `−${Math.round(v)}%`} /> : '0%'}
+            </p>
+            <p className="pb-0.5 text-right font-mono text-[0.7rem] leading-tight uppercase">
+              {!has ? (working ? 'Working…' : 'No result') : saved > 0 ? 'Saved' : 'Already optimal'}
+              {batch && has && (
+                <>
+                  <br />
+                  {done.length} {done.length === 1 ? 'image' : 'images'}
+                </>
               )}
-            </div>
-            <OutputSettings value={optsOf(current)} onChange={(o) => setOwn(current.id, o)} png={isPng(optsOf(current), [current])} compact />
+            </p>
           </div>
-          <Preview key={current.id} item={current} job={jobs[current.id]} />
-        </Panel>
-      </div>
-
-      {/* Stays in view while a long list scrolls. */}
-      <aside className="space-y-10 lg:sticky lg:top-20 lg:self-start">
-        <Panel label="Result" aside={<span className="font-mono text-xs text-muted-foreground">{done.length} of {items.length}</span>}>
-          <dl className="-mt-5 divide-y border-b text-sm">
-            <Spec label="Original" className="px-0">{done.length ? <CountUp value={before} format={formatBytes} /> : '—'}</Spec>
-            <Spec label="Compressed" className="px-0">{done.length ? <CountUp value={after} format={formatBytes} /> : '—'}</Spec>
-            <Spec label="Saved" className="px-0" valueClassName={done.length ? savedColor : undefined}>
-              {done.length ? <CountUp value={saved} format={(n) => `${Math.round(n)}%`} /> : '—'}
-            </Spec>
-          </dl>
-          <div className="space-y-2">
-            <Button className="w-full" disabled={working || !done.length} onClick={downloadZip}>
+          <p className="font-mono text-xs tabular-nums">
+            {has ? (
+              <>
+                <CountUp value={before} format={formatBytes} /> → <CountUp value={after} format={formatBytes} />
+              </>
+            ) : (
+              `${formatBytes(before)} → …`
+            )}
+          </p>
+          {batch ? (
+            <Button data-anim="download" className="w-full" disabled={working || !done.length} onClick={downloadZip}>
               <FileArchive />
               {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
             </Button>
-            {actions}
+          ) : result ? (
+            <Button data-anim="download" className="w-full" asChild>
+              <a href={result.url} download={outName(current.file, result.ext)}>
+                <Download />
+                Download {result.ext.toUpperCase()}
+              </a>
+            </Button>
+          ) : (
+            <Button className="w-full" disabled>
+              <Download />
+              Download
+            </Button>
+          )}
+        </section>
+
+        <section className="space-y-4">
+          <Head label="Output">{editing ? `Image ${pad(n)}` : batch ? 'All images' : null}</Head>
+          {batch && (
+            <div className="space-y-2">
+              <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={scope} onValueChange={(v) => v && setScope(v as typeof scope)}>
+                <ToggleGroupItem value="all" className="flex-1">All images</ToggleGroupItem>
+                <ToggleGroupItem value="one" className="flex-1">Only {pad(n)}</ToggleGroupItem>
+              </ToggleGroup>
+              <p className="flex min-h-4 items-center justify-between gap-2 text-xs text-muted-foreground">
+                {editing && current.own ? (
+                  <>
+                    {pad(n)} has its own settings.
+                    <button type="button" className="shrink-0 font-semibold text-foreground underline underline-offset-4" onClick={() => setOwn(current.id)}>
+                      Use all-images
+                    </button>
+                  </>
+                ) : editing ? (
+                  `Change anything to give ${pad(n)} its own settings.`
+                ) : custom.length ? (
+                  `${custom.map((i) => pad(items.indexOf(i) + 1)).join(', ')} ${custom.length === 1 ? 'keeps its' : 'keep their'} own settings.`
+                ) : null}
+              </p>
+            </div>
+          )}
+          <OutputSettings value={shown} onChange={editing ? (o) => setOwn(current.id, o) : setOpts} png={editing ? isPng(shown, [current]) : isPng(opts, items)} />
+        </section>
+
+        {/* With several images these live in the strip. */}
+        {!batch && (
+          <div className="mt-auto grid grid-cols-2 gap-2">
+            <Button variant="outline" asChild>
+              <label className="cursor-pointer">
+                <Plus />
+                Add images
+                {addButton}
+              </label>
+            </Button>
+            <Button variant="outline" onClick={startOver}>
+              <RotateCcw />
+              Start over
+            </Button>
           </div>
-        </Panel>
-        <Panel label="Output" aside={<span className="font-mono text-xs text-muted-foreground">All images</span>}>
-          {settings}
-        </Panel>
+        )}
       </aside>
     </div>
   )
 }
 
-// A green poster chip, like the Developer category block.
-const savedColor = 'bg-[#19c37d] px-1.5 py-0.5 font-bold text-[#111]'
+// The Add and Start over tiles at the end of the strip.
+const stripAction =
+  'flex size-20 cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-foreground/50 text-center text-xs font-semibold leading-tight outline-none transition-colors hover:border-foreground hover:bg-muted focus-visible:border-foreground focus-visible:bg-muted focus-within:border-foreground focus-within:bg-muted'
 
-/** Format, quality and max width. `compact` lays them out in a row (when there's room) without the hints. */
-function OutputSettings({ value, onChange, png, compact }: { value: Opts; onChange: (o: Opts) => void; png: boolean; compact?: boolean }) {
+// A green poster chip, like the Developer category block.
+const savedColor = 'bg-[#19c37d] font-bold text-[#111]'
+
+// The preview is as big as fits on screen under the page header, never taller. (Resize & convert uses it.)
+export const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'
+
+/** A slim section heading: mono label on the left, a note on the right. */
+function Head({ label, children }: { label: string; children?: ReactNode }) {
+  return (
+    <header className="flex min-h-7 items-center justify-between gap-3 border-b-2 border-foreground pb-1.5">
+      <h2 className={eyebrow}>{label}</h2>
+      <span className="flex min-w-0 items-center gap-3 font-mono text-xs text-muted-foreground">{children}</span>
+    </header>
+  )
+}
+
+const formatHint: Record<Opts['format'], string> = {
+  same: 'Each image keeps the format it has.',
+  jpeg: 'Small for photos. Transparent parts turn white.',
+  png: 'Lossless. Best for screenshots and graphics.',
+  webp: 'Usually the smallest. Works in modern browsers.',
+}
+
+/** Format, quality and max width, stacked tight enough to fit beside the preview. */
+function OutputSettings({ value, onChange, png }: { value: Opts; onChange: (o: Opts) => void; png: boolean }) {
   const id = useId()
   // The slider moves freely; the setting (and a new compression) only changes when it's let go.
   const [draft, setDraft] = useState<number>()
   const set = (change: Partial<Opts>) => onChange({ ...value, ...change })
   return (
-    <FieldGroup className={cn(compact && '@2xl:grid @2xl:grid-cols-3 @2xl:items-start @2xl:gap-6 [&_[data-slot=field-description]]:hidden')}>
-      <Field>
-        <FieldLabel>Output format</FieldLabel>
+    <FieldGroup className="gap-4">
+      <Field className="gap-1.5">
+        <FieldLabel>Format</FieldLabel>
         <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={value.format} onValueChange={(v) => v && set({ format: v as Opts['format'] })}>
           <ToggleGroupItem value="same" className="flex-1">Same</ToggleGroupItem>
           <ToggleGroupItem value="jpeg" className="flex-1">JPEG</ToggleGroupItem>
           <ToggleGroupItem value="png" className="flex-1">PNG</ToggleGroupItem>
           <ToggleGroupItem value="webp" className="flex-1">WebP</ToggleGroupItem>
         </ToggleGroup>
-        <FieldDescription>WebP is usually the smallest. PNG is lossless.</FieldDescription>
+        <FieldDescription className="text-xs">{formatHint[value.format]}</FieldDescription>
       </Field>
       {!png && (
-        <Field>
+        <Field className="gap-2.5">
           <div className="flex items-center justify-between">
             <FieldLabel>Quality</FieldLabel>
-            <span className="text-sm tabular-nums text-muted-foreground">{draft ?? value.quality}</span>
+            <span className="text-sm tabular-nums text-muted-foreground" title="70–80 looks the same as the original for most photos.">
+              {draft ?? value.quality}
+            </span>
           </div>
           <Slider
             min={1}
@@ -319,10 +450,9 @@ function OutputSettings({ value, onChange, png, compact }: { value: Opts; onChan
             onValueCommit={([v]) => (setDraft(undefined), set({ quality: v }))}
             aria-label="Quality"
           />
-          <FieldDescription>70–80 looks the same as the original for most photos.</FieldDescription>
         </Field>
       )}
-      <Field>
+      <Field className="gap-1.5">
         <FieldLabel htmlFor={id}>Max width</FieldLabel>
         <Select value={value.maxWidth} onValueChange={(maxWidth) => set({ maxWidth })}>
           <SelectTrigger id={id} className="w-full">
@@ -335,186 +465,94 @@ function OutputSettings({ value, onChange, png, compact }: { value: Opts; onChan
             ))}
           </SelectContent>
         </Select>
-        <FieldDescription>Smaller images never get enlarged.</FieldDescription>
       </Field>
     </FieldGroup>
   )
 }
 
-// The preview is as big as fits on screen under the page header, never taller.
-export const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'
-
-/** The image in a frame exactly its shape: before/after once there's a result, the original until then. */
-function Preview({ item, job }: { item: Item; job?: Job }) {
+/** The image as big as the space allows, in a frame exactly its shape: before/after once there's a result. */
+function Stage({ item, job }: { item: Item; job?: Job }) {
   const [ratio, setRatio] = useState(0)
   useEffect(() => {
     const img = new Image()
     img.onload = () => setRatio(img.naturalWidth / img.naturalHeight)
     img.src = item.url
   }, [item.url])
-  const frame = ratio ? { aspectRatio: String(ratio), width: `min(100%, calc((${PREVIEW_HEIGHT}) * ${ratio}))` } : { height: `calc(${PREVIEW_HEIGHT})` }
   return (
-    <div className={cn('mx-auto transition-opacity', job?.status === 'working' && 'opacity-70')} style={frame}>
-      {job?.result ? <Compare before={item.url} after={job.result.url} /> : <img src={item.url} alt="Original" className="size-full rounded-lg object-contain" />}
+    // A size container, so the frame can be as wide as the space or as tall, whichever runs out first.
+    <div className="relative flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+      {ratio > 0 && (
+        <div className={cn('transition-opacity', job?.status === 'working' && 'opacity-70')} style={{ aspectRatio: String(ratio), width: `min(100cqw, ${ratio} * 100cqh)` }}>
+          {job?.result ? <Compare before={item.url} after={job.result.url} /> : <img src={item.url} alt="Original" className="size-full object-contain" />}
+        </div>
+      )}
+      {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" className="absolute inset-x-3 bottom-3 border bg-background/90 p-2 shadow-sm" />}
+      {job?.error && (
+        <p role="alert" className="absolute inset-x-3 bottom-3 border border-destructive bg-background/95 p-3 text-sm text-destructive">
+          {job.error}
+        </p>
+      )}
     </div>
   )
 }
 
-type SingleProps = { item: Item; job?: Job; dropProps: object; dropClass: string; settings: ReactNode; actions: ReactNode }
+type TileProps = { n: number; item: Item; job?: Job; saved: number; selected: boolean; onSelect: () => void; onRemove: () => void }
 
-/** One image: before/after slider, sizes, and download. */
-function Single({ item, job, dropProps, dropClass, settings, actions }: SingleProps) {
+/** One image in the strip: thumbnail, number, how much it saved. The one on stage lifts with a shadow in the category colour. */
+function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) {
   const result = job?.result
-  const root = useRef<HTMLDivElement>(null)
-  // Each new result: the savings figure and download button pop.
-  useGSAP(
-    () => {
-      if (!result) return
-      gsap.fromTo('[data-anim="saved"]', { scale: 0.85 }, { scale: 1, ease: 'back.out(3)' })
-      stamp('[data-anim="download"]')
-    },
-    { dependencies: [result?.url], scope: root },
-  )
-  const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
-
-  return (
-    <div ref={root} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <Panel
-        label="Preview"
-        aside={
-          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={item.file.name}>
-            {item.file.name}
-          </span>
-        }
-        {...dropProps}
-        className={dropClass}
-      >
-        <Preview item={item} job={job} />
-        {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" />}
-        {job?.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {job.error}
-          </p>
-        )}
-      </Panel>
-
-      <aside className="space-y-10 lg:sticky lg:top-20 lg:self-start">
-        <Panel label="Result" aside={result && <span className="font-mono text-xs text-muted-foreground">{result.ext.toUpperCase()}</span>}>
-          <dl className="-mt-5 divide-y border-b text-sm">
-            <Spec label="Original" className="px-0">
-              <CountUp value={item.file.size} format={formatBytes} />
-            </Spec>
-            <Spec label="Compressed" className="px-0">
-              {result ? <CountUp value={result.size} format={formatBytes} /> : '—'}
-            </Spec>
-            <Spec label="Saved" className="px-0" valueClassName={result && saved > 0 ? savedColor : undefined}>
-              {!result ? (
-                '—'
-              ) : saved > 0 ? (
-                <span data-anim="saved" className="inline-block">
-                  <CountUp value={saved} format={(n) => `${Math.round(n)}%`} />
-                </span>
-              ) : (
-                'Already optimal'
-              )}
-            </Spec>
-          </dl>
-          <div className="space-y-2">
-            {result ? (
-              <Button data-anim="download" className="w-full" asChild>
-                <a href={result.url} download={outName(item.file, result.ext)}>
-                  <Download />
-                  Download {result.ext.toUpperCase()}
-                </a>
-              </Button>
-            ) : (
-              <Button className="w-full" disabled>
-                <Download />
-                Download
-              </Button>
-            )}
-            {actions}
-          </div>
-        </Panel>
-        <Panel label="Output">{settings}</Panel>
-      </aside>
-    </div>
-  )
-}
-
-type RowProps = { n: number; item: Item; job?: Job; selected: boolean; onSelect: () => void; onRemove: () => void }
-
-/** One image in a batch: number, thumbnail, sizes, progress, and its own download. Click it to show it under the list. */
-function Row({ n, item, job, selected, onSelect, onRemove }: RowProps) {
-  const result = job?.result
-  const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
   const root = useRef<HTMLLIElement>(null)
   const shown = useRef(result?.url)
-  // Pop the figure when this image's result arrives (not when the row first appears with one).
+  // Pop the figure when this image's result arrives (not when the tile first appears with one).
   useGSAP(
     () => {
-      if (result && result.url !== shown.current) gsap.fromTo('[data-anim="saved"]', { scale: 0.8 }, { scale: 1, ease: 'back.out(3)' })
+      if (result && result.url !== shown.current) gsap.fromTo('[data-anim="saved"]', { scale: 0.6 }, { scale: 1, ease: 'back.out(3)' })
       shown.current = result?.url
     },
     { dependencies: [result?.url], scope: root },
   )
+  const chip = 'absolute bottom-0 left-0 px-1 py-px font-mono text-[0.65rem] tabular-nums'
+  const sizes = `${formatBytes(item.file.size)}${result ? ` → ${formatBytes(result.size)}` : ''}`
 
   return (
-    <li ref={root} className="relative grid grid-cols-[1.75rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b py-3">
-      {/* The selected image's number turns into a block of the category colour. */}
-      <span className={cn('justify-self-start px-1 py-0.5 font-mono text-xs tabular-nums transition-colors duration-200', selected ? 'bg-(--cat) text-(--cat-fg)' : 'text-muted-foreground')}>
-        {pad(n)}
-      </span>
-      <img src={item.url} alt="" className="size-10 rounded-md bg-muted object-cover" />
-      <div className="min-w-0 space-y-1">
-        <div className="flex items-baseline gap-3">
-          {/* The button covers the whole row. */}
-          <button
-            type="button"
-            onClick={onSelect}
-            aria-current={selected || undefined}
-            title={item.file.name}
-            className={cn('min-w-0 flex-1 cursor-pointer truncate text-left text-sm outline-none after:absolute after:inset-0 hover:underline focus-visible:underline', selected ? 'font-bold' : 'font-medium')}
-          >
-            {item.file.name}
-          </button>
-          {item.own && <span className="shrink-0 border border-current px-1 font-mono text-[0.65rem] uppercase">Custom</span>}
-          {result && saved > 0 && (
-            <span data-anim="saved" className={cn('inline-block shrink-0 font-mono text-sm tabular-nums', savedColor)}>
-              −{saved}%
-            </span>
-          )}
-        </div>
+    <li ref={root} className={cn('group relative shrink-0 transition-transform duration-200', selected ? '-translate-y-1.5' : 'hover:-translate-y-0.5')}>
+      <button
+        type="button"
+        data-tile
+        onClick={onSelect}
+        aria-current={selected || undefined}
+        aria-label={`${pad(n)}: ${item.file.name}, ${sizes}`}
+        title={`${item.file.name} · ${sizes}`}
+        className={cn(
+          'relative block size-20 cursor-pointer overflow-hidden border-2 border-foreground bg-muted outline-none transition-shadow duration-200 focus-visible:ring-3 focus-visible:ring-ring/50',
+          selected && 'shadow-[5px_5px_0_var(--cat)]',
+        )}
+      >
+        <img src={item.url} alt="" className="size-full object-cover" />
+        <span className={cn('absolute top-0 left-0 px-1 font-mono text-[0.65rem] tabular-nums transition-colors', selected ? 'bg-(--cat) text-(--cat-fg)' : 'bg-foreground text-background')}>{pad(n)}</span>
+        {item.own && <span title="Has its own settings" className="absolute top-0 right-0 bg-background px-1 font-mono text-[0.6rem] uppercase">Own</span>}
         {job?.status === 'working' ? (
-          <UploadProgress sent={job.sent} working="Compressing…" />
+          <span aria-hidden className="stripes absolute inset-x-0 bottom-0 h-1.5" />
         ) : job?.status === 'error' ? (
-          <p role="alert" className="text-xs text-destructive">
-            {job.error}
-          </p>
-        ) : (
-          <p className="font-mono text-xs text-muted-foreground tabular-nums">
-            {formatBytes(item.file.size)}
-            {result && ` → ${formatBytes(result.size)}${saved <= 0 ? ' · already optimal' : ''}`}
-          </p>
+          <span className={cn(chip, 'bg-destructive text-white')}>Failed</span>
+        ) : result ? (
+          <span data-anim="saved" className={cn(chip, 'origin-bottom-left', saved > 0 ? savedColor : 'bg-foreground text-background')}>
+            {saved > 0 ? `−${saved}%` : 'Optimal'}
+          </span>
+        ) : null}
+      </button>
+      {/* Shows on hover or focus, and always on the tile on stage. */}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${item.file.name}`}
+        className={cn(
+          'absolute -top-2 -right-2 z-10 flex size-5 cursor-pointer items-center justify-center border-2 border-foreground bg-background opacity-0 outline-none transition-opacity group-hover:opacity-100 hover:bg-foreground hover:text-background focus-visible:opacity-100',
+          selected && 'opacity-100',
         )}
-      </div>
-      {/* Above the row-wide button so they can be clicked on their own. */}
-      <div className="relative z-10 flex">
-        {result ? (
-          <Button variant="ghost" size="icon-sm" asChild>
-            <a href={result.url} download={outName(item.file, result.ext)} aria-label={`Download ${item.file.name}`}>
-              <Download />
-            </a>
-          </Button>
-        ) : (
-          <Button variant="ghost" size="icon-sm" disabled aria-label={`Download ${item.file.name}`}>
-            <Download />
-          </Button>
-        )}
-        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.file.name}`} onClick={onRemove}>
-          <X />
-        </Button>
-      </div>
+      >
+        <X className="size-3" strokeWidth={3} />
+      </button>
     </li>
   )
 }
