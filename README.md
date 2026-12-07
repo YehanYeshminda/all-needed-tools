@@ -5,7 +5,7 @@ Everyday tools in one web app, with more on the way:
 - **Images:** image compressor, resize & convert, crop, rotate & flip, remove photo metadata, QR code generator
 - **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF
 - **Text:** word counter
-- **Developer:** JSON formatter, Base64 encoder
+- **Developer:** JSON formatter, Base64 encoder, password generator
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
@@ -50,6 +50,7 @@ cd server && cargo test
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |
 | `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |
 | `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
+| `GET /api/password?kind=password&length=20&count=6` | Random passwords (`lower`, `upper`, `digits`, `symbols`, `avoid_look_alikes`) or, with `kind=passphrase`, words from the [EFF long word list](https://www.eff.org/dice) (CC BY 3.0; `words`, `separator`, `capitalize`, `number`). `{passwords, bits}`; never cached or stored. |
 | `POST /api/base64/decode` | Body: Base64 (either alphabet, padding optional) or a `data:` URL. Responds with the bytes, typed by what they are. |
 | `POST /api/image/compress?format=webp&quality=75&max_width=1920` | Body: the image file. |
 | `POST /api/image/resize?width=800&height=600&fit=cover&format=webp` | Body: the image file. One side keeps the shape; both use `fit`: `contain`, `cover` or `stretch`. |

@@ -1,4 +1,4 @@
-import { Binary, Braces, Crop, FileImage, Files, ImageDown, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, Crop, KeyRound, FileImage, Files, ImageDown, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
@@ -9,6 +9,7 @@ import ImageResizer from '@/tools/image-resizer'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
 import MetadataRemover, { ACCEPT as PHOTOS } from '@/tools/metadata-remover'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
+import PasswordGenerator from '@/tools/password-generator'
 import PdfOrganizer from '@/tools/pdf-organizer'
 import PdfSplitter from '@/tools/pdf-splitter'
 import PdfToImages from '@/tools/pdf-to-images'
@@ -179,6 +180,16 @@ export const tools: Tool[] = [
     formats: 'Text, any file',
     limit: (l) => formatBytes(l.text_bytes),
     page: Base64,
+  },
+  {
+    path: '/password-generator',
+    name: 'Password generator',
+    description: 'Strong random passwords, or passphrases of random words that are easier to remember.',
+    icon: KeyRound,
+    category: 'Developer',
+    keywords: 'password passphrase generator random secure strong diceware eff words pin secret',
+    formats: 'Settings only',
+    page: PasswordGenerator,
   },
 ]
 

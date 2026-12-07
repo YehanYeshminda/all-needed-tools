@@ -2,6 +2,7 @@ mod b64;
 mod img;
 mod json;
 mod meta;
+mod password;
 mod pdf;
 mod qr;
 mod text;
@@ -53,6 +54,7 @@ async fn main() {
         .route("/api/base64/encode", post(b64::encode))
         .route("/api/base64/decode", post(b64::decode))
         .route("/api/text/stats", post(text::stats))
+        .route("/api/password", get(password::handler))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         // Routes added after .layer() skip it, so these upload routes get only their own larger limits.
         .route("/api/image/compress", post(img::handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
