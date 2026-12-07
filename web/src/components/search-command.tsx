@@ -1,4 +1,4 @@
-import { Search, Settings } from 'lucide-react'
+import { LayoutList, Search, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -67,6 +67,10 @@ export function SearchCommand() {
               </CommandGroup>
             ))}
             <CommandGroup heading="App">
+              <CommandItem value="all tools index list browse" onSelect={() => go('/tools')}>
+                <LayoutList />
+                All tools
+              </CommandItem>
               <CommandItem value="settings preferences theme accent color motion defaults" onSelect={() => go('/settings')}>
                 <Settings />
                 Settings

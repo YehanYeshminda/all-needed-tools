@@ -1,193 +1,220 @@
-import { ArrowRight, FileUp } from 'lucide-react'
-import { StatusDot } from '@/components/top-bar'
+import { ArrowRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Dropzone } from '@/components/dropzone'
+import { eyebrow, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
-import { PinButton } from '@/components/pin-button'
-import { Spec } from '@/components/editorial'
+import { MOD } from '@/components/search-command'
+import { StatusDot } from '@/components/top-bar'
 import { Button } from '@/components/ui/button'
 import { checkHealth, useHealth, useLimits } from '@/lib/api'
 import { Link } from '@/lib/router'
-import { useSettings } from '@/lib/settings'
-import { toolMeta, toolNumber, tools, toolsByCategory, type Tool } from '@/tools'
+import { cn } from '@/lib/utils'
+import { APP_NAME, toolMeta, toolNumber, toolsByCategory, tools } from '@/tools'
 
-const byPath = (paths: string[]) => paths.map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined)
-const dropFormats = tools
-  .filter((t) => t.accept)
-  .map((t) => t.formats)
-  .join(' · ')
+const openers = tools.filter((t) => t.accept)
+const link = 'underline decoration-primary/40 decoration-2 underline-offset-4 transition-colors hover:decoration-primary'
 
+/** The landing page: what this is, the tools, how it works, and the server behind it. */
 export function Home() {
-  const { pinned, recent } = useSettings()
-
   return (
-    // Sized by the content column (container queries), not the window.
-    <div className="@container space-y-16 pb-8">
-      <section className="space-y-10">
+    <>
+      <div className="space-y-20 md:space-y-28">
+        <Hero />
+        <ToolList />
+        <Steps />
+        <Server />
+      </div>
+      <footer className="mt-20 flex flex-col gap-3 border-t pt-6 text-sm text-muted-foreground md:mt-28 md:flex-row md:items-center md:justify-between">
+        <p>
+          <span className="font-medium text-foreground">{APP_NAME}</span> · Free file tools, processed in memory and never stored.
+        </p>
+        <nav aria-label="Footer" className="flex gap-6">
+          <Link href="/tools" className="hover:text-foreground">
+            Tools
+          </Link>
+          <Link href="/settings" className="hover:text-foreground">
+            Settings
+          </Link>
+        </nav>
+      </footer>
+    </>
+  )
+}
+
+function Hero() {
+  return (
+    <section className="grid gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
+      <div className="flex flex-col justify-between gap-10">
         <div className="space-y-6">
-          <p className="font-mono text-xs tracking-[0.2em] text-muted-foreground uppercase">
-            {String(tools.length).padStart(2, '0')} tools · images, documents, code
-          </p>
-          <h1 className="text-[clamp(2.5rem,8cqw,7rem)] leading-[0.92] font-semibold tracking-[-0.045em]">
+          <p className={eyebrow}>{pad(tools.length)} tools · free · no sign-up</p>
+          <h1 className="text-[clamp(2.5rem,5.5vw,6.5rem)] leading-[0.92] font-semibold tracking-[-0.045em]">
             File tools without
             <br />
             <span className="text-muted-foreground">
               the nonsense<span className="text-primary">.</span>
             </span>
           </h1>
+          <p className="max-w-xl text-lg text-pretty text-muted-foreground">
+            No sign-up, no watermarks, nothing stored. Your files go to our Rust server, get processed in memory, and come straight back.
+          </p>
         </div>
-        <div className="grid items-start gap-10 @4xl:grid-cols-[minmax(0,1fr)_300px] @6xl:grid-cols-2 @6xl:gap-16">
-          <div className="space-y-7">
-            <p className="max-w-lg text-pretty text-muted-foreground @xl:text-lg">
-              No sign-up, no watermarks, nothing stored. Your files go to our Rust server, get processed in memory, and come straight back.
-            </p>
-
-            <div className="flex flex-col gap-4 border-y py-4 @md:flex-row @md:items-center">
-              <FileUp className="hidden size-5 shrink-0 text-primary @md:block" />
-              <div className="flex-1 space-y-1">
-                <p className="font-medium">Drop a file anywhere on this page</p>
-                <p className="font-mono text-xs text-muted-foreground">{dropFormats}</p>
-              </div>
-              <Button variant="outline" className="self-start @md:self-auto" asChild>
-                <label className="cursor-pointer">
-                  Browse files
-                  <input
-                    type="file"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      suggestTools([...(e.target.files ?? [])])
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
-              </Button>
-            </div>
-
-            {(pinned.length > 0 || recent.length > 0) && (
-              <div className="space-y-2">
-                <QuickLinks label="Pinned" tools={byPath(pinned)} />
-                <QuickLinks label="Recent" tools={byPath(recent).slice(0, 4)} />
-              </div>
-            )}
-          </div>
-
-          <ServerSheet />
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Button size="lg" asChild>
+            <Link href="/tools">
+              Open the tools
+              <ArrowRight />
+            </Link>
+          </Button>
+          <p className="hidden font-mono text-xs text-muted-foreground md:block">or press {MOD} K to search</p>
         </div>
-      </section>
-
-      <div className="space-y-14">
-        {toolsByCategory.map(({ category, tools }) => (
-          <section key={category} data-cat={category} aria-labelledby={`cat-${category}`}>
-            <header className="flex items-baseline justify-between border-b border-foreground pb-3">
-              <h2 id={`cat-${category}`} className="flex items-center gap-2.5 font-medium">
-                <span className="size-2.5 rounded-[3px] bg-(--cat)" />
-                {category}
-              </h2>
-              <span className="font-mono text-xs text-muted-foreground tabular-nums">{String(tools.length).padStart(2, '0')}</span>
-            </header>
-            <ol>
-              {tools.map((t) => (
-                <ToolRow key={t.path} tool={t} />
-              ))}
-            </ol>
-          </section>
-        ))}
       </div>
+      <Dropzone
+        accept={openers.map((t) => t.accept).join(',')}
+        multiple
+        title="Drop a file to start"
+        hint={
+          <>
+            We'll open it in the tool that fits.
+            <span className="mt-1 block font-mono text-xs">{openers.map((t) => t.formats).join(' · ')}</span>
+          </>
+        }
+        onFiles={suggestTools}
+      />
+    </section>
+  )
+}
+
+function SectionHead({ title, aside }: { title: string; aside?: ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-6">
+      <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">{title}</h2>
+      {aside}
     </div>
   )
 }
 
-function ToolRow({ tool: t }: { tool: Tool }) {
+function ToolList() {
   const limits = useLimits()
-  const meta = toolMeta(t, limits)
   return (
-    <li className="group relative grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 border-b py-5 has-[a:focus-visible]:bg-muted/60 before:absolute before:inset-y-4 before:-left-3 before:w-0.5 before:origin-top before:scale-y-0 before:rounded-full before:bg-(--cat) before:transition-transform before:duration-300 hover:before:scale-y-100 @xl:before:-left-5 @xl:grid-cols-[3.5rem_minmax(0,1fr)_auto] @xl:gap-x-4">
-      <span className="self-start pt-1 font-mono text-sm text-muted-foreground tabular-nums transition-colors group-hover:text-(--cat) @3xl:self-center @3xl:pt-0">
-        {toolNumber(t)}
-      </span>
-      <div className="grid gap-1 @3xl:grid-cols-[14rem_minmax(0,1fr)] @3xl:items-baseline @3xl:gap-8">
-        {/* The link covers the whole row. */}
-        <Link
-          href={t.path}
-          className="text-lg font-medium tracking-tight transition-transform duration-300 outline-none group-hover:translate-x-1 after:absolute after:inset-0"
-        >
-          {t.name}
-        </Link>
-        <p className="text-sm text-muted-foreground">{t.description}</p>
-        <p className="font-mono text-xs text-muted-foreground @3xl:col-start-2 @5xl:hidden">{meta}</p>
-      </div>
-      <div className="flex items-center gap-2 @xl:gap-4">
-        <span className="hidden font-mono text-xs whitespace-nowrap text-muted-foreground @5xl:block">{meta}</span>
-        {/* Above the row-wide link so it can be clicked on its own. */}
-        <PinButton tool={t} className="relative z-10" />
-        <ArrowRight className="size-4 text-muted-foreground transition duration-300 group-hover:translate-x-1 group-hover:text-(--cat)" />
-      </div>
-    </li>
+    <section className="space-y-10">
+      <SectionHead
+        title="The tools"
+        aside={
+          <Link href="/tools" className={cn(link, 'text-sm')}>
+            All tools
+          </Link>
+        }
+      />
+      <ul className="grid gap-x-8 gap-y-12 sm:grid-cols-2 xl:grid-cols-4">
+        {toolsByCategory
+          .flatMap((g) => g.tools)
+          .map((t) => (
+            <li
+              key={t.path}
+              data-cat={t.category}
+              // The rule on top turns the tool's colour on hover.
+              className="group relative flex flex-col gap-6 border-t pt-5 before:absolute before:inset-x-0 before:-top-px before:h-0.5 before:origin-left before:scale-x-0 before:bg-(--cat) before:transition-transform before:duration-300 hover:before:scale-x-100 has-[a:focus-visible]:before:scale-x-100"
+            >
+              <p className="flex items-center justify-between font-mono text-xs text-muted-foreground">
+                <span className="flex items-center gap-2">
+                  <span className="size-2 rounded-[2px] bg-(--cat)" />
+                  {t.category}
+                </span>
+                <span className="tabular-nums">{toolNumber(t)}</span>
+              </p>
+              <div className="space-y-2">
+                <h3>
+                  {/* The link covers the whole item. */}
+                  <Link href={t.path} className="text-2xl font-semibold tracking-tight outline-none after:absolute after:inset-0">
+                    {t.name}
+                  </Link>
+                </h3>
+                <p className="text-sm text-pretty text-muted-foreground">{t.description}</p>
+              </div>
+              <p className="mt-auto flex items-center justify-between gap-4 font-mono text-xs text-muted-foreground">
+                {toolMeta(t, limits)}
+                <ArrowRight className="size-4 shrink-0 transition duration-300 group-hover:translate-x-1 group-hover:text-(--cat)" />
+              </p>
+            </li>
+          ))}
+      </ul>
+    </section>
   )
 }
 
-function QuickLinks({ label, tools }: { label: string; tools: Tool[] }) {
-  if (!tools.length) return null
+const steps = [
+  ['Pick a file', 'Drop it anywhere on the site, or open a tool and browse. Each file goes to the tool that can open it.'],
+  ['The server does the work', 'Our Rust server processes it in memory with mozjpeg, oxipng and lopdf. Nothing is written to disk.'],
+  ['Take the result', 'It comes straight back to your browser, ready to download. There is nothing left behind to delete.'],
+]
+
+function Steps() {
   return (
-    <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-      <span className="w-14 font-mono text-xs tracking-widest text-muted-foreground uppercase">{label}</span>
-      {tools.map((t) => (
-        <Link
-          key={t.path}
-          href={t.path}
-          data-cat={t.category}
-          className="underline decoration-(--cat)/40 decoration-2 underline-offset-4 transition-colors hover:decoration-(--cat) focus-visible:outline-none focus-visible:decoration-(--cat)"
-        >
-          {t.name}
-        </Link>
-      ))}
-    </p>
+    <section className="space-y-10">
+      <SectionHead title="How it works" />
+      <ol className="grid gap-x-8 gap-y-10 md:grid-cols-3">
+        {steps.map(([title, text], i) => (
+          <li key={title} className="space-y-3 border-t pt-5">
+            <p className="font-mono text-xs text-muted-foreground">{pad(i + 1)}</p>
+            <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
+            <p className="max-w-sm text-sm text-pretty text-muted-foreground">{text}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 
-/** The server's live status and limits, straight from /api/health and /api/config. */
-function ServerSheet() {
+/** Live numbers from /api/health and /api/config. */
+function Server() {
   const health = useHealth()
   const limits = useLimits()
   const state = !health ? 'Checking…' : health.ok ? 'Online' : 'Offline'
   return (
-    <aside
-      aria-label="Server"
-      className="grid overflow-hidden rounded-xl border bg-card text-sm @2xl:grid-cols-2 @2xl:divide-x @4xl:grid-cols-1 @4xl:divide-x-0 @6xl:grid-cols-2 @6xl:divide-x"
-    >
-      <div>
-        <div className="flex items-center justify-between border-b px-4 py-3">
-          <span className="font-mono text-xs tracking-[0.2em] text-muted-foreground uppercase">Server</span>
+    <section className="space-y-10">
+      <SectionHead
+        title="The server"
+        aside={
           <button
             onClick={checkHealth}
             title="Check again"
-            className="-mr-1 flex items-center gap-1 rounded px-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
           >
             <StatusDot health={health} />
             <span role="status">{state}</span>
           </button>
-        </div>
-        <dl className="divide-y">
-          <Spec label="Latency">{health?.ok ? `${health.ms} ms` : '—'}</Spec>
-          <Spec label="Uptime">{health?.ok && health.uptimeSecs !== undefined ? uptime(health.uptimeSecs) : '—'}</Spec>
-          <Spec label="Version">{health?.version ?? '—'}</Spec>
-          <Spec label="Engine">Rust · Axum</Spec>
-        </dl>
+        }
+      />
+      <div className="grid gap-x-16 gap-y-12 xl:grid-cols-2">
+        <Stats
+          label="Live"
+          className="sm:grid-cols-4"
+          items={[
+            ['Latency', health?.ok ? `${health.ms} ms` : '—'],
+            ['Uptime', health?.ok && health.uptimeSecs !== undefined ? uptime(health.uptimeSecs) : '—'],
+            ['Version', health?.version ?? '—'],
+            ['Engine', 'Rust · Axum'],
+          ]}
+        />
+        <Stats label="Upload limits" className="sm:grid-cols-3" items={tools.filter((t) => t.limit).map((t) => [t.name, limits ? t.limit!(limits) : '—'])} />
       </div>
-      <div className="border-t @2xl:border-t-0 @4xl:border-t @6xl:border-t-0">
-        <div className="flex items-center border-b px-4 py-3 font-mono text-xs tracking-[0.2em] text-muted-foreground uppercase @4xl:bg-muted/40 @4xl:py-2 @6xl:bg-transparent @6xl:py-3">
-          Upload limits
-        </div>
-        <dl className="divide-y">
-          {tools
-            .filter((t) => t.limit)
-            .map((t) => (
-              <Spec key={t.path} label={t.name}>
-                {limits ? t.limit!(limits) : '—'}
-              </Spec>
-            ))}
-        </dl>
-      </div>
-    </aside>
+    </section>
+  )
+}
+
+function Stats({ label, items, className }: { label: string; items: string[][]; className: string }) {
+  return (
+    <div className="space-y-4">
+      <h3 className={eyebrow}>{label}</h3>
+      <dl className={cn('grid grid-cols-2 gap-x-8 gap-y-8', className)}>
+        {items.map(([k, v]) => (
+          <div key={k} className="space-y-1.5 border-t pt-4">
+            <dt className="text-sm text-muted-foreground">{k}</dt>
+            <dd className="font-mono text-lg tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 

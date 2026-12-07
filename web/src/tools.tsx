@@ -22,14 +22,14 @@ export type Tool = {
   keywords: string
   /** Files this tool opens, as an <input accept> string. Files dropped anywhere in the app are offered to matching tools. */
   accept?: string
-  /** What it takes, shown on the home page. */
+  /** What it takes, shown in the tool lists. */
   formats: string
   /** Its upload limit in words, from the server's /api/config. */
   limit?: (l: Limits) => string
   page: ComponentType
 }
 
-// The single list the Tools menu, search, home page and routing all read from.
+// The single list the sidebar, tool lists, search and routing all read from.
 export const tools: Tool[] = [
   {
     path: '/image-compressor',
@@ -84,7 +84,7 @@ export const toolsByCategory = categories
   .filter((g) => g.tools.length > 0)
 
 const ordered = toolsByCategory.flatMap((g) => g.tools)
-/** "01", "02"… in the order the home page lists tools. */
+/** "01", "02"… in the order the tool lists show them. */
 export const toolNumber = (t: Tool) => String(ordered.indexOf(t) + 1).padStart(2, '0')
 /** What a tool takes, and its upload limit once the server has said, e.g. "PDF · up to 30 files, 50 MB". */
 export const toolMeta = (t: Tool, limits: Limits | null) => `${t.formats}${t.limit && limits ? ` · up to ${t.limit(limits)}` : ''}`

@@ -1,5 +1,5 @@
 import { Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { gsap, reducedMotion, useGSAP } from '@/lib/gsap'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -8,7 +8,7 @@ type Props = {
   accept: string
   multiple?: boolean
   title: string
-  hint: string
+  hint: ReactNode
   onFiles: (files: File[]) => void
 }
 
