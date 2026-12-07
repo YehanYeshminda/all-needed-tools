@@ -54,7 +54,7 @@ cd server && cargo test
 | `POST /api/image/compress?format=webp&quality=75&max_width=1920` | Body: the image file. |
 | `POST /api/image/resize?width=800&height=600&fit=cover&format=webp` | Body: the image file. One side keeps the shape; both use `fit`: `contain`, `cover` or `stretch`. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
-| `POST /api/pdf/info` | Body: a PDF. `{pages: [[width, height], …]}` in points. |
+| `POST /api/pdf/info` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page. |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |
 
 Errors come back as `{"error": "..."}`.

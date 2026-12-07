@@ -14,8 +14,8 @@ import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { ACCEPT, isPdf } from '@/tools/pdf-merger'
 
-/** A PDF and each page's [width, height] as shown, from /api/pdf/info. */
-type Doc = { file: File; pages: [number, number][] }
+/** A PDF, each page's [width, height] as shown and a small picture of it (null if it couldn't be drawn), from /api/pdf/info. */
+type Doc = { file: File; pages: [number, number][]; thumbs: (string | null)[] }
 
 const MAX_FILES = 500 // the server's limit for one split
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
@@ -71,8 +71,8 @@ export default function PdfSplitter() {
     setError('')
     try {
       const blob = await upload('/api/pdf/info', file, { onProgress: (sent) => setReading({ file, sent }) })
-      const { pages } = JSON.parse(await blob.text()) as { pages: [number, number][] }
-      setDoc({ file, pages })
+      const { pages, thumbs } = JSON.parse(await blob.text()) as Omit<Doc, 'file'>
+      setDoc({ file, pages, thumbs })
       setPicked('')
       setCustom('')
       anchor.current = 0
@@ -97,7 +97,7 @@ export default function PdfSplitter() {
   if (!doc) {
     return reading ? (
       <Panel label="Reading pages" aside={<span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{reading.file.name}</span>}>
-        <UploadProgress sent={reading.sent} working="Counting pages…" />
+        <UploadProgress sent={reading.sent} working="Drawing the pages…" />
       </Panel>
     ) : (
       <div className="space-y-4">
@@ -192,8 +192,8 @@ export default function PdfSplitter() {
             {doc.file.name}
           </span>
         </Head>
-        {reading && <UploadProgress sent={reading.sent} working="Counting pages…" />}
-        <ol className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] content-start gap-x-3 gap-y-5 overflow-y-auto pt-1 pr-1">
+        {reading && <UploadProgress sent={reading.sent} working="Drawing the pages…" />}
+        <ol className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] content-start gap-x-3 gap-y-5 overflow-y-auto pt-1 pr-1">
           {doc.pages.map((size, i) => {
             const n = i + 1
             const file = fileOf.get(n)
@@ -202,6 +202,7 @@ export default function PdfSplitter() {
                 <Page
                   n={n}
                   size={size}
+                  thumb={doc.thumbs[i]}
                   // Extracting: picked pages fill with the category colour. Splitting: files alternate colour and ink.
                   fill={file === undefined ? 'none' : mode === 'extract' || file % 2 === 0 ? 'cat' : 'ink'}
                   note={mode === 'split' && file !== undefined && files[file][0] === n ? `File ${pad(file + 1)}` : undefined}
@@ -308,21 +309,40 @@ const fills = {
   cat: 'bg-(--cat) text-(--cat-fg) border-foreground',
   ink: 'bg-foreground text-background border-foreground',
 }
+// With a picture of the page: picked pages are printed over in the category colour; ink files get a heavier frame.
+const framed = {
+  none: 'border-foreground/35',
+  cat: 'border-foreground',
+  ink: 'border-foreground ring-2 ring-foreground',
+}
 
-/** A page drawn to its shape, numbered. A button when it can be picked. */
-function Page({ n, size: [w, h], fill, note, onClick }: { n: number; size: [number, number]; fill: keyof typeof fills; note?: string; onClick?: (shift: boolean) => void }) {
-  // Scaled to fit a 72 × 92 px cell, so landscape pages lie down.
-  const s = Math.min(72 / (w || 1), 92 / (h || 1))
+/** A page drawn to its shape, showing its picture (or just its number). A button when it can be picked. */
+function Page({ n, size: [w, h], thumb, fill, note, onClick }: { n: number; size: [number, number]; thumb?: string | null; fill: keyof typeof fills; note?: string; onClick?: (shift: boolean) => void }) {
+  // Scaled to fit a 100 × 130 px cell, so landscape pages lie down.
+  const s = Math.min(100 / (w || 1), 130 / (h || 1))
   const paper = (
     <span
-      className={cn('flex items-center justify-center border-2 text-lg tabular-nums transition-[background-color,color,border-color,translate] duration-200', display, fills[fill], onClick && 'group-hover:-translate-y-1')}
+      className={cn(
+        'relative isolate flex items-center justify-center overflow-hidden border-2 text-lg tabular-nums transition-[background-color,color,border-color,box-shadow,translate] duration-200',
+        display,
+        thumb ? framed[fill] : fills[fill],
+        onClick && 'group-hover:-translate-y-1',
+      )}
       style={{ width: Math.max(18, w * s), height: Math.max(18, h * s) }}
     >
-      {n}
+      {thumb ? (
+        <>
+          <img src={thumb} alt="" draggable={false} className="size-full bg-white" />
+          <span className={cn('absolute inset-0 bg-(--cat) mix-blend-multiply transition-opacity duration-200', fill === 'cat' ? 'opacity-100' : 'opacity-0')} />
+          <span className="absolute bottom-0 left-0 min-w-6 bg-foreground px-1 text-center text-sm leading-5 text-background">{n}</span>
+        </>
+      ) : (
+        n
+      )}
     </span>
   )
   const label = <span className="h-4 font-mono text-[0.65rem] whitespace-nowrap uppercase">{note}</span>
-  const cell = 'group flex h-[7.25rem] w-full flex-col items-center justify-end gap-1.5'
+  const cell = 'group flex h-[9.5rem] w-full flex-col items-center justify-end gap-1.5'
   return onClick ? (
     <button type="button" aria-pressed={fill !== 'none'} aria-label={`Page ${n}`} onClick={(e) => onClick(e.shiftKey)} className={cn(cell, 'cursor-pointer outline-none focus-visible:[&>span:first-child]:ring-3 focus-visible:[&>span:first-child]:ring-ring/50')}>
       {paper}

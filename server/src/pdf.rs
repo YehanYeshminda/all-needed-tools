@@ -1,6 +1,12 @@
 use std::{
     collections::{BTreeSet, HashSet},
     io::{Cursor, Write},
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -9,6 +15,13 @@ use axum::{
     extract::{Multipart, Query},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use hayro::{
+    PixmapSettings, RenderCache, RenderSettings,
+    hayro_interpret::InterpreterSettings,
+    hayro_syntax::{Pdf, page::Page},
+    vello_cpu::color::palette::css::WHITE,
 };
 use lopdf::{Bookmark, Dictionary, Document, Object, ObjectId, dictionary};
 use serde::Deserialize;
@@ -23,6 +36,11 @@ pub const MAX_TOTAL_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_FILES: usize = 30;
 /// Most files one split can make.
 const MAX_SPLIT_FILES: usize = 500;
+/// Page pictures fit this box, twice the tile on screen so they stay sharp on HiDPI screens.
+const THUMB_BOX: (f32, f32) = (200.0, 260.0);
+// ponytail: pages not drawn by then get no picture (a page already being drawn still finishes);
+// render on demand per page if very long or heavy PDFs need every one.
+const THUMB_BUDGET: Duration = Duration::from_secs(4);
 
 fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
@@ -155,12 +173,75 @@ fn merge(files: &[(String, Bytes)]) -> Result<Vec<u8>, String> {
     save(out) // pruning drops what only the old catalogs used (forms, name trees)
 }
 
-/// POST /api/pdf/info — body is one PDF. Responds with each page's size in points, as shown (rotation applied).
+/// POST /api/pdf/info — body is one PDF. Responds with each page's size in points, as shown (rotation applied),
+/// and a small picture of each page as a WebP `data:` URL, or `null` where one couldn't be drawn.
 pub async fn info(body: Bytes) -> Response {
-    match blocking(move || page_sizes(&body)).await {
-        Ok(pages) => Json(json!({ "pages": pages })).into_response(),
+    let job = move || {
+        let pages = page_sizes(&body)?;
+        let thumbs = thumbnails(body, pages.len());
+        Ok((pages, thumbs))
+    };
+    match blocking(job).await {
+        Ok((pages, thumbs)) => Json(json!({ "pages": pages, "thumbs": thumbs })).into_response(),
         Err(response) => response,
     }
+}
+
+/// Draws the pages on all cores, until they're done or the time budget runs out.
+fn thumbnails(bytes: Bytes, count: usize) -> Vec<Option<String>> {
+    let data = Arc::new(bytes);
+    let start = Instant::now();
+    let next = AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(count);
+    let mut thumbs = vec![None; count];
+    std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut drawn = Vec::new();
+                    // Each thread parses its own copy: hayro's render cache isn't shared across threads.
+                    let Ok(pdf) = Pdf::new(data.clone()) else { return drawn };
+                    let pages = pdf.pages();
+                    if pages.len() != count {
+                        return drawn; // hayro reads the page tree differently: no pictures rather than the wrong ones
+                    }
+                    let cache = RenderCache::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= count || start.elapsed() > THUMB_BUDGET {
+                            return drawn;
+                        }
+                        // A page that trips up the renderer just goes without a picture.
+                        drawn.push((i, catch_unwind(AssertUnwindSafe(|| thumbnail(&pages[i], &cache))).ok().flatten()));
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            for (i, thumb) in worker.join().unwrap_or_default() {
+                thumbs[i] = thumb;
+            }
+        }
+    });
+    thumbs
+}
+
+fn thumbnail<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>) -> Option<String> {
+    let (w, h) = page.render_dimensions();
+    let scale = (THUMB_BOX.0 / w).min(THUMB_BOX.1 / h);
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    let settings = PixmapSettings { x_scale: scale, y_scale: scale, bg_color: WHITE };
+    let pixmap = hayro::render(page, cache, &InterpreterSettings::default(), &RenderSettings::default(), &settings);
+    let (pw, ph) = (pixmap.width() as u32, pixmap.height() as u32);
+    if pw == 0 || ph == 0 {
+        return None;
+    }
+    // Drawn on white, so every pixel is opaque: keep just the colour.
+    let rgb: Vec<u8> = pixmap.data_as_u8_slice().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let webp = webp::Encoder::from_rgb(&rgb, pw, ph).encode(70.0);
+    Some(format!("data:image/webp;base64,{}", STANDARD.encode(&*webp)))
 }
 
 fn page_sizes(bytes: &[u8]) -> Result<Vec<[f32; 2]>, String> {
@@ -385,6 +466,19 @@ mod tests {
         assert!(parse_pages("4-2", 5).unwrap_err().contains("backwards"));
         assert!(parse_pages("two", 5).is_err());
         assert_eq!(compact(&[1, 2, 3, 5, 7, 8]), "1-3,5,7-8");
+    }
+
+    #[test]
+    fn draws_a_picture_of_each_page() {
+        let thumbs = thumbnails(Bytes::from(sample("A", 3, 842)), 3);
+        for thumb in &thumbs {
+            let data = thumb.as_deref().unwrap().strip_prefix("data:image/webp;base64,").unwrap();
+            let img = image::load_from_memory(&STANDARD.decode(data).unwrap()).unwrap().to_luma8();
+            assert_eq!(img.dimensions(), (200, 188)); // 842 × 792 pt, fitted into the box
+            assert!(img.pixels().any(|p| p.0[0] < 128), "the page's text is drawn");
+        }
+        // Not a PDF hayro can read: no pictures, and no failure.
+        assert_eq!(thumbnails(Bytes::from_static(b"not a pdf"), 2), [None, None]);
     }
 
     #[test]
