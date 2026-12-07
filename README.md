@@ -4,7 +4,7 @@ Everyday tools in one web app, with more on the way:
 
 - **Images:** image compressor, resize & convert, crop, rotate & flip, remove photo metadata, QR code generator
 - **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF
-- **Text:** word counter
+- **Text:** word counter, text compare
 - **Developer:** JSON formatter, Base64 encoder, password generator
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
@@ -49,6 +49,7 @@ cd server && cargo test
 | `POST /api/json/format?indent=2` | Body: JSON text. |
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |
 | `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |
+| `POST /api/text/diff` | Body: `{before, after, ignore_case, ignore_whitespace}`. `{lines: [{kind: same/removed/added, old, new, parts: [[text, changed], …]}, …], same, removed, added}`: a line-by-line comparison, with the changed words of edited lines marked. |
 | `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
 | `GET /api/password?kind=password&length=20&count=6` | Random passwords (`lower`, `upper`, `digits`, `symbols`, `avoid_look_alikes`) or, with `kind=passphrase`, words from the [EFF long word list](https://www.eff.org/dice) (CC BY 3.0; `words`, `separator`, `capitalize`, `number`). `{passwords, bits}`; never cached or stored. |
 | `POST /api/base64/decode` | Body: Base64 (either alphabet, padding optional) or a `data:` URL. Responds with the bytes, typed by what they are. |

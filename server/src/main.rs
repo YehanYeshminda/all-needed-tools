@@ -54,6 +54,7 @@ async fn main() {
         .route("/api/base64/encode", post(b64::encode))
         .route("/api/base64/decode", post(b64::decode))
         .route("/api/text/stats", post(text::stats))
+        .route("/api/text/diff", post(text::diff))
         .route("/api/password", get(password::handler))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         // Routes added after .layer() skip it, so these upload routes get only their own larger limits.

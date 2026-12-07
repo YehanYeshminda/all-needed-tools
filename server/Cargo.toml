@@ -19,6 +19,7 @@ qrcode = "0.15.0"
 rand = "0.10.4"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "arbitrary_precision"] }
+similar = "3.2.1"
 tokio = { version = "1.54.1", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 webp = "0.3.1"

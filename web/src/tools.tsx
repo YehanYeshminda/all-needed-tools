@@ -1,4 +1,4 @@
-import { Binary, Braces, Crop, KeyRound, FileImage, Files, ImageDown, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, Crop, Diff, KeyRound, FileImage, Files, ImageDown, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
@@ -14,6 +14,7 @@ import PdfOrganizer from '@/tools/pdf-organizer'
 import PdfSplitter from '@/tools/pdf-splitter'
 import PdfToImages from '@/tools/pdf-to-images'
 import QrGenerator from '@/tools/qr-generator'
+import TextCompare from '@/tools/text-compare'
 import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
 
 export const APP_NAME = 'All Tools'
@@ -157,6 +158,18 @@ export const tools: Tool[] = [
     formats: 'Text, TXT',
     limit: (l) => formatBytes(l.text_bytes),
     page: WordCounter,
+  },
+  {
+    path: '/text-compare',
+    name: 'Text compare',
+    description: 'See every line that differs between two versions of a text, with the changed words marked.',
+    icon: Diff,
+    category: 'Text',
+    keywords: 'compare diff difference text versions changes checker side by side document',
+    accept: TEXT_FILES,
+    formats: 'Text, TXT',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: TextCompare,
   },
   {
     path: '/json-formatter',
