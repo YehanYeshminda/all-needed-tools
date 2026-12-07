@@ -1,1 +1,5 @@
 export { cn } from "cn"
+
+export function formatBytes(n: number) {
+  return n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(2)} MB`
+}

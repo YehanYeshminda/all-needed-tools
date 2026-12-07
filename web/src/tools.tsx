@@ -1,7 +1,8 @@
-import { Braces, ImageDown, QrCode, type LucideIcon } from 'lucide-react'
+import { Braces, Files, ImageDown, QrCode, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import ImageCompressor from '@/tools/image-compressor'
 import JsonFormatter from '@/tools/json-formatter'
+import PdfMerger from '@/tools/pdf-merger'
 import QrGenerator from '@/tools/qr-generator'
 
 export const APP_NAME = 'All Tools'
@@ -38,6 +39,15 @@ export const tools: Tool[] = [
     category: 'Images',
     keywords: 'qr barcode link url',
     page: QrGenerator,
+  },
+  {
+    path: '/merge-pdf',
+    name: 'Merge PDF',
+    description: 'Combine several PDFs into one file, in the order you choose.',
+    icon: Files,
+    category: 'Documents',
+    keywords: 'pdf combine join merge append documents',
+    page: PdfMerger,
   },
   {
     path: '/json-formatter',

@@ -4,8 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["multipart"] }
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+lopdf = "0.48.0"
 mozjpeg = { version = "0.10.13", default-features = false, features = ["parallel"] }
 mozjpeg-sys = { version = "2", default-features = false, features = ["unwinding"] }
 oxipng = { version = "10.2.1", default-features = false, features = ["parallel"] }

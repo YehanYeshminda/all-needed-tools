@@ -1,6 +1,6 @@
 # All Tools
 
-Everyday tools in one web app: image compressor, QR code generator and JSON formatter, with more on the way.
+Everyday tools in one web app: image compressor, QR code generator, PDF merger and JSON formatter, with more on the way.
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).

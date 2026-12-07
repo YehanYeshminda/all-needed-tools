@@ -9,14 +9,11 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { formatBytes } from '@/lib/utils'
 
 const MAX_UPLOAD = 25 * 1024 * 1024 // matches the server's limit
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const WIDTHS = ['3840', '2560', '1920', '1280', '800']
-
-function formatBytes(n: number) {
-  return n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(2)} MB`
-}
 
 type Result = { url: string; size: number; ext: string }
 
