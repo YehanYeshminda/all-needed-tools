@@ -1,9 +1,11 @@
 import { ArrowDown, ArrowUp, Download, FileText, GripVertical, LoaderCircle, Merge, Plus, RotateCcw, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Flip, gsap, useGSAP } from '@/lib/gsap'
 import { cn, formatBytes } from '@/lib/utils'
 
 const MAX_TOTAL = 50 * 1024 * 1024 // matches the server's limit
@@ -22,12 +24,55 @@ export default function PdfMerger() {
 
   useEffect(() => () => { if (result) URL.revokeObjectURL(result) }, [result])
 
+  const root = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLOListElement>(null)
+  const flipState = useRef<ReturnType<typeof Flip.getState>>(null)
+  const { contextSafe } = useGSAP({ scope: root })
+
   // Any change to the list makes an earlier merge out of date.
-  function update(next: Item[]) {
+  function update(next: Item[] | ((prev: Item[]) => Item[])) {
+    // Remember where every row is now, so Flip can glide them to their new places after React re-renders.
+    if (list.current) flipState.current = Flip.getState(list.current.querySelectorAll('[data-flip-id]'))
     setItems(next)
     setResult(null)
     setError('')
   }
+
+  useGSAP(
+    () => {
+      const state = flipState.current
+      if (!state) return
+      flipState.current = null
+      Flip.from(state, {
+        duration: 0.5,
+        ease: 'power3.inOut',
+        onEnter: (added) => gsap.fromTo(added, { autoAlpha: 0, x: -24 }, { autoAlpha: 1, x: 0, stagger: 0.05, duration: 0.4 }),
+      })
+    },
+    { dependencies: [items], scope: root },
+  )
+  // First files added: the panels and rows rise in.
+  useGSAP(
+    () => {
+      if (!items.length) return
+      gsap
+        .timeline()
+        .from('[data-anim="panel"]', { y: 24, autoAlpha: 0, stagger: 0.1, duration: 0.55 })
+        .from('[data-flip-id]', { x: -20, autoAlpha: 0, stagger: 0.05, duration: 0.4 }, '-=0.35')
+    },
+    { dependencies: [items.length > 0], scope: root },
+  )
+  useGSAP(
+    () => {
+      if (result) gsap.fromTo('[data-anim="download"]', { scale: 0.85, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.5, ease: 'back.out(2.5)' })
+    },
+    { dependencies: [result], scope: root },
+  )
+
+  // Fade the row out first, then drop it; Flip slides the rest up into the gap.
+  const remove = contextSafe((id: string, row: Element | null) => {
+    gsap.to(row, { autoAlpha: 0, x: 32, duration: 0.2, ease: 'power2.in', onComplete: () => update((prev) => prev.filter((it) => it.id !== id)) })
+  })
 
   function add(files: File[]) {
     const pdfs = files.filter(isPdf)
@@ -80,8 +125,8 @@ export default function PdfMerger() {
   const tooBig = total > MAX_TOTAL
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card>
+    <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Card data-anim="panel">
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div className="space-y-1">
             <CardTitle>Files ({items.length})</CardTitle>
@@ -105,10 +150,11 @@ export default function PdfMerger() {
           </Button>
         </CardHeader>
         <CardContent>
-          <ol className="space-y-2">
+          <ol ref={list} className="space-y-2">
             {items.map(({ id, file }, i) => (
               <li
                 key={id}
+                data-flip-id={id}
                 draggable
                 onDragStart={() => setDragIndex(i)}
                 onDragOver={(e) => {
@@ -147,7 +193,7 @@ export default function PdfMerger() {
                   <Button variant="ghost" size="icon-sm" aria-label={`Move ${file.name} down`} disabled={i === items.length - 1} onClick={() => move(i, i + 1)}>
                     <ArrowDown />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name}`} onClick={() => update(items.filter((it) => it.id !== id))}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name}`} onClick={(e) => remove(id, e.currentTarget.closest('li'))}>
                     <X />
                   </Button>
                 </div>
@@ -157,7 +203,7 @@ export default function PdfMerger() {
         </CardContent>
       </Card>
 
-      <Card className="h-fit">
+      <Card data-anim="panel" className="h-fit">
         <CardHeader>
           <CardTitle>Merge</CardTitle>
           <CardDescription>Each file becomes a bookmark in the merged PDF, so it's easy to jump between them.</CardDescription>
@@ -166,11 +212,15 @@ export default function PdfMerger() {
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">Files</p>
-              <p className="mt-1 text-sm font-medium tabular-nums">{items.length}</p>
+              <p className="mt-1 text-sm font-medium tabular-nums">
+                <CountUp value={items.length} format={(n) => String(Math.round(n))} />
+              </p>
             </div>
             <div className="rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">Total size</p>
-              <p className={cn('mt-1 text-sm font-medium tabular-nums', tooBig && 'text-destructive')}>{formatBytes(total)}</p>
+              <p className={cn('mt-1 text-sm font-medium tabular-nums', tooBig && 'text-destructive')}>
+                <CountUp value={total} format={formatBytes} />
+              </p>
             </div>
           </div>
           {items.length < 2 && <p className="text-sm text-muted-foreground">Add at least one more PDF to merge.</p>}
@@ -178,7 +228,7 @@ export default function PdfMerger() {
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="space-y-2">
             {result ? (
-              <Button className="w-full" asChild>
+              <Button data-anim="download" className="w-full" asChild>
                 <a href={result} download="merged.pdf">
                   <Download />
                   Download merged PDF

@@ -1,6 +1,7 @@
 import { Download, ImagePlus, LoaderCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { gsap, useGSAP } from '@/lib/gsap'
 import { formatBytes } from '@/lib/utils'
 
 const MAX_UPLOAD = 25 * 1024 * 1024 // matches the server's limit
@@ -64,6 +66,24 @@ export default function ImageCompressor() {
   useEffect(() => () => { if (originalUrl) URL.revokeObjectURL(originalUrl) }, [originalUrl])
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url) }, [result])
 
+  const root = useRef<HTMLDivElement>(null)
+  // Settings and preview slide in once a file is picked.
+  useGSAP(
+    () => {
+      if (file) gsap.from('[data-anim="panel"]', { y: 24, autoAlpha: 0, stagger: 0.1, duration: 0.55 })
+    },
+    { dependencies: [!!file], scope: root },
+  )
+  // Each new result: the savings badge and download button pop.
+  useGSAP(
+    () => {
+      if (!result) return
+      gsap.fromTo('[data-anim="saved"]', { scale: 0.5, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.5, ease: 'back.out(2.5)' })
+      gsap.fromTo('[data-anim="download"]', { scale: 0.92 }, { scale: 1, duration: 0.5, ease: 'back.out(3)' })
+    },
+    { dependencies: [result?.url], scope: root },
+  )
+
   if (!file) {
     return (
       <Dropzone
@@ -80,13 +100,13 @@ export default function ImageCompressor() {
   const downloadName = result ? `${file.name.replace(/\.[^.]+$/, '')}-compressed.${result.ext}` : ''
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card>
+    <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Card data-anim="panel">
         <CardContent className="space-y-4">
           <div className="relative">
             {result ? <Compare before={originalUrl} after={result.url} /> : <img src={originalUrl} alt="Original" className="w-full rounded-lg" />}
             {busy && (
-              <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/50">
+              <div className="absolute inset-0 flex animate-in items-center justify-center rounded-lg bg-background/50 fade-in duration-200">
                 <span className="flex items-center gap-2 rounded-full bg-background px-3 py-1.5 text-sm shadow">
                   <LoaderCircle className="size-4 animate-spin" />
                   Compressing…
@@ -96,12 +116,14 @@ export default function ImageCompressor() {
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="grid grid-cols-3 gap-3">
-            <Stat label="Original" value={formatBytes(file.size)} />
-            <Stat label="Compressed" value={result ? formatBytes(result.size) : '—'} />
+            <Stat label="Original" value={<CountUp value={file.size} format={formatBytes} />} />
+            <Stat label="Compressed" value={result ? <CountUp value={result.size} format={formatBytes} /> : '—'} />
             <div className="rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">Saved</p>
               {result && saved > 0 ? (
-                <Badge className="mt-1 bg-emerald-600 text-white">{saved}% smaller</Badge>
+                <Badge data-anim="saved" className="mt-1 bg-emerald-600 text-white">
+                  <CountUp value={saved} format={(n) => `${Math.round(n)}% smaller`} />
+                </Badge>
               ) : (
                 <p className="mt-1 text-sm">{result ? 'Already optimized' : '—'}</p>
               )}
@@ -110,7 +132,7 @@ export default function ImageCompressor() {
         </CardContent>
       </Card>
 
-      <Card className="h-fit">
+      <Card data-anim="panel" className="h-fit">
         <CardHeader>
           <CardTitle>Settings</CardTitle>
         </CardHeader>
@@ -162,7 +184,7 @@ export default function ImageCompressor() {
           </FieldGroup>
           <div className="space-y-2">
             {result ? (
-              <Button className="w-full" asChild>
+              <Button data-anim="download" className="w-full" asChild>
                 <a href={result.url} download={downloadName}>
                   <Download />
                   Download {result.ext.toUpperCase()}
@@ -185,7 +207,7 @@ export default function ImageCompressor() {
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-lg bg-muted/50 p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -197,6 +219,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 /** Drag the divider to compare: original on the left, compressed on the right. */
 function Compare({ before, after }: { before: string; after: string }) {
   const [pos, setPos] = useState(50)
+  const hint = useRef<ReturnType<typeof gsap.timeline>>(null)
+  useGSAP(() => {
+    const p = { v: 50 }
+    hint.current = gsap
+      .timeline({ delay: 0.5, defaults: { ease: 'power2.inOut' }, onUpdate: () => setPos(Math.round(p.v * 10) / 10) })
+      .to(p, { v: 28, duration: 0.6 })
+      .to(p, { v: 72, duration: 0.9 })
+      .to(p, { v: 50, duration: 0.6 })
+  })
   const tag = 'pointer-events-none absolute top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white'
   return (
     <div className="relative overflow-hidden rounded-lg bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none">
@@ -218,7 +249,10 @@ function Compare({ before, after }: { before: string; after: string }) {
         min={0}
         max={100}
         value={pos}
-        onChange={(e) => setPos(Number(e.target.value))}
+        onChange={(e) => {
+          hint.current?.kill()
+          setPos(Number(e.target.value))
+        }}
         aria-label="Compare original and compressed"
         className="absolute inset-0 size-full cursor-ew-resize opacity-0"
       />

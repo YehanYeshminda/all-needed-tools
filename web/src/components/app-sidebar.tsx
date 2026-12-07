@@ -11,6 +11,7 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { gsap, useGSAP } from '@/lib/gsap'
 import { Link, usePath } from '@/lib/router'
 import { APP_NAME, toolsByCategory } from '@/tools'
 
@@ -18,6 +19,15 @@ export function AppSidebar() {
   const path = usePath()
   const { setOpenMobile } = useSidebar()
   const close = () => setOpenMobile(false)
+
+  // The icon of the tool you just switched to gives a small pop.
+  useGSAP(() => {
+    gsap.fromTo(
+      '[data-sidebar="menu-button"][data-active="true"] svg',
+      { scale: 0.6, rotate: -20 },
+      { scale: 1, rotate: 0, duration: 0.5, ease: 'back.out(3)' },
+    )
+  }, [path])
 
   return (
     <Sidebar collapsible="icon">

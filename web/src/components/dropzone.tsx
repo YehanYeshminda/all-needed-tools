@@ -1,5 +1,6 @@
 import { Upload } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { gsap, MOTION_OK, useGSAP } from '@/lib/gsap'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -13,34 +14,62 @@ type Props = {
 /** Click or drag-and-drop file picker built on a native <input type="file">. */
 export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
   const [over, setOver] = useState(false)
+  const root = useRef<HTMLLabelElement>(null)
   const take = (list: FileList | null) => {
     const files = [...(list ?? [])]
     if (files.length) onFiles(multiple ? files : files.slice(0, 1))
   }
 
+  // Idle: the upload icon floats gently. Skipped for people who prefer reduced motion.
+  useGSAP(
+    () => {
+      gsap.matchMedia().add(MOTION_OK, () => {
+        gsap.to('[data-anim="float"]', { y: -5, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
+      })
+    },
+    { scope: root },
+  )
+
+  // Dragging files over: the icon jumps up and grows, the rings ripple out.
+  useGSAP(
+    () => {
+      gsap.to('[data-anim="icon"]', { scale: over ? 1.25 : 1, y: over ? -6 : 0, duration: 0.4, ease: over ? 'back.out(3)' : 'power2.out' })
+      gsap.to('[data-anim="ring"]', { scale: over ? 1 : 0.6, autoAlpha: over ? 1 : 0, stagger: 0.08, duration: 0.45 })
+    },
+    { dependencies: [over], scope: root },
+  )
+
   return (
     <label
+      ref={root}
       onDragOver={(e) => {
         e.preventDefault()
         setOver(true)
       }}
-      onDragLeave={() => setOver(false)}
+      onDragLeave={(e) => {
+        // Also fires when moving onto our own icon/text; only count leaving the whole zone.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
+      }}
       onDrop={(e) => {
         e.preventDefault()
         setOver(false)
         take(e.dataTransfer.files)
       }}
       className={cn(
-        'flex min-h-72 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors',
+        'flex min-h-72 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors duration-300',
         'hover:border-primary/50 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring',
         over && 'border-primary bg-muted',
       )}
     >
-      <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <Upload className="size-5" />
+      <div data-anim="float" className="relative">
+        <span data-anim="ring" className="invisible absolute -inset-3 rounded-full border border-primary/30" />
+        <span data-anim="ring" className="invisible absolute -inset-6 rounded-full border border-primary/15" />
+        <div data-anim="icon" className="relative flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Upload className="size-5" />
+        </div>
       </div>
       <div className="space-y-1">
-        <p className="font-medium">{title}</p>
+        <p className="font-medium">{over ? 'Drop to add' : title}</p>
         <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
       <input

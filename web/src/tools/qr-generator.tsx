@@ -1,11 +1,12 @@
 import { Download, LoaderCircle, QrCode } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { gsap, MOTION_OK, useGSAP } from '@/lib/gsap'
 
 type Format = 'png' | 'svg'
 
@@ -57,6 +58,35 @@ export default function QrGenerator() {
   }, [text, format, size, ecc])
 
   useEffect(() => () => { if (qr) URL.revokeObjectURL(qr.url) }, [qr])
+
+  const preview = useRef<HTMLDivElement>(null)
+  const hadQr = useRef(false)
+  // First code pops in; later ones (while typing) just crossfade so it doesn't feel jumpy.
+  useGSAP(
+    () => {
+      if (!qr) {
+        hadQr.current = false
+        return
+      }
+      if (hadQr.current) {
+        gsap.fromTo('img', { autoAlpha: 0.5, scale: 0.98 }, { autoAlpha: 1, scale: 1, duration: 0.25 })
+      } else {
+        gsap.fromTo('img', { autoAlpha: 0, scale: 0.8, rotate: -8 }, { autoAlpha: 1, scale: 1, rotate: 0, duration: 0.6, ease: 'back.out(1.7)' })
+        gsap.fromTo('[data-anim="download"]', { scale: 0.92 }, { scale: 1, duration: 0.5, ease: 'back.out(3)' })
+      }
+      hadQr.current = true
+    },
+    { dependencies: [qr?.url], scope: preview },
+  )
+  // Empty state: the placeholder icon floats.
+  useGSAP(
+    () => {
+      gsap.matchMedia().add(MOTION_OK, () => {
+        gsap.to('[data-anim="float"]', { y: -6, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
+      })
+    },
+    { dependencies: [!!qr], scope: preview, revertOnUpdate: true },
+  )
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -114,25 +144,25 @@ export default function QrGenerator() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card ref={preview}>
         <CardContent className="space-y-4">
           <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-lg border bg-white">
             {qr ? (
               <img src={qr.url} alt="Your QR code" className="size-full object-contain [image-rendering:pixelated]" />
             ) : (
               <div className="flex flex-col items-center gap-2 p-6 text-center text-sm text-neutral-500">
-                <QrCode className="size-10" />
+                <QrCode data-anim="float" className="size-10" />
                 {error ? <span className="text-destructive">{error}</span> : 'Your QR code will appear here'}
               </div>
             )}
             {busy && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/60">
+              <div className="absolute inset-0 flex animate-in items-center justify-center bg-white/60 fade-in duration-200">
                 <LoaderCircle className="size-6 animate-spin text-neutral-600" />
               </div>
             )}
           </div>
           {qr ? (
-            <Button className="w-full" asChild>
+            <Button data-anim="download" className="w-full" asChild>
               <a href={qr.url} download={`qr-code.${qr.ext}`}>
                 <Download />
                 Download {qr.ext.toUpperCase()}

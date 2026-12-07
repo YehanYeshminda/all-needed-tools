@@ -24,7 +24,7 @@ export function SearchCommand() {
 
   return (
     <>
-      <Button variant="outline" className="w-full max-w-sm justify-between font-normal text-muted-foreground" onClick={() => setOpen(true)}>
+      <Button variant="outline" className="w-full max-w-sm min-w-0 shrink justify-between font-normal text-muted-foreground" onClick={() => setOpen(true)}>
         <span className="flex items-center gap-2">
           <Search />
           Search tools…
