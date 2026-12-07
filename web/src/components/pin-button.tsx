@@ -6,7 +6,7 @@ import { togglePin, useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import type { Tool } from '@/tools'
 
-/** Star that pins a tool to the top of the sidebar and home page. */
+/** Star that pins a tool to the top bar and the home page. */
 export function PinButton({ tool, className }: { tool: Tool; className?: string }) {
   const pinned = useSettings().pinned.includes(tool.path)
   const ref = useRef<HTMLButtonElement>(null)

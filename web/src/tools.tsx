@@ -29,7 +29,7 @@ export type Tool = {
   page: ComponentType
 }
 
-// The single list the sidebar, search, home page and routing all read from.
+// The single list the Tools menu, search, home page and routing all read from.
 export const tools: Tool[] = [
   {
     path: '/image-compressor',

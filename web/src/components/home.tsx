@@ -19,7 +19,7 @@ export function Home() {
   const { pinned, recent } = useSettings()
 
   return (
-    // Sized by the content column (container queries), not the window, since the sidebar takes a share of it.
+    // Sized by the content column (container queries), not the window.
     <div className="@container space-y-16 pb-8">
       <section className="space-y-10">
         <div className="space-y-6">
