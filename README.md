@@ -49,6 +49,7 @@ cd server && cargo test
 | `POST /api/json/format?indent=2` | Body: JSON text. |
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |
 | `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |
+| `POST /api/document/preview` | Body: a .docx, .xlsx or .xlsb file. `{kind: "document", blocks}` (headings, paragraphs with bold/italic/underline/strikethrough, numbered and bulleted lists, tables, pictures as `data:` URLs) or `{kind: "spreadsheet", sheets: [{name, first_row, first_col, rows}]}` (the first 500 rows and 50 columns of up to 20 sheets). Plain data, so nothing in the file runs. |
 | `POST /api/text/diff` | Body: `{before, after, ignore_case, ignore_whitespace}`. `{lines: [{kind: same/removed/added, old, new, parts: [[text, changed], …]}, …], same, removed, added}`: a line-by-line comparison, with the changed words of edited lines marked. |
 | `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
 | `GET /api/password?kind=password&length=20&count=6` | Random passwords (`lower`, `upper`, `digits`, `symbols`, `avoid_look_alikes`) or, with `kind=passphrase`, words from the [EFF long word list](https://www.eff.org/dice) (CC BY 3.0; `words`, `separator`, `capitalize`, `number`). `{passwords, bits}`; never cached or stored. |

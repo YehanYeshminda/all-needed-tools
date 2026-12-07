@@ -2,6 +2,7 @@ import { ArrowLeftRight, Check, Copy, Download, Eraser, FileUp, X } from 'lucide
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { display, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { OfficePreview } from '@/components/office-preview'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { FieldDescription } from '@/components/ui/field'
@@ -15,7 +16,7 @@ import { cn, formatBytes } from '@/lib/utils'
 
 type Mode = 'encode' | 'decode'
 /** Decoded bytes that aren't text: a file to download, shown here too when the browser can show it. */
-type Binary = { url: string; type: string; size: number; name: string }
+type Binary = { blob: Blob; url: string; type: string; size: number; name: string }
 
 /** Text that can go in the text box (HTML and XML as their source, never run). */
 const isText = (type: string) => type.startsWith('text/') || /^application\/(json|xml|javascript)\b/.test(type)
@@ -90,7 +91,7 @@ export default function Base64() {
           setTextName(mode === 'decode' ? name : '')
         } else {
           setOutput('')
-          setBinary({ url: URL.createObjectURL(res), type: res.type, size: res.size, name })
+          setBinary({ blob: res, url: URL.createObjectURL(res), type: res.type, size: res.size, name })
         }
         setError('')
       } catch (e) {
@@ -224,7 +225,7 @@ export default function Base64() {
           )}
           <FieldDescription className="text-xs">
             {mode === 'decode'
-              ? 'Takes standard or URL-safe Base64, with or without = at the end, or a whole data: URL. Pictures, PDFs, audio and video show here; any other file is named by what it is, ready to download.'
+              ? 'Takes standard or URL-safe Base64, with or without = at the end, or a whole data: URL. Pictures, PDFs, Word documents, spreadsheets, audio and video show here; any other file is named by what it is, ready to download.'
               : dataUrl
                 ? 'Starts with data:<type>;base64, so it can go straight into HTML or CSS.'
                 : urlSafe
@@ -323,6 +324,16 @@ function Decoded({ binary }: { binary: Binary }) {
   const ext = extOf(binary.name)
   const kind = unplayable ? 'other' : type === 'application/pdf' ? 'pdf' : ((['image', 'audio', 'video'] as const).find((k) => type.startsWith(`${k}/`)) ?? 'other')
   const failed = () => setUnplayable(true)
+  const poster = (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-(--cat) p-6 text-center text-(--cat-fg)">
+      <p className={cn(display, 'text-[clamp(2.5rem,7svh,4.5rem)] leading-none')}>.{ext}</p>
+      <p className="max-w-[24rem] text-sm">
+        {ext === 'bin'
+          ? "These bytes don't start like any file type this knows. If you know what it is, download it and give it the right extension."
+          : `${KINDS.find(([re]) => re.test(ext))?.[1] ?? `A .${ext} file`}. Browsers can't show this kind of file, so download it and open it in the app it's for.`}
+      </p>
+    </div>
+  )
   return (
     <div className="flex min-h-0 flex-1 flex-col border-2 border-foreground">
       {kind === 'image' && (
@@ -342,16 +353,8 @@ function Decoded({ binary }: { binary: Binary }) {
           <video controls src={binary.url} className="max-h-full max-w-full" onError={failed} />
         </div>
       )}
-      {kind === 'other' && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-(--cat) p-6 text-center text-(--cat-fg)">
-          <p className={cn(display, 'text-[clamp(2.5rem,7svh,4.5rem)] leading-none')}>.{ext}</p>
-          <p className="max-w-[24rem] text-sm">
-            {ext === 'bin'
-              ? "These bytes don't start like any file type this knows. If you know what it is, download it and give it the right extension."
-              : `${KINDS.find(([re]) => re.test(ext))?.[1] ?? `A .${ext} file`}. Browsers can't show this kind of file, so download it and open it in the app it's for.`}
-          </p>
-        </div>
-      )}
+      {/* Word documents and spreadsheets are read on the server and drawn here. */}
+      {kind === 'other' && <OfficePreview file={binary.blob} ext={ext} fallback={poster} />}
       <p className="truncate border-t-2 border-foreground p-3 font-mono text-xs uppercase" title={type}>
         {[type, kind === 'image' && px, formatBytes(binary.size)].filter(Boolean).join(' · ')}
       </p>

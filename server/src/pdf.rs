@@ -31,7 +31,7 @@ use lopdf::{Bookmark, Dictionary, Document, Object, ObjectId, dictionary};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
-use zip::{ZipWriter, write::SimpleFileOptions};
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::img;
 
@@ -367,7 +367,7 @@ fn images(bytes: &Bytes, p: &ImagesParams) -> Result<(&'static str, Vec<u8>), St
     for file in files {
         let (n, image) = file?;
         // Images are already compressed, so the ZIP just stores them.
-        zip.start_file(format!("{name}-page-{n:0digits$}.{ext}"), SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        zip.start_file(format!("{name}-page-{n:0digits$}.{ext}"), SimpleFileOptions::default().compression_method(CompressionMethod::Stored)).map_err(|e| e.to_string())?;
         zip.write_all(&image).map_err(|e| e.to_string())?;
     }
     Ok(("application/zip", zip.finish().map_err(|e| e.to_string())?.into_inner()))
@@ -428,7 +428,7 @@ fn split(bytes: &[u8], ranges: &str, name: &str) -> Result<(&'static str, Vec<u8
     for pages in &parts {
         let label = if pages.len() == 1 { "page" } else { "pages" };
         // PDFs are already compressed, so the ZIP just stores them.
-        zip.start_file(format!("{name}-{label}-{}.pdf", compact(pages)), SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        zip.start_file(format!("{name}-{label}-{}.pdf", compact(pages)), SimpleFileOptions::default().compression_method(CompressionMethod::Stored)).map_err(|e| e.to_string())?;
         zip.write_all(&extract(&doc, pages)?).map_err(|e| e.to_string())?;
     }
     Ok(("application/zip", zip.finish().map_err(|e| e.to_string())?.into_inner()))
