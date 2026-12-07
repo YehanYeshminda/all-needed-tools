@@ -24,7 +24,7 @@ export default function App() {
   return (
     <div className="flex min-h-svh flex-col">
       <TopBar />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
+      <main className="w-full flex-1 px-4 py-6 md:px-8 md:py-8 xl:px-12">
         {tool ? (
           <>
             <PageHeader

@@ -21,7 +21,7 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-1 px-4 md:px-8">
+      <div className="flex h-14 w-full items-center gap-1 px-4 md:px-8 xl:px-12">
         <Link
           href="/"
           className="mr-2 flex items-center gap-2.5 rounded-md font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"

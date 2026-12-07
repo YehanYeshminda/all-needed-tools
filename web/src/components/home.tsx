@@ -26,7 +26,7 @@ export function Home() {
           <p className="font-mono text-xs tracking-[0.2em] text-muted-foreground uppercase">
             {String(tools.length).padStart(2, '0')} tools · images, documents, code
           </p>
-          <h1 className="text-[clamp(2.5rem,9.5cqw,5.5rem)] leading-[0.92] font-semibold tracking-[-0.045em]">
+          <h1 className="text-[clamp(2.5rem,8cqw,7rem)] leading-[0.92] font-semibold tracking-[-0.045em]">
             File tools without
             <br />
             <span className="text-muted-foreground">
@@ -34,7 +34,7 @@ export function Home() {
             </span>
           </h1>
         </div>
-        <div className="grid items-start gap-10 @4xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid items-start gap-10 @4xl:grid-cols-[minmax(0,1fr)_300px] @6xl:grid-cols-2 @6xl:gap-16">
           <div className="space-y-7">
             <p className="max-w-lg text-pretty text-muted-foreground @xl:text-lg">
               No sign-up, no watermarks, nothing stored. Your files go to our Rust server, get processed in memory, and come straight back.
@@ -152,7 +152,7 @@ function ServerSheet() {
   return (
     <aside
       aria-label="Server"
-      className="grid overflow-hidden rounded-xl border bg-card text-sm @2xl:grid-cols-2 @2xl:divide-x @4xl:grid-cols-1 @4xl:divide-x-0"
+      className="grid overflow-hidden rounded-xl border bg-card text-sm @2xl:grid-cols-2 @2xl:divide-x @4xl:grid-cols-1 @4xl:divide-x-0 @6xl:grid-cols-2 @6xl:divide-x"
     >
       <div>
         <div className="flex items-center justify-between border-b px-4 py-3">
@@ -173,8 +173,8 @@ function ServerSheet() {
           <Spec label="Engine">Rust · Axum</Spec>
         </dl>
       </div>
-      <div className="border-t @2xl:border-t-0 @4xl:border-t">
-        <div className="flex items-center border-b px-4 py-3 font-mono text-xs tracking-[0.2em] text-muted-foreground uppercase @4xl:bg-muted/40 @4xl:py-2">
+      <div className="border-t @2xl:border-t-0 @4xl:border-t @6xl:border-t-0">
+        <div className="flex items-center border-b px-4 py-3 font-mono text-xs tracking-[0.2em] text-muted-foreground uppercase @4xl:bg-muted/40 @4xl:py-2 @6xl:bg-transparent @6xl:py-3">
           Upload limits
         </div>
         <dl className="divide-y">
