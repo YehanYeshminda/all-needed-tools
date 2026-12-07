@@ -1,6 +1,7 @@
 mod b64;
 mod img;
 mod json;
+mod meta;
 mod pdf;
 mod qr;
 mod text;
@@ -57,6 +58,8 @@ async fn main() {
         .route("/api/image/compress", post(img::handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/resize", post(img::resize_handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/edit", post(img::edit_handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/metadata", post(meta::inspect).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/strip", post(meta::strip).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/pdf/merge", post(pdf::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/info", post(pdf::info).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/split", post(pdf::split_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))

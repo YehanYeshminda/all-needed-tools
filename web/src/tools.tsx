@@ -1,4 +1,4 @@
-import { Binary, Braces, Crop, FileImage, Files, ImageDown, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, Crop, FileImage, Files, ImageDown, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
@@ -7,6 +7,7 @@ import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
 import ImageCropper from '@/tools/image-cropper'
 import ImageResizer from '@/tools/image-resizer'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
+import MetadataRemover, { ACCEPT as PHOTOS } from '@/tools/metadata-remover'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
 import PdfOrganizer from '@/tools/pdf-organizer'
 import PdfSplitter from '@/tools/pdf-splitter'
@@ -73,6 +74,18 @@ export const tools: Tool[] = [
     formats: 'JPG PNG WebP GIF',
     limit: (l) => formatBytes(l.image_bytes),
     page: ImageCropper,
+  },
+  {
+    path: '/remove-photo-metadata',
+    name: 'Remove photo metadata',
+    description: 'See where, when and with what camera a photo was taken, then download it without those details.',
+    icon: MapPinOff,
+    category: 'Images',
+    keywords: 'exif metadata gps location geotag remove strip clean privacy photo camera date time xmp iptc',
+    accept: PHOTOS,
+    formats: 'JPG PNG WebP',
+    limit: (l) => `${formatBytes(l.image_bytes)} each`,
+    page: MetadataRemover,
   },
   {
     path: '/qr-code-generator',
