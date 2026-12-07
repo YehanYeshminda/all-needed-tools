@@ -4,10 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
+import { pad, Panel, Stats } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
@@ -122,8 +121,8 @@ export default function ImageCompressor() {
       <Dropzone
         accept={ACCEPT}
         multiple
-        title="Drop images here, or click to choose"
-        hint={`JPEG, PNG, WebP or GIF${limits ? `, up to ${formatBytes(limits.image_bytes)} each` : ''}. Add several to compress them all at once.`}
+        title="Drop images here"
+        hint="Add one, or several to compress them all at once and download a ZIP."
         onFiles={add}
       />
     )
@@ -199,7 +198,7 @@ export default function ImageCompressor() {
     setItems([])
     setJobs({})
   }
-  const dropClass = cn('transition-shadow', drop.over && 'ring-2 ring-primary')
+  const dropClass = cn('rounded-sm transition-shadow', drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')
 
   if (items.length === 1) {
     const [item] = items
@@ -240,51 +239,52 @@ export default function ImageCompressor() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card {...drop.props} className={dropClass}>
-        <CardHeader>
-          <CardTitle>Images ({items.length})</CardTitle>
-          <CardDescription aria-live="polite">
-            {working ? `Compressing… ${finished} of ${items.length} done` : `All ${items.length} done`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-3 gap-3">
-            <Stat label="Original" value={done.length ? <CountUp value={before} format={formatBytes} /> : '—'} />
-            <Stat label="Compressed" value={done.length ? <CountUp value={after} format={formatBytes} /> : '—'} />
-            <Stat label="Saved" value={done.length ? <CountUp value={saved} format={(n) => `${Math.round(n)}%`} /> : '—'} />
-          </div>
-          <ul className="space-y-2">
-            {items.map((item) => (
-              <Row key={item.id} item={item} job={jobs[item.id]} onRemove={() => remove(item.id)} />
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <Panel
+        label={`Images · ${pad(items.length)}`}
+        aside={
+          <span aria-live="polite" className="font-mono text-xs text-muted-foreground">
+            {working ? `${finished} of ${items.length} done` : 'All done'}
+          </span>
+        }
+        {...drop.props}
+        className={dropClass}
+      >
+        <Stats
+          items={[
+            { label: 'Original', value: done.length ? <CountUp value={before} format={formatBytes} /> : '—' },
+            { label: 'Compressed', value: done.length ? <CountUp value={after} format={formatBytes} /> : '—' },
+            { label: 'Saved', value: done.length ? <CountUp value={saved} format={(n) => `${Math.round(n)}%`} /> : '—', className: savedColor },
+          ]}
+        />
+        <ol>
+          {items.map((item, i) => (
+            <Row key={item.id} n={i + 1} item={item} job={jobs[item.id]} onRemove={() => remove(item.id)} />
+          ))}
+        </ol>
+      </Panel>
 
-      <Card className="h-fit">
-        <CardHeader>
-          <CardTitle>Settings</CardTitle>
-          <CardDescription>Applies to every image.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
+      <aside className="space-y-8">
+        <Panel label="Output" aside={<span className="font-mono text-xs text-muted-foreground">All images</span>}>
           {settings}
-          <div className="space-y-2">
-            <Button className="w-full" disabled={working || !done.length} onClick={downloadZip}>
-              <FileArchive />
-              {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
-            </Button>
-            {addButton('Add images')}
-            <Button variant="outline" className="w-full" onClick={reset}>
-              <RotateCcw />
-              Start over
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        </Panel>
+        <div className="space-y-2">
+          <Button className="w-full" disabled={working || !done.length} onClick={downloadZip}>
+            <FileArchive />
+            {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
+          </Button>
+          {addButton('Add images')}
+          <Button variant="outline" className="w-full" onClick={reset}>
+            <RotateCcw />
+            Start over
+          </Button>
+        </div>
+      </aside>
     </div>
   )
 }
+
+const savedColor = 'text-emerald-600 dark:text-emerald-400'
 
 type SingleProps = { item: Item; job?: Job; dropProps: object; dropClass: string; settings: ReactNode; children: ReactNode }
 
@@ -292,7 +292,7 @@ type SingleProps = { item: Item; job?: Job; dropProps: object; dropClass: string
 function Single({ item, job, dropProps, dropClass, settings, children }: SingleProps) {
   const result = job?.result
   const root = useRef<HTMLDivElement>(null)
-  // Each new result: the savings badge and download button pop.
+  // Each new result: the savings figure and download button pop.
   useGSAP(
     () => {
       if (!result) return
@@ -304,66 +304,73 @@ function Single({ item, job, dropProps, dropClass, settings, children }: SingleP
   const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
 
   return (
-    <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card {...dropProps} className={dropClass}>
-        <CardContent className="space-y-4">
-          <div className={cn('transition-opacity', job?.status === 'working' && 'opacity-70')}>
-            {result ? <Compare before={item.url} after={result.url} /> : <img src={item.url} alt="Original" className="w-full rounded-lg" />}
-          </div>
-          {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" />}
-          {job?.error && <p role="alert" className="text-sm text-destructive">{job.error}</p>}
-          <div className="grid grid-cols-3 gap-3">
-            <Stat label="Original" value={<CountUp value={item.file.size} format={formatBytes} />} />
-            <Stat label="Compressed" value={result ? <CountUp value={result.size} format={formatBytes} /> : '—'} />
-            <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">Saved</p>
-              {result && saved > 0 ? (
-                <Badge data-anim="saved" className="mt-1 bg-emerald-600 text-white">
-                  <CountUp value={saved} format={(n) => `${Math.round(n)}% smaller`} />
-                </Badge>
+    <div ref={root} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <Panel
+        label="Preview"
+        aside={
+          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={item.file.name}>
+            {item.file.name}
+          </span>
+        }
+        {...dropProps}
+        className={dropClass}
+      >
+        <div className={cn('transition-opacity', job?.status === 'working' && 'opacity-70')}>
+          {result ? <Compare before={item.url} after={result.url} /> : <img src={item.url} alt="Original" className="w-full rounded-lg" />}
+        </div>
+        {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" />}
+        {job?.error && <p role="alert" className="text-sm text-destructive">{job.error}</p>}
+        <Stats
+          items={[
+            { label: 'Original', value: <CountUp value={item.file.size} format={formatBytes} /> },
+            { label: 'Compressed', value: result ? <CountUp value={result.size} format={formatBytes} /> : '—' },
+            {
+              label: 'Saved',
+              className: result && saved > 0 ? savedColor : undefined,
+              value: !result ? (
+                '—'
+              ) : saved > 0 ? (
+                <span data-anim="saved" className="inline-block">
+                  <CountUp value={saved} format={(n) => `${Math.round(n)}%`} />
+                </span>
               ) : (
-                <p className="mt-1 text-sm">{result ? 'Already optimized' : '—'}</p>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+                <span className="text-sm">Already optimal</span>
+              ),
+            },
+          ]}
+        />
+      </Panel>
 
-      <Card className="h-fit">
-        <CardHeader>
-          <CardTitle>Settings</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {settings}
-          <div className="space-y-2">
-            {result ? (
-              <Button data-anim="download" className="w-full" asChild>
-                <a href={result.url} download={outName(item.file, result.ext)}>
-                  <Download />
-                  Download {result.ext.toUpperCase()}
-                </a>
-              </Button>
-            ) : (
-              <Button className="w-full" disabled>
+      <aside className="space-y-8">
+        <Panel label="Output">{settings}</Panel>
+        <div className="space-y-2">
+          {result ? (
+            <Button data-anim="download" className="w-full" asChild>
+              <a href={result.url} download={outName(item.file, result.ext)}>
                 <Download />
-                Download
-              </Button>
-            )}
-            {children}
-          </div>
-        </CardContent>
-      </Card>
+                Download {result.ext.toUpperCase()}
+              </a>
+            </Button>
+          ) : (
+            <Button className="w-full" disabled>
+              <Download />
+              Download
+            </Button>
+          )}
+          {children}
+        </div>
+      </aside>
     </div>
   )
 }
 
-/** One image in a batch: thumbnail, sizes, progress, and its own download. */
-function Row({ item, job, onRemove }: { item: Item; job?: Job; onRemove: () => void }) {
+/** One image in a batch: number, thumbnail, sizes, progress, and its own download. */
+function Row({ n, item, job, onRemove }: { n: number; item: Item; job?: Job; onRemove: () => void }) {
   const result = job?.result
   const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
   const root = useRef<HTMLLIElement>(null)
   const shown = useRef(result?.url)
-  // Pop the badge when this image's result arrives (not when the row first appears with one).
+  // Pop the figure when this image's result arrives (not when the row first appears with one).
   useGSAP(
     () => {
       if (result && result.url !== shown.current) gsap.fromTo('[data-anim="saved"]', { scale: 0.8 }, { scale: 1, ease: 'back.out(3)' })
@@ -373,27 +380,34 @@ function Row({ item, job, onRemove }: { item: Item; job?: Job; onRemove: () => v
   )
 
   return (
-    <li ref={root} className="flex items-center gap-3 rounded-lg border bg-card p-2 pr-1">
-      <img src={item.url} alt="" className="size-10 shrink-0 rounded-md bg-muted object-cover" />
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-sm font-medium" title={item.file.name}>{item.file.name}</p>
+    <li ref={root} className="grid grid-cols-[1.75rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b py-3">
+      <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(n)}</span>
+      <img src={item.url} alt="" className="size-10 rounded-md bg-muted object-cover" />
+      <div className="min-w-0 space-y-1">
+        <div className="flex items-baseline gap-3">
+          <p className="min-w-0 flex-1 truncate text-sm font-medium" title={item.file.name}>
+            {item.file.name}
+          </p>
           {result && saved > 0 && (
-            <Badge data-anim="saved" className="shrink-0 bg-emerald-600 text-white">−{saved}%</Badge>
+            <span data-anim="saved" className={cn('inline-block shrink-0 font-mono text-sm tabular-nums', savedColor)}>
+              −{saved}%
+            </span>
           )}
         </div>
         {job?.status === 'working' ? (
           <UploadProgress sent={job.sent} working="Compressing…" />
         ) : job?.status === 'error' ? (
-          <p role="alert" className="text-xs text-destructive">{job.error}</p>
+          <p role="alert" className="text-xs text-destructive">
+            {job.error}
+          </p>
         ) : (
-          <p className="text-xs text-muted-foreground tabular-nums">
+          <p className="font-mono text-xs text-muted-foreground tabular-nums">
             {formatBytes(item.file.size)}
-            {result && ` → ${formatBytes(result.size)}${saved <= 0 ? ' (already optimized)' : ''}`}
+            {result && ` → ${formatBytes(result.size)}${saved <= 0 ? ' · already optimal' : ''}`}
           </p>
         )}
       </div>
-      <div className="flex shrink-0">
+      <div className="flex">
         {result ? (
           <Button variant="ghost" size="icon-sm" asChild>
             <a href={result.url} download={outName(item.file, result.ext)} aria-label={`Download ${item.file.name}`}>
@@ -410,15 +424,6 @@ function Row({ item, job, onRemove }: { item: Item; job?: Job; onRemove: () => v
         </Button>
       </div>
     </li>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="rounded-lg bg-muted/50 p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-sm font-medium tabular-nums">{value}</p>
-    </div>
   )
 }
 

@@ -60,12 +60,12 @@ export function FileDrop() {
     <>
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 flex animate-in items-center justify-center bg-background/70 p-6 backdrop-blur-sm fade-in duration-150">
-          <div className="drop-border relative flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed bg-background px-12 py-10 text-center shadow-xl" data-over>
-            <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <div className="drop-border relative flex flex-col items-center gap-4 rounded-2xl border bg-background px-14 py-12 text-center shadow-xl" data-over>
+            <div className="flex size-12 items-center justify-center rounded-xl border text-primary shadow-sm">
               <FileUp className="size-5" />
             </div>
-            <p className="font-medium">Drop to find the right tool</p>
-            <p className="text-sm text-muted-foreground">Images, PDFs, JSON and more</p>
+            <p className="text-2xl font-semibold tracking-tight">Drop to find the right tool</p>
+            <p className="font-mono text-xs text-muted-foreground">{tools.filter((t) => t.accept).map((t) => t.formats).join(' · ')}</p>
           </div>
         </div>
       )}

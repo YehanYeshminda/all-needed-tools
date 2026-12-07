@@ -7,11 +7,8 @@ import { Button } from '@/components/ui/button'
 import { checkHealth, useHealth, useLimits } from '@/lib/api'
 import { Link } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
-import { tools, toolsByCategory, type Tool } from '@/tools'
+import { toolMeta, toolNumber, tools, toolsByCategory, type Tool } from '@/tools'
 
-// Tools numbered in the order the index lists them.
-const ordered = toolsByCategory.flatMap((g) => g.tools)
-const number = (t: Tool) => String(ordered.indexOf(t) + 1).padStart(2, '0')
 const byPath = (paths: string[]) => paths.map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined)
 const dropFormats = tools
   .filter((t) => t.accept)
@@ -101,11 +98,11 @@ export function Home() {
 
 function ToolRow({ tool: t }: { tool: Tool }) {
   const limits = useLimits()
-  const meta = `${t.formats}${t.limit && limits ? ` · up to ${t.limit(limits)}` : ''}`
+  const meta = toolMeta(t, limits)
   return (
     <li className="group relative grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 border-b py-5 has-[a:focus-visible]:bg-muted/60 before:absolute before:inset-y-4 before:-left-3 before:w-0.5 before:origin-top before:scale-y-0 before:rounded-full before:bg-(--cat) before:transition-transform before:duration-300 hover:before:scale-y-100 @xl:before:-left-5 @xl:grid-cols-[3.5rem_minmax(0,1fr)_auto] @xl:gap-x-4">
       <span className="self-start pt-1 font-mono text-sm text-muted-foreground tabular-nums transition-colors group-hover:text-(--cat) @3xl:self-center @3xl:pt-0">
-        {number(t)}
+        {toolNumber(t)}
       </span>
       <div className="grid gap-1 @3xl:grid-cols-[14rem_minmax(0,1fr)] @3xl:items-baseline @3xl:gap-8">
         {/* The link covers the whole row. */}

@@ -1,6 +1,7 @@
 import { Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { gsap, reducedMotion, useGSAP } from '@/lib/gsap'
+import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -56,22 +57,26 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
         take(e.dataTransfer.files)
       }}
       className={cn(
-        'drop-border relative flex min-h-72 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors duration-300',
-        'hover:border-primary/50 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring',
-        over && 'border-primary bg-muted',
+        'drop-border relative flex min-h-80 cursor-pointer flex-col items-center justify-center gap-6 rounded-xl border bg-muted/20 p-10 text-center transition-colors duration-300',
+        'hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring',
+        over && 'bg-muted',
       )}
     >
       <div data-anim="float" className="relative">
-        <span data-anim="ring" className="invisible absolute -inset-3 rounded-full border border-primary/30" />
-        <span data-anim="ring" className="invisible absolute -inset-6 rounded-full border border-primary/15" />
-        <div data-anim="icon" className="relative flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <span data-anim="ring" className="invisible absolute -inset-3 rounded-2xl border border-primary/30" />
+        <span data-anim="ring" className="invisible absolute -inset-6 rounded-3xl border border-primary/15" />
+        <div data-anim="icon" className="relative flex size-12 items-center justify-center rounded-xl border bg-background text-primary shadow-sm">
           <Upload className="size-5" />
         </div>
       </div>
-      <div className="space-y-1">
-        <p className="font-medium">{over ? 'Drop to add' : title}</p>
-        <p className="text-sm text-muted-foreground">{hint}</p>
+      <div className="space-y-2">
+        <p className="text-2xl font-semibold tracking-tight">{over ? 'Drop to add' : title}</p>
+        <p className="max-w-md text-sm text-pretty text-muted-foreground">{hint}</p>
       </div>
+      {/* The whole zone is the click target; this just makes that obvious. */}
+      <span aria-hidden className={buttonVariants({ variant: 'outline' })}>
+        Browse files
+      </span>
       <input
         type="file"
         className="sr-only"

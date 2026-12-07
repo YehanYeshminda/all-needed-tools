@@ -82,3 +82,9 @@ export const tools: Tool[] = [
 export const toolsByCategory = categories
   .map((category) => ({ category, tools: tools.filter((t) => t.category === category) }))
   .filter((g) => g.tools.length > 0)
+
+const ordered = toolsByCategory.flatMap((g) => g.tools)
+/** "01", "02"… in the order the home page lists tools. */
+export const toolNumber = (t: Tool) => String(ordered.indexOf(t) + 1).padStart(2, '0')
+/** What a tool takes, and its upload limit once the server has said, e.g. "PDF · up to 30 files, 50 MB". */
+export const toolMeta = (t: Tool, limits: Limits | null) => `${t.formats}${t.limit && limits ? ` · up to ${t.limit(limits)}` : ''}`

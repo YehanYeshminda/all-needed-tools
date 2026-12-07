@@ -1,11 +1,11 @@
-import { ArrowDown, ArrowUp, Download, FileText, GripVertical, Merge, Plus, RotateCcw, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, GripVertical, Merge, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
+import { pad, Panel, Stats } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { upload, useLimits } from '@/lib/api'
 import { Flip, gsap, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
@@ -105,8 +105,8 @@ export default function PdfMerger() {
       <Dropzone
         accept={ACCEPT}
         multiple
-        title="Drop PDF files here, or click to choose"
-        hint={`Add two or more files${limits ? `, up to ${formatBytes(limits.pdf_total_bytes)} in total` : ''}`}
+        title="Drop PDF files here"
+        hint="Add two or more. You can put them in order next."
         onFiles={add}
       />
     )
@@ -116,13 +116,10 @@ export default function PdfMerger() {
   const tooBig = !!limits && total > limits.pdf_total_bytes
 
   return (
-    <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card {...drop.props} className={cn('transition-shadow', drop.over && 'ring-2 ring-primary')}>
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
-          <div className="space-y-1">
-            <CardTitle>Files ({items.length})</CardTitle>
-            <CardDescription>Drag to reorder. Pages are merged top to bottom.</CardDescription>
-          </div>
+    <div ref={root} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <Panel
+        label={`Files · ${pad(items.length)}`}
+        aside={
           <Button variant="outline" size="sm" asChild>
             <label className="cursor-pointer">
               <Plus />
@@ -139,106 +136,100 @@ export default function PdfMerger() {
               />
             </label>
           </Button>
-        </CardHeader>
-        <CardContent>
-          <ol ref={list} className="space-y-2">
-            {items.map(({ id, file }, i) => (
-              <li
-                key={id}
-                data-flip-id={id}
-                draggable
-                onDragStart={() => setDragIndex(i)}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setOverIndex(i)
-                }}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  if (dragIndex !== null) move(dragIndex, i)
-                  setDragIndex(null)
-                  setOverIndex(null)
-                }}
-                onDragEnd={() => {
-                  setDragIndex(null)
-                  setOverIndex(null)
-                }}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg border bg-card p-2 pr-1 transition-colors',
-                  dragIndex === i && 'opacity-50',
-                  overIndex === i && dragIndex !== i && 'border-primary bg-muted',
-                )}
-              >
-                <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground" aria-hidden />
-                <span className="w-5 text-right text-sm tabular-nums text-muted-foreground">{i + 1}</span>
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400">
-                  <FileText className="size-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium" title={file.name}>{file.name}</p>
-                  <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
-                </div>
-                <div className="flex shrink-0">
-                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${file.name} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>
-                    <ArrowUp />
-                  </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${file.name} down`} disabled={i === items.length - 1} onClick={() => move(i, i + 1)}>
-                    <ArrowDown />
-                  </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name}`} onClick={(e) => remove(id, e.currentTarget.closest('li'))}>
-                    <X />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </CardContent>
-      </Card>
+        }
+        {...drop.props}
+        className={cn('rounded-sm transition-shadow', drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}
+      >
+        <p className="-mt-2 text-sm text-muted-foreground">Drag to reorder. Pages are merged top to bottom.</p>
+        <ol ref={list}>
+          {items.map(({ id, file }, i) => (
+            <li
+              key={id}
+              data-flip-id={id}
+              draggable
+              onDragStart={() => setDragIndex(i)}
+              onDragOver={(e) => {
+                e.preventDefault()
+                setOverIndex(i)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                if (dragIndex !== null) move(dragIndex, i)
+                setDragIndex(null)
+                setOverIndex(null)
+              }}
+              onDragEnd={() => {
+                setDragIndex(null)
+                setOverIndex(null)
+              }}
+              className={cn(
+                'grid grid-cols-[1rem_1.75rem_minmax(0,1fr)_auto] items-center gap-3 border-b bg-background py-3 transition-colors',
+                dragIndex === i && 'opacity-50',
+                overIndex === i && dragIndex !== i && 'border-b-primary bg-muted/60',
+              )}
+            >
+              <GripVertical className="size-4 cursor-grab text-muted-foreground" aria-hidden />
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(i + 1)}</span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium" title={file.name}>
+                  {file.name}
+                </p>
+                <p className="font-mono text-xs text-muted-foreground">{formatBytes(file.size)}</p>
+              </div>
+              <div className="flex">
+                <Button variant="ghost" size="icon-sm" aria-label={`Move ${file.name} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>
+                  <ArrowUp />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Move ${file.name} down`} disabled={i === items.length - 1} onClick={() => move(i, i + 1)}>
+                  <ArrowDown />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name}`} onClick={(e) => remove(id, e.currentTarget.closest('li'))}>
+                  <X />
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Panel>
 
-      <Card className="h-fit">
-        <CardHeader>
-          <CardTitle>Merge</CardTitle>
-          <CardDescription>Each file becomes a bookmark in the merged PDF, so it's easy to jump between them.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">Files</p>
-              <p className="mt-1 text-sm font-medium tabular-nums">
-                <CountUp value={items.length} format={(n) => String(Math.round(n))} />
-              </p>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">Total size</p>
-              <p className={cn('mt-1 text-sm font-medium tabular-nums', tooBig && 'text-destructive')}>
-                <CountUp value={total} format={formatBytes} />
-              </p>
-            </div>
-          </div>
+      <aside className="space-y-8">
+        <Panel label="Merge">
+          <p className="text-sm text-muted-foreground">Each file becomes a bookmark in the merged PDF, so it's easy to jump between them.</p>
+          <Stats
+            items={[
+              { label: 'Files', value: <CountUp value={items.length} format={(n) => String(Math.round(n))} /> },
+              { label: 'Total', value: <CountUp value={total} format={formatBytes} />, className: tooBig ? 'text-destructive' : undefined },
+            ]}
+          />
           {items.length < 2 && <p className="text-sm text-muted-foreground">Add at least one more PDF to merge.</p>}
           {tooBig && <p className="text-sm text-destructive">That's over the {formatBytes(limits.pdf_total_bytes)} limit. Remove some files to continue.</p>}
           {busy && <UploadProgress sent={sent} working="Merging…" />}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="space-y-2">
-            {result ? (
-              <Button data-anim="download" className="w-full" asChild>
-                <a href={result} download="merged.pdf">
-                  <Download />
-                  Download merged PDF
-                </a>
-              </Button>
-            ) : (
-              <Button className="w-full" disabled={busy || items.length < 2 || tooBig} onClick={merge}>
-                <Merge />
-                {busy ? 'Merging…' : `Merge ${items.length} PDFs`}
-              </Button>
-            )}
-            <Button variant="outline" className="w-full" disabled={busy} onClick={() => update([])}>
-              <RotateCcw />
-              Start over
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </Panel>
+        <div className="space-y-2">
+          {result ? (
+            <Button data-anim="download" className="w-full" asChild>
+              <a href={result} download="merged.pdf">
+                <Download />
+                Download merged PDF
+              </a>
             </Button>
-          </div>
-        </CardContent>
-      </Card>
+          ) : (
+            <Button className="w-full" disabled={busy || items.length < 2 || tooBig} onClick={merge}>
+              <Merge />
+              {busy ? 'Merging…' : `Merge ${items.length} PDFs`}
+            </Button>
+          )}
+          <Button variant="outline" className="w-full" disabled={busy} onClick={() => update([])}>
+            <RotateCcw />
+            Start over
+          </Button>
+        </div>
+      </aside>
     </div>
   )
 }

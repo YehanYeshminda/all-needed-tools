@@ -2,8 +2,8 @@ import { Check, RotateCcw } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
+import { Panel } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
@@ -19,8 +19,8 @@ export function SettingsPage() {
   const qr = (change: Partial<Settings['qr']>) => setSettings({ qr: { ...s.qr, ...change } })
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Section title="Appearance" description="Saved in this browser.">
+    <div className="grid gap-x-12 gap-y-14 lg:grid-cols-2">
+      <Section title="Appearance">
         <Field>
           <FieldLabel>Theme</FieldLabel>
           <Options value={theme ?? 'system'} onChange={setTheme} options={{ light: 'Light', dark: 'Dark', system: 'System' }} />
@@ -164,15 +164,10 @@ export function SettingsPage() {
 
 function Section({ title, description, className, children }: { title: string; description?: string; className?: string; children: ReactNode }) {
   return (
-    <Card className={cn('h-fit', className)}>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>{children}</FieldGroup>
-      </CardContent>
-    </Card>
+    <Panel label={title} className={className}>
+      {description && <p className="-mt-2 text-sm text-muted-foreground">{description}</p>}
+      <FieldGroup>{children}</FieldGroup>
+    </Panel>
   )
 }
 

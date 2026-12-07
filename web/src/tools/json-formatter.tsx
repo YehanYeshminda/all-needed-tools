@@ -1,6 +1,7 @@
 import { Check, Copy, Eraser, LoaderCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { eyebrow } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
@@ -122,16 +123,16 @@ export default function JsonFormatter() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error.line ? <span className="font-medium">Line {error.line}, column {error.column}: </span> : null}
+        <div role="alert" className="border-l-2 border-destructive bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          {error.line ? <span className="mr-2 font-mono text-xs">Line {error.line}, column {error.column}</span> : null}
           {error.message}
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-2">
-          <div className="flex h-8 items-center justify-between">
-            <Label htmlFor="json-input">Input</Label>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div className="space-y-4">
+          <div className="flex min-h-9 items-center justify-between border-b pb-2">
+            <Label htmlFor="json-input" className={cn(eyebrow, 'font-normal')}>Input</Label>
             <Button variant="ghost" size="sm" onClick={() => { setInput(''); setOutput(''); setError(null) }} disabled={!input}>
               <Eraser />
               Clear
@@ -150,10 +151,10 @@ export default function JsonFormatter() {
             }}
           />
         </div>
-        <div className="relative space-y-2">
-          {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-12 z-10 rounded-md border bg-background/90 p-2 shadow-sm" />}
-          <div className="flex h-8 items-center justify-between">
-            <Label htmlFor="json-output">Output</Label>
+        <div className="relative space-y-4">
+          {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-16 z-10 rounded-md border bg-background/90 p-2 shadow-sm" />}
+          <div className="flex min-h-9 items-center justify-between border-b pb-2">
+            <Label htmlFor="json-output" className={cn(eyebrow, 'font-normal')}>Output</Label>
             <Button
               variant="ghost"
               size="sm"
