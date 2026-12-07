@@ -117,6 +117,14 @@
 [data-cat="Documents"] { --cat: #ff6b2c; --cat-fg: #111; }
 [data-cat="Developer"] { --cat: #19c37d; --cat-fg: #111; }
 
+/* Home page loops: they run on their own and never hold content back. Reduced motion stops them. */
+@keyframes marquee { to { translate: -50% 0; } }
+@keyframes nudge { 50% { translate: 0 0.3rem; } }
+.marquee { animation: marquee 45s linear infinite; }
+.marquee:hover { animation-play-state: paused; }
+.nudge { animation: nudge 1.6s ease-in-out infinite; }
+.reduce-motion :is(.marquee, .nudge, .animate-ping) { animation: none; }
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

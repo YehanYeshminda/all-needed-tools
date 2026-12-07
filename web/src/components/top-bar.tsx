@@ -59,8 +59,15 @@ function ServerStatus() {
   )
 }
 
-export function StatusDot({ health }: { health: Health | null }) {
-  return <span className={cn('size-2 shrink-0', !health ? 'bg-muted-foreground/50' : health.ok ? 'bg-[#19c37d]' : 'bg-destructive')} />
+/** Square status light; `pulse` adds a slow ping while the server is up. */
+export function StatusDot({ health, pulse }: { health: Health | null; pulse?: boolean }) {
+  const color = !health ? 'bg-muted-foreground/50' : health.ok ? 'bg-[#19c37d]' : 'bg-destructive'
+  return (
+    <span className="relative flex size-2 shrink-0">
+      {pulse && health?.ok && <span className={cn('absolute inset-0 animate-ping [animation-duration:2s]', color)} />}
+      <span className={cn('relative size-2', color)} />
+    </span>
+  )
 }
 
 function ThemeToggle() {
