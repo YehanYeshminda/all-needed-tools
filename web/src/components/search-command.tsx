@@ -7,7 +7,7 @@ import { navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
 import { tools, toolsByCategory, type Tool } from '@/tools'
 
-const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
+export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
 
 export function SearchCommand() {
   const [open, setOpen] = useState(false)
@@ -40,12 +40,17 @@ export function SearchCommand() {
 
   return (
     <>
-      <Button variant="outline" className="w-full max-w-sm min-w-0 shrink justify-between font-normal text-muted-foreground" onClick={() => setOpen(true)}>
+      <Button
+        variant="outline"
+        aria-label="Search tools"
+        className="size-9 px-0 font-normal text-muted-foreground md:w-52 md:justify-between md:px-3"
+        onClick={() => setOpen(true)}
+      >
         <span className="flex items-center gap-2">
           <Search />
-          Search tools…
+          <span className="hidden md:inline">Search tools…</span>
         </span>
-        <KbdGroup className="hidden sm:inline-flex">
+        <KbdGroup className="hidden md:inline-flex">
           <Kbd>{MOD}</Kbd>
           <Kbd>K</Kbd>
         </KbdGroup>

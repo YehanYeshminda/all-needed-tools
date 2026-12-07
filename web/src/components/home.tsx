@@ -1,8 +1,8 @@
 import { ArrowRight, FileUp } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { StatusDot } from '@/components/app-sidebar'
+import { StatusDot } from '@/components/top-bar'
 import { suggestTools } from '@/components/file-drop'
 import { PinButton } from '@/components/pin-button'
+import { Spec } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { checkHealth, useHealth, useLimits } from '@/lib/api'
 import { Link } from '@/lib/router'
@@ -188,15 +188,6 @@ function ServerSheet() {
         </dl>
       </div>
     </aside>
-  )
-}
-
-function Spec({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 px-4 py-2.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="text-right font-mono text-xs tabular-nums">{children}</dd>
-    </div>
   )
 }
 

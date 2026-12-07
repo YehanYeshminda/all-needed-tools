@@ -16,10 +16,10 @@ type PageHeaderProps = Omit<ComponentProps<'header'>, 'title'> & {
 
 export function PageHeader({ kicker, title, description, meta, action, className, ...props }: PageHeaderProps) {
   return (
-    <header className={cn('mb-10 flex items-start justify-between gap-4 border-b border-foreground pb-6', className)} {...props}>
-      <div className="min-w-0 space-y-3">
+    <header className={cn('mb-8 flex items-start justify-between gap-4 border-b border-foreground pb-5', className)} {...props}>
+      <div className="min-w-0 space-y-2.5">
         <p className={cn(eyebrow, 'flex items-center gap-2')}>{kicker}</p>
-        <h1 className="text-[clamp(2.1rem,5vw,3.25rem)] leading-[0.95] font-semibold tracking-[-0.04em]">{title}</h1>
+        <h1 className="text-[clamp(2rem,4.5vw,3rem)] leading-[0.95] font-semibold tracking-[-0.04em]">{title}</h1>
         <p className="max-w-2xl text-pretty text-muted-foreground">{description}</p>
         {meta && <p className="font-mono text-xs text-muted-foreground">{meta}</p>}
       </div>
@@ -41,17 +41,13 @@ export function Panel({ label, aside, className, children, ...props }: Omit<Comp
   )
 }
 
-/** Figures side by side, split by hairlines, like a spec sheet. */
-export function Stats({ items }: { items: { label: string; value: ReactNode; className?: string }[] }) {
+/** One label/value row of a spec sheet; put several in a <dl className="divide-y">. */
+export function Spec({ label, children, className, valueClassName }: { label: ReactNode; children: ReactNode; className?: string; valueClassName?: string }) {
   return (
-    <dl className="grid auto-cols-fr grid-flow-col divide-x border-y">
-      {items.map(({ label, value, className }) => (
-        <div key={label} className="min-w-0 space-y-1.5 px-3 py-3 first:pl-0 last:pr-0 sm:px-4">
-          <dt className={cn(eyebrow, 'text-[0.65rem]')}>{label}</dt>
-          <dd className={cn('truncate font-mono text-base tabular-nums sm:text-lg', className)}>{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className={cn('flex items-baseline justify-between gap-4 px-4 py-2.5', className)}>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cn('text-right font-mono text-xs tabular-nums', valueClassName)}>{children}</dd>
+    </div>
   )
 }
 

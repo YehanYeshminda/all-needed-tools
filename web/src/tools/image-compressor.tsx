@@ -1,10 +1,10 @@
 import { zipSync } from 'fflate'
-import { Download, FileArchive, ImagePlus, Plus, RotateCcw, X } from 'lucide-react'
+import { Download, FileArchive, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { pad, Panel, Stats } from '@/components/editorial'
+import { pad, Panel, Spec } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -176,41 +176,36 @@ export default function ImageCompressor() {
       </Field>
     </FieldGroup>
   )
-  const addButton = (label: string) => (
-    <Button variant="outline" className="w-full" asChild>
-      <label className="cursor-pointer">
-        <Plus />
-        {label}
-        <input
-          type="file"
-          accept={ACCEPT}
-          multiple
-          className="sr-only"
-          onChange={(e) => {
-            add([...(e.target.files ?? [])])
-            e.target.value = ''
-          }}
-        />
-      </label>
-    </Button>
+  const actions = (
+    // Secondary actions, side by side under the main button.
+    <div className="grid grid-cols-2 gap-2">
+      <Button variant="outline" asChild>
+        <label className="cursor-pointer">
+          <Plus />
+          Add images
+          <input
+            type="file"
+            accept={ACCEPT}
+            multiple
+            className="sr-only"
+            onChange={(e) => {
+              add([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </Button>
+      <Button variant="outline" onClick={() => (setItems([]), setJobs({}))}>
+        <RotateCcw />
+        Start over
+      </Button>
+    </div>
   )
-  const reset = () => {
-    setItems([])
-    setJobs({})
-  }
   const dropClass = cn('rounded-sm transition-shadow', drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')
 
   if (items.length === 1) {
     const [item] = items
-    return (
-      <Single item={item} job={jobs[item.id]} dropProps={drop.props} dropClass={dropClass} settings={settings}>
-        {addButton('Add more images')}
-        <Button variant="outline" className="w-full" onClick={reset}>
-          <ImagePlus />
-          Choose another image
-        </Button>
-      </Single>
-    )
+    return <Single item={item} job={jobs[item.id]} dropProps={drop.props} dropClass={dropClass} settings={settings} actions={actions} />
   }
 
   // Batch: totals over the images that are done.
@@ -250,35 +245,34 @@ export default function ImageCompressor() {
         {...drop.props}
         className={dropClass}
       >
-        <Stats
-          items={[
-            { label: 'Original', value: done.length ? <CountUp value={before} format={formatBytes} /> : '—' },
-            { label: 'Compressed', value: done.length ? <CountUp value={after} format={formatBytes} /> : '—' },
-            { label: 'Saved', value: done.length ? <CountUp value={saved} format={(n) => `${Math.round(n)}%`} /> : '—', className: savedColor },
-          ]}
-        />
-        <ol>
+        <ol className="-mt-5">
           {items.map((item, i) => (
             <Row key={item.id} n={i + 1} item={item} job={jobs[item.id]} onRemove={() => remove(item.id)} />
           ))}
         </ol>
       </Panel>
 
-      <aside className="space-y-8">
+      {/* Stays in view while a long list scrolls. */}
+      <aside className="space-y-10 lg:sticky lg:top-20 lg:self-start">
+        <Panel label="Result" aside={<span className="font-mono text-xs text-muted-foreground">{done.length} of {items.length}</span>}>
+          <dl className="-mt-5 divide-y border-b text-sm">
+            <Spec label="Original" className="px-0">{done.length ? <CountUp value={before} format={formatBytes} /> : '—'}</Spec>
+            <Spec label="Compressed" className="px-0">{done.length ? <CountUp value={after} format={formatBytes} /> : '—'}</Spec>
+            <Spec label="Saved" className="px-0" valueClassName={done.length ? savedColor : undefined}>
+              {done.length ? <CountUp value={saved} format={(n) => `${Math.round(n)}%`} /> : '—'}
+            </Spec>
+          </dl>
+          <div className="space-y-2">
+            <Button className="w-full" disabled={working || !done.length} onClick={downloadZip}>
+              <FileArchive />
+              {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
+            </Button>
+            {actions}
+          </div>
+        </Panel>
         <Panel label="Output" aside={<span className="font-mono text-xs text-muted-foreground">All images</span>}>
           {settings}
         </Panel>
-        <div className="space-y-2">
-          <Button className="w-full" disabled={working || !done.length} onClick={downloadZip}>
-            <FileArchive />
-            {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
-          </Button>
-          {addButton('Add images')}
-          <Button variant="outline" className="w-full" onClick={reset}>
-            <RotateCcw />
-            Start over
-          </Button>
-        </div>
       </aside>
     </div>
   )
@@ -286,10 +280,13 @@ export default function ImageCompressor() {
 
 const savedColor = 'text-emerald-600 dark:text-emerald-400'
 
-type SingleProps = { item: Item; job?: Job; dropProps: object; dropClass: string; settings: ReactNode; children: ReactNode }
+// The preview is as big as fits on screen under the page header, never taller.
+const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'
+
+type SingleProps = { item: Item; job?: Job; dropProps: object; dropClass: string; settings: ReactNode; actions: ReactNode }
 
 /** One image: before/after slider, sizes, and download. */
-function Single({ item, job, dropProps, dropClass, settings, children }: SingleProps) {
+function Single({ item, job, dropProps, dropClass, settings, actions }: SingleProps) {
   const result = job?.result
   const root = useRef<HTMLDivElement>(null)
   // Each new result: the savings figure and download button pop.
@@ -303,6 +300,15 @@ function Single({ item, job, dropProps, dropClass, settings, children }: SingleP
   )
   const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
 
+  // The image's shape, so the frame can be exactly as wide as the image is at that height.
+  const [ratio, setRatio] = useState(0)
+  useEffect(() => {
+    const img = new Image()
+    img.onload = () => setRatio(img.naturalWidth / img.naturalHeight)
+    img.src = item.url
+  }, [item.url])
+  const frame = ratio ? { aspectRatio: String(ratio), width: `min(100%, calc((${PREVIEW_HEIGHT}) * ${ratio}))` } : { height: `calc(${PREVIEW_HEIGHT})` }
+
   return (
     <div ref={root} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
       <Panel
@@ -315,50 +321,56 @@ function Single({ item, job, dropProps, dropClass, settings, children }: SingleP
         {...dropProps}
         className={dropClass}
       >
-        <div className={cn('transition-opacity', job?.status === 'working' && 'opacity-70')}>
-          {result ? <Compare before={item.url} after={result.url} /> : <img src={item.url} alt="Original" className="w-full rounded-lg" />}
+        <div className={cn('mx-auto transition-opacity', job?.status === 'working' && 'opacity-70')} style={frame}>
+          {result ? <Compare before={item.url} after={result.url} /> : <img src={item.url} alt="Original" className="size-full rounded-lg object-contain" />}
         </div>
         {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" />}
-        {job?.error && <p role="alert" className="text-sm text-destructive">{job.error}</p>}
-        <Stats
-          items={[
-            { label: 'Original', value: <CountUp value={item.file.size} format={formatBytes} /> },
-            { label: 'Compressed', value: result ? <CountUp value={result.size} format={formatBytes} /> : '—' },
-            {
-              label: 'Saved',
-              className: result && saved > 0 ? savedColor : undefined,
-              value: !result ? (
+        {job?.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {job.error}
+          </p>
+        )}
+      </Panel>
+
+      <aside className="space-y-10 lg:sticky lg:top-20 lg:self-start">
+        <Panel label="Result" aside={result && <span className="font-mono text-xs text-muted-foreground">{result.ext.toUpperCase()}</span>}>
+          <dl className="-mt-5 divide-y border-b text-sm">
+            <Spec label="Original" className="px-0">
+              <CountUp value={item.file.size} format={formatBytes} />
+            </Spec>
+            <Spec label="Compressed" className="px-0">
+              {result ? <CountUp value={result.size} format={formatBytes} /> : '—'}
+            </Spec>
+            <Spec label="Saved" className="px-0" valueClassName={result && saved > 0 ? savedColor : undefined}>
+              {!result ? (
                 '—'
               ) : saved > 0 ? (
                 <span data-anim="saved" className="inline-block">
                   <CountUp value={saved} format={(n) => `${Math.round(n)}%`} />
                 </span>
               ) : (
-                <span className="text-sm">Already optimal</span>
-              ),
-            },
-          ]}
-        />
-      </Panel>
-
-      <aside className="space-y-8">
-        <Panel label="Output">{settings}</Panel>
-        <div className="space-y-2">
-          {result ? (
-            <Button data-anim="download" className="w-full" asChild>
-              <a href={result.url} download={outName(item.file, result.ext)}>
+                'Already optimal'
+              )}
+            </Spec>
+          </dl>
+          <div className="space-y-2">
+            {result ? (
+              <Button data-anim="download" className="w-full" asChild>
+                <a href={result.url} download={outName(item.file, result.ext)}>
+                  <Download />
+                  Download {result.ext.toUpperCase()}
+                </a>
+              </Button>
+            ) : (
+              <Button className="w-full" disabled>
                 <Download />
-                Download {result.ext.toUpperCase()}
-              </a>
-            </Button>
-          ) : (
-            <Button className="w-full" disabled>
-              <Download />
-              Download
-            </Button>
-          )}
-          {children}
-        </div>
+                Download
+              </Button>
+            )}
+            {actions}
+          </div>
+        </Panel>
+        <Panel label="Output">{settings}</Panel>
       </aside>
     </div>
   )
@@ -441,8 +453,8 @@ function Compare({ before, after }: { before: string; after: string }) {
   })
   const tag = 'pointer-events-none absolute top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white'
   return (
-    <div className="relative overflow-hidden rounded-lg bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none">
-      <img src={after} alt="Compressed" className="block w-full" draggable={false} />
+    <div className="relative size-full overflow-hidden rounded-lg bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none">
+      <img src={after} alt="Compressed" className="block size-full object-contain" draggable={false} />
       <img
         src={before}
         alt="Original"

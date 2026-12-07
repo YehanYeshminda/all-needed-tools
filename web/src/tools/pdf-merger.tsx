@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { pad, Panel, Stats } from '@/components/editorial'
+import { pad, Panel, Spec } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
@@ -192,15 +192,18 @@ export default function PdfMerger() {
         </ol>
       </Panel>
 
-      <aside className="space-y-8">
+      {/* Stays in view while a long list scrolls. */}
+      <aside className="space-y-8 lg:sticky lg:top-20 lg:self-start">
         <Panel label="Merge">
           <p className="text-sm text-muted-foreground">Each file becomes a bookmark in the merged PDF, so it's easy to jump between them.</p>
-          <Stats
-            items={[
-              { label: 'Files', value: <CountUp value={items.length} format={(n) => String(Math.round(n))} /> },
-              { label: 'Total', value: <CountUp value={total} format={formatBytes} />, className: tooBig ? 'text-destructive' : undefined },
-            ]}
-          />
+          <dl className="divide-y border-y text-sm">
+            <Spec label="Files" className="px-0">
+              <CountUp value={items.length} format={(n) => String(Math.round(n))} />
+            </Spec>
+            <Spec label="Total size" className="px-0" valueClassName={tooBig ? 'text-destructive' : undefined}>
+              <CountUp value={total} format={formatBytes} />
+            </Spec>
+          </dl>
           {items.length < 2 && <p className="text-sm text-muted-foreground">Add at least one more PDF to merge.</p>}
           {tooBig && <p className="text-sm text-destructive">That's over the {formatBytes(limits.pdf_total_bytes)} limit. Remove some files to continue.</p>}
           {busy && <UploadProgress sent={sent} working="Merging…" />}

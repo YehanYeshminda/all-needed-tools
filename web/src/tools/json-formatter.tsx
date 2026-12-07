@@ -143,7 +143,7 @@ export default function JsonFormatter() {
             {...drop.props}
             spellCheck={false}
             placeholder='Paste JSON or drop a .json file, e.g. {"name": "Ada", "skills": ["math", "code"]}'
-            className={cn('field-sizing-fixed h-[60vh] resize-none font-mono text-sm', drop.over && 'ring-2 ring-primary')}
+            className={cn('field-sizing-fixed h-[max(13rem,calc(100svh-27rem))] resize-none font-mono text-sm', drop.over && 'ring-2 ring-primary')}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -176,7 +176,7 @@ export default function JsonFormatter() {
             readOnly
             spellCheck={false}
             placeholder="Formatted JSON appears here"
-            className="field-sizing-fixed h-[60vh] resize-none bg-muted/40 font-mono text-sm"
+            className="field-sizing-fixed h-[max(13rem,calc(100svh-27rem))] resize-none bg-muted/40 font-mono text-sm"
             value={output}
           />
         </div>
