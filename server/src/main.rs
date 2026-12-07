@@ -59,6 +59,7 @@ async fn main() {
         .route("/api/pdf/merge", post(pdf::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/info", post(pdf::info).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/split", post(pdf::split_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/images", post(pdf::images_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();

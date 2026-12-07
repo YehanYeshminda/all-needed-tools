@@ -1,113 +1,43 @@
 import { Download, Plus, RotateCcw } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Dropzone } from '@/components/dropzone'
-import { display, Figure, Head, pad, Panel, useFitScreen, workbench } from '@/components/editorial'
+import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { compact, Page, pageGrid, parsePages, PdfStart, range, useOpenPdf, usePicked } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { upload, useLimits } from '@/lib/api'
+import { upload } from '@/lib/api'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
-import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT, isPdf } from '@/tools/pdf-merger'
-
-/** A PDF, each page's [width, height] as shown and a small picture of it (null if it couldn't be drawn), from /api/pdf/info. */
-type Doc = { file: File; pages: [number, number][]; thumbs: (string | null)[] }
+import { cn } from '@/lib/utils'
+import { ACCEPT } from '@/tools/pdf-merger'
 
 const MAX_FILES = 500 // the server's limit for one split
-const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
-
-/** Pages from a list like "1-3, 5, 9-" (to the end), sorted and without repeats, or what's wrong with it. The server checks again. */
-function parsePages(spec: string, count: number): number[] | string {
-  const pages = new Set<number>()
-  for (const part of spec.split(',').map((p) => p.trim()).filter(Boolean)) {
-    const m = /^(\d+)\s*(?:-\s*(\d*))?$/.exec(part)
-    if (!m) return `"${part}" isn't a page or range. Use numbers like 1-3, 5 or 9-.`
-    const from = Number(m[1])
-    const to = m[2] === undefined ? from : m[2] === '' ? count : Number(m[2])
-    const last = Math.max(from, to)
-    if (from < 1 || last > count) return `There's no page ${from < 1 ? 0 : last}: this PDF has ${count} ${count === 1 ? 'page' : 'pages'}.`
-    if (from > to) return `"${part}" runs backwards. Write it as ${to}-${from}.`
-    range(from, to).forEach((p) => pages.add(p))
-  }
-  return [...pages].sort((a, b) => a - b)
-}
-
-/** [1, 2, 3, 5] → "1-3,5" */
-function compact(pages: number[]) {
-  const runs: [number, number][] = []
-  for (const p of pages) {
-    const last = runs.at(-1)
-    if (last && last[1] + 1 === p) last[1] = p
-    else runs.push([p, p])
-  }
-  return runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(',')
-}
 
 export default function PdfSplitter() {
-  const limits = useLimits()
-  const [doc, setDoc] = useState<Doc | null>(null)
-  const [reading, setReading] = useState<{ file: File; sent: number } | null>(null)
-  const [error, setError] = useState('')
   const [mode, setMode] = useState<'extract' | 'split'>('extract')
-  const [picked, setPicked] = useState('') // the pages to extract, as typed (clicking pages writes it too)
+  const { picked, setPicked, toggle, reset } = usePicked() // the pages to extract
   const [by, setBy] = useState<'every' | 'custom'>('every')
   const [every, setEvery] = useState('1')
   const [custom, setCustom] = useState('')
+  const { doc, setDoc, reading, error, open } = useOpenPdf('split', () => {
+    reset()
+    setCustom('')
+  })
   const [sent, setSent] = useState<number | null>(null) // upload progress while splitting
-  const anchor = useRef(0) // the page clicked last, for shift-click
   const root = useRef<HTMLDivElement>(null)
   const { contextSafe } = useGSAP({ scope: root })
-
-  async function open(files: File[]) {
-    const file = files.find(isPdf)
-    if (!file) return toast.error('Only PDF files can be split.')
-    if (limits && file.size > limits.pdf_total_bytes) return toast.error(`That file is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.pdf_total_bytes)}.`)
-    if (files.length > 1) toast('Split works on one PDF at a time, so the first one is open.')
-    setReading({ file, sent: 0 })
-    setError('')
-    try {
-      const blob = await upload('/api/pdf/info', file, { onProgress: (sent) => setReading({ file, sent }) })
-      const { pages, thumbs } = JSON.parse(await blob.text()) as Omit<Doc, 'file'>
-      setDoc({ file, pages, thumbs })
-      setPicked('')
-      setCustom('')
-      anchor.current = 0
-    } catch (e) {
-      // With a PDF already open, it stays open.
-      if (doc) toast.error((e as Error).message)
-      else setError((e as Error).message)
-    } finally {
-      setReading(null)
-    }
-  }
   useIncomingFiles(open)
   const drop = useDropTarget(open)
 
   useFitScreen(root, !!doc)
 
-  if (!doc) {
-    return reading ? (
-      <Panel label="Reading pages" aside={<span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{reading.file.name}</span>}>
-        <UploadProgress sent={reading.sent} working="Drawing the pages…" />
-      </Panel>
-    ) : (
-      <div className="space-y-4">
-        <Dropzone accept={ACCEPT} title="Drop a PDF here" hint="Then pick the pages to pull out, or how to split it into files." onFiles={open} />
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
-    )
-  }
+  if (!doc) return <PdfStart reading={reading} error={error} hint="Then pick the pages to pull out, or how to split it into files." onFiles={open} />
 
-  // The files this will make, as lists of pages, or what's wrong with the input.
   const count = doc.pages.length
+  // The files this will make, as lists of pages, or what's wrong with the input.
   const files: number[][] = []
   let problem = ''
   if (mode === 'extract') {
@@ -133,22 +63,6 @@ export default function PdfSplitter() {
   files.forEach((pages, i) => pages.forEach((p) => fileOf.has(p) || fileOf.set(p, i)))
   const busy = sent !== null
   const stem = doc.file.name.replace(/\.pdf$/i, '')
-
-  // Click a page to pick it or drop it; shift-click does every page from the last one clicked.
-  function toggle(page: number, shift: boolean) {
-    const from = anchor.current
-    anchor.current = page
-    setPicked((prev) => {
-      const pages = parsePages(prev, count)
-      const now = new Set(typeof pages === 'string' ? [] : pages)
-      const on = !now.has(page)
-      for (const p of shift && from ? range(Math.min(from, page), Math.max(from, page)) : [page]) {
-        if (on) now.add(p)
-        else now.delete(p)
-      }
-      return compact([...now].sort((a, b) => a - b)).replaceAll(',', ', ')
-    })
-  }
 
   const run = contextSafe(async () => {
     setSent(0)
@@ -188,7 +102,7 @@ export default function PdfSplitter() {
           </span>
         </Head>
         {reading && <UploadProgress sent={reading.sent} working="Drawing the pages…" />}
-        <ol className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] content-start gap-x-3 gap-y-5 overflow-y-auto pt-1 pr-1">
+        <ol className={pageGrid}>
           {doc.pages.map((size, i) => {
             const n = i + 1
             const file = fileOf.get(n)
@@ -201,7 +115,7 @@ export default function PdfSplitter() {
                   // Extracting: picked pages fill with the category colour. Splitting: files alternate colour and ink.
                   fill={file === undefined ? 'none' : mode === 'extract' || file % 2 === 0 ? 'cat' : 'ink'}
                   note={mode === 'split' && file !== undefined && files[file][0] === n ? `File ${pad(file + 1)}` : undefined}
-                  onClick={mode === 'extract' ? (shift) => toggle(n, shift) : undefined}
+                  onClick={mode === 'extract' ? (shift) => toggle(n, shift, count) : undefined}
                 />
               </li>
             )
@@ -292,58 +206,6 @@ export default function PdfSplitter() {
           </Button>
         </div>
       </aside>
-    </div>
-  )
-}
-
-const fills = {
-  none: 'bg-background text-muted-foreground border-foreground/35',
-  cat: 'bg-(--cat) text-(--cat-fg) border-foreground',
-  ink: 'bg-foreground text-background border-foreground',
-}
-// With a picture of the page: picked pages are printed over in the category colour; ink files get a heavier frame.
-const framed = {
-  none: 'border-foreground/35',
-  cat: 'border-foreground',
-  ink: 'border-foreground ring-2 ring-foreground',
-}
-
-/** A page drawn to its shape, showing its picture (or just its number). A button when it can be picked. */
-function Page({ n, size: [w, h], thumb, fill, note, onClick }: { n: number; size: [number, number]; thumb?: string | null; fill: keyof typeof fills; note?: string; onClick?: (shift: boolean) => void }) {
-  // Scaled to fit a 100 × 130 px cell, so landscape pages lie down.
-  const s = Math.min(100 / (w || 1), 130 / (h || 1))
-  const paper = (
-    <span
-      className={cn(
-        'relative isolate flex items-center justify-center overflow-hidden border-2 text-lg tabular-nums transition-[background-color,color,border-color,box-shadow,translate] duration-200',
-        display,
-        thumb ? framed[fill] : fills[fill],
-        onClick && 'group-hover:-translate-y-1',
-      )}
-      style={{ width: Math.max(18, w * s), height: Math.max(18, h * s) }}
-    >
-      {thumb ? (
-        <>
-          <img src={thumb} alt="" draggable={false} className="size-full bg-white" />
-          <span className={cn('absolute inset-0 bg-(--cat) mix-blend-multiply transition-opacity duration-200', fill === 'cat' ? 'opacity-100' : 'opacity-0')} />
-          <span className="absolute bottom-0 left-0 min-w-6 bg-foreground px-1 text-center text-sm leading-5 text-background">{n}</span>
-        </>
-      ) : (
-        n
-      )}
-    </span>
-  )
-  const label = <span className="h-4 font-mono text-[0.65rem] whitespace-nowrap uppercase">{note}</span>
-  const cell = 'group flex h-[9.5rem] w-full flex-col items-center justify-end gap-1.5'
-  return onClick ? (
-    <button type="button" aria-pressed={fill !== 'none'} aria-label={`Page ${n}`} onClick={(e) => onClick(e.shiftKey)} className={cn(cell, 'cursor-pointer outline-none focus-visible:[&>span:first-child]:ring-3 focus-visible:[&>span:first-child]:ring-ring/50')}>
-      {paper}
-      {label}
-    </button>
-  ) : (
-    <div className={cell} aria-label={note ? `Page ${n}, starts ${note.toLowerCase()}` : `Page ${n}`}>
-      {paper}
-      {label}
     </div>
   )
 }

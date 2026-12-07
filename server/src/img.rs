@@ -25,14 +25,14 @@ pub const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
-enum Format {
+pub(crate) enum Format {
     Jpeg,
     Png,
     Webp,
 }
 
 impl Format {
-    fn image_format(self) -> ImageFormat {
+    pub(crate) fn image_format(self) -> ImageFormat {
         match self {
             Format::Jpeg => ImageFormat::Jpeg,
             Format::Png => ImageFormat::Png,
@@ -148,7 +148,7 @@ fn decode(input: &[u8]) -> Result<(Option<ImageFormat>, Format, DynamicImage), S
     Ok((in_format, default_out, img))
 }
 
-fn encode(img: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, String> {
+pub(crate) fn encode(img: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, String> {
     let quality = quality.clamp(1, 100) as f32;
     match format {
         Format::Jpeg => encode_jpeg(img, quality),

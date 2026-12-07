@@ -1,4 +1,4 @@
-import { Binary, Braces, Files, ImageDown, QrCode, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, FileImage, Files, ImageDown, QrCode, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
@@ -8,6 +8,7 @@ import ImageResizer from '@/tools/image-resizer'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
 import PdfSplitter from '@/tools/pdf-splitter'
+import PdfToImages from '@/tools/pdf-to-images'
 import QrGenerator from '@/tools/qr-generator'
 import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
 
@@ -92,6 +93,18 @@ export const tools: Tool[] = [
     formats: 'PDF',
     limit: (l) => formatBytes(l.pdf_total_bytes),
     page: PdfSplitter,
+  },
+  {
+    path: '/pdf-to-images',
+    name: 'PDF to images',
+    description: 'Turn PDF pages into JPG, PNG or WebP images, at screen or print resolution.',
+    icon: FileImage,
+    category: 'Documents',
+    keywords: 'pdf to jpg jpeg png webp image picture convert export pages render dpi',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: PdfToImages,
   },
   {
     path: '/word-counter',

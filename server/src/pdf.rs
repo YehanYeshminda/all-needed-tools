@@ -23,11 +23,17 @@ use hayro::{
     hayro_syntax::{Pdf, page::Page},
     vello_cpu::color::palette::css::WHITE,
 };
+use image::{
+    DynamicImage, RgbImage,
+    codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder},
+};
 use lopdf::{Bookmark, Dictionary, Document, Object, ObjectId, dictionary};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
 use zip::{ZipWriter, write::SimpleFileOptions};
+
+use crate::img;
 
 // ponytail: fixed 4 concurrent PDF jobs (each holds its inputs parsed in memory); tune to the deploy box.
 static JOBS: Semaphore = Semaphore::const_new(4);
@@ -41,6 +47,10 @@ const THUMB_BOX: (f32, f32) = (200.0, 260.0);
 // ponytail: pages not drawn by then get no picture (a page already being drawn still finishes);
 // render on demand per page if very long or heavy PDFs need every one.
 const THUMB_BUDGET: Duration = Duration::from_secs(4);
+/// Pages drawn as images are scaled down to stay under this many pixels each.
+const MAX_PAGE_PIXELS: f32 = 25e6;
+/// And one request draws at most this many pixels in all (about 57 A4 pages at 300 DPI, 230 at 150).
+const MAX_DRAWN_PIXELS: f64 = 5e8;
 
 fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
@@ -195,60 +205,172 @@ pub async fn info(Query(p): Query<InfoParams>, body: Bytes) -> Response {
 
 /// Draws the first `draw` of the `count` pages on all cores, until they're done or the time budget runs out.
 fn thumbnails(bytes: Bytes, count: usize, draw: usize) -> Vec<Option<String>> {
-    let draw = draw.min(count);
-    let data = Arc::new(bytes);
+    let pages: Vec<usize> = (0..draw.min(count)).collect();
+    each_page(&bytes, count, &pages, cores(), Some(THUMB_BUDGET), thumbnail)
+}
+
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get())
+}
+
+/// Runs `draw` on `pages` (counted from 0) of a PDF with `count` pages, on up to `threads` threads.
+/// With a `budget`, pages not started by then are skipped. A page that can't be drawn or trips up the renderer
+/// comes back as `None`, and so do all of them if hayro can't read the file or counts its pages differently.
+fn each_page<T: Send>(
+    bytes: &Bytes,
+    count: usize,
+    pages: &[usize],
+    threads: usize,
+    budget: Option<Duration>,
+    draw: impl for<'a> Fn(&'a Page<'a>, &RenderCache<'a>) -> Option<T> + Sync,
+) -> Vec<Option<T>> {
+    let data = Arc::new(bytes.clone());
     let start = Instant::now();
     let next = AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(draw);
-    let mut thumbs = vec![None; draw];
+    let mut out: Vec<Option<T>> = pages.iter().map(|_| None).collect();
     std::thread::scope(|s| {
-        let workers: Vec<_> = (0..threads)
+        let workers: Vec<_> = (0..threads.min(pages.len()))
             .map(|_| {
                 s.spawn(|| {
                     let mut drawn = Vec::new();
                     // Each thread parses its own copy: hayro's render cache isn't shared across threads.
                     let Ok(pdf) = Pdf::new(data.clone()) else { return drawn };
-                    let pages = pdf.pages();
-                    if pages.len() != count {
-                        return drawn; // hayro reads the page tree differently: no pictures rather than the wrong ones
+                    let all = pdf.pages();
+                    if all.len() != count {
+                        return drawn; // numbered differently from lopdf: nothing rather than the wrong pages
                     }
                     let cache = RenderCache::new();
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= draw || start.elapsed() > THUMB_BUDGET {
+                        if i >= pages.len() || budget.is_some_and(|b| start.elapsed() > b) {
                             return drawn;
                         }
-                        // A page that trips up the renderer just goes without a picture.
-                        drawn.push((i, catch_unwind(AssertUnwindSafe(|| thumbnail(&pages[i], &cache))).ok().flatten()));
+                        drawn.push((i, catch_unwind(AssertUnwindSafe(|| draw(&all[pages[i]], &cache))).ok().flatten()));
                     }
                 })
             })
             .collect();
         for worker in workers {
-            for (i, thumb) in worker.join().unwrap_or_default() {
-                thumbs[i] = thumb;
+            for (i, value) in worker.join().unwrap_or_default() {
+                out[i] = value;
             }
         }
     });
-    thumbs
+    out
 }
 
-fn thumbnail<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>) -> Option<String> {
-    let (w, h) = page.render_dimensions();
-    let scale = (THUMB_BOX.0 / w).min(THUMB_BOX.1 / h);
+/// The page drawn on white at `scale` (1 = 72 DPI).
+fn render<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, scale: f32) -> Option<RgbImage> {
     if !scale.is_finite() || scale <= 0.0 {
         return None;
     }
     let settings = PixmapSettings { x_scale: scale, y_scale: scale, bg_color: WHITE };
     let pixmap = hayro::render(page, cache, &InterpreterSettings::default(), &RenderSettings::default(), &settings);
-    let (pw, ph) = (pixmap.width() as u32, pixmap.height() as u32);
-    if pw == 0 || ph == 0 {
-        return None;
-    }
     // Drawn on white, so every pixel is opaque: keep just the colour.
-    let rgb: Vec<u8> = pixmap.data_as_u8_slice().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-    let webp = webp::Encoder::from_rgb(&rgb, pw, ph).encode(70.0);
+    let rgb = pixmap.data_as_u8_slice().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    RgbImage::from_raw(pixmap.width() as u32, pixmap.height() as u32, rgb).filter(|img| img.width() > 0 && img.height() > 0)
+}
+
+fn thumbnail<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>) -> Option<String> {
+    let (w, h) = page.render_dimensions();
+    let rgb = render(page, cache, (THUMB_BOX.0 / w).min(THUMB_BOX.1 / h))?;
+    let webp = webp::Encoder::from_rgb(&rgb, rgb.width(), rgb.height()).encode(70.0);
     Some(format!("data:image/webp;base64,{}", STANDARD.encode(&*webp)))
+}
+
+/// Points to pixels at this DPI, scaled down if the page would be too big an image.
+fn image_scale(w: f32, h: f32, dpi: f32) -> f32 {
+    let s = dpi / 72.0;
+    let fit = (16383.0 / w).min(16383.0 / h).min((MAX_PAGE_PIXELS / (w * h)).sqrt());
+    s.min(fit)
+}
+
+fn default_image_format() -> img::Format {
+    img::Format::Jpeg
+}
+
+#[derive(Deserialize)]
+pub struct ImagesParams {
+    /// Pages like `1-3,5`. All of them when left out.
+    #[serde(default)]
+    pages: String,
+    #[serde(default = "default_image_format")]
+    format: img::Format,
+    #[serde(default = "default_dpi")]
+    dpi: u32,
+    /// 1–100, for JPEG and WebP.
+    #[serde(default = "default_image_quality")]
+    quality: u8,
+    /// The PDF's name without `.pdf`, to name the images.
+    #[serde(default = "default_name")]
+    name: String,
+}
+
+fn default_dpi() -> u32 {
+    150
+}
+
+fn default_image_quality() -> u8 {
+    85
+}
+
+/// POST /api/pdf/images?pages=1-3&format=jpeg&dpi=150&quality=85&name=report — body is one PDF.
+/// One page comes back as an image, several as a ZIP of images named `report-page-01.jpg` and so on.
+pub async fn images_handler(Query(p): Query<ImagesParams>, body: Bytes) -> Response {
+    match blocking(move || images(&body, &p)).await {
+        Ok((content_type, bytes)) => ([(header::CONTENT_TYPE, content_type)], bytes).into_response(),
+        Err(response) => response,
+    }
+}
+
+fn images(bytes: &Bytes, p: &ImagesParams) -> Result<(&'static str, Vec<u8>), String> {
+    let sizes = page_sizes(bytes)?;
+    let count = sizes.len() as u32;
+    let pages = if p.pages.trim().is_empty() { (1..=count).collect() } else { parse_pages(&p.pages, count)? };
+    let dpi = p.dpi.clamp(36, 600) as f32;
+    let pixels: f64 = pages.iter().map(|&n| {
+        let [w, h] = sizes[n as usize - 1];
+        let s = image_scale(w, h, dpi);
+        (w * s) as f64 * (h * s) as f64
+    }).sum();
+    if pixels > MAX_DRAWN_PIXELS {
+        return Err(format!("That's too much to draw at {dpi} DPI. Pick fewer pages or a lower resolution."));
+    }
+
+    let index: Vec<usize> = pages.iter().map(|&n| n as usize - 1).collect();
+    // Each thread holds a page as RGBA and RGB (7 bytes a pixel) while drawing it: as many threads as fit in about 1 GB.
+    // ponytail: fixed 1 GB per request; tie it to the box's RAM if several big jobs run at once.
+    let biggest = index.iter().map(|&i| sizes[i]).map(|[w, h]| (w * h) as f64 * (image_scale(w, h, dpi) as f64).powi(2)).fold(1.0, f64::max);
+    let threads = ((1e9 / (biggest * 7.0)) as usize).clamp(1, cores());
+    let drawn = each_page(bytes, sizes.len(), &index, threads, None, |page, cache| {
+        let (w, h) = page.render_dimensions();
+        let rgb = render(page, cache, image_scale(w, h, dpi))?;
+        match p.format {
+            // ponytail: zlib's best level, many times faster than oxipng on full pages for files a little bigger.
+            img::Format::Png => {
+                let mut png = Vec::new();
+                let encoder = PngEncoder::new_with_quality(&mut png, CompressionType::Best, PngFilter::Adaptive);
+                rgb.write_with_encoder(encoder).ok().map(|_| png)
+            }
+            format => img::encode(&DynamicImage::ImageRgb8(rgb), format, p.quality).ok(),
+        }
+    });
+    let mut files = pages.iter().zip(drawn).map(|(n, file)| file.map(|f| (n, f)).ok_or_else(|| format!("Page {n} couldn't be drawn.")));
+    let kind = p.format.image_format();
+    if pages.len() == 1 {
+        return Ok((kind.to_mime_type(), files.next().expect("one page")?.1));
+    }
+
+    let name = p.name.replace(['/', '\\'], "_");
+    let (ext, digits) = (kind.extensions_str()[0], count.to_string().len());
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for file in files {
+        let (n, image) = file?;
+        // Images are already compressed, so the ZIP just stores them.
+        zip.start_file(format!("{name}-page-{n:0digits$}.{ext}"), SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        zip.write_all(&image).map_err(|e| e.to_string())?;
+    }
+    Ok(("application/zip", zip.finish().map_err(|e| e.to_string())?.into_inner()))
 }
 
 fn page_sizes(bytes: &[u8]) -> Result<Vec<[f32; 2]>, String> {
@@ -479,13 +601,25 @@ mod tests {
     fn draws_a_picture_of_each_page() {
         let pdf = Bytes::from(sample("A", 3, 842));
         assert_eq!(thumbnails(pdf.clone(), 3, 1).len(), 1); // just the first page
-        let thumbs = thumbnails(pdf, 3, usize::MAX);
+        let thumbs = thumbnails(pdf.clone(), 3, usize::MAX);
         for thumb in &thumbs {
             let data = thumb.as_deref().unwrap().strip_prefix("data:image/webp;base64,").unwrap();
             let img = image::load_from_memory(&STANDARD.decode(data).unwrap()).unwrap().to_luma8();
             assert_eq!(img.dimensions(), (200, 188)); // 842 × 792 pt, fitted into the box
             assert!(img.pixels().any(|p| p.0[0] < 128), "the page's text is drawn");
         }
+        // Drawn as images: one page alone, several in a ZIP with numbered names.
+        let params = |pages: &str| ImagesParams { pages: pages.into(), format: img::Format::Png, dpi: 72, quality: 85, name: "doc".into() };
+        let (kind, one) = images(&pdf, &params("2")).unwrap();
+        assert_eq!(kind, "image/png");
+        assert_eq!(image::load_from_memory(&one).unwrap().width(), 842); // 72 DPI: a pixel per point
+        let (kind, zip) = images(&pdf, &params("")).unwrap();
+        assert_eq!(kind, "application/zip");
+        let mut zip = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
+        let names: Vec<_> = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        assert_eq!(names, ["doc-page-1.png", "doc-page-2.png", "doc-page-3.png"]);
+        assert!(images(&pdf, &ImagesParams { dpi: 600, ..params("1-3") }).is_ok());
+
         // Not a PDF hayro can read: no pictures, and no failure.
         assert_eq!(thumbnails(Bytes::from_static(b"not a pdf"), 2, 2), [None, None]);
     }
