@@ -34,6 +34,8 @@ const KINDS: [RegExp, string][] = [
   [/^(sqlite|db)$/, 'A database'],
 ]
 const BOX = 'field-sizing-fixed min-h-0 flex-1 resize-none font-mono text-sm'
+/** Past this many characters a text box makes the page hang (one unbroken line of Base64 is the worst), so the text is shown as a card instead. */
+const LONG = 100_000
 const checkers = 'bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px]'
 
 export default function Base64() {
@@ -52,7 +54,7 @@ export default function Base64() {
   const root = useRef<HTMLDivElement>(null)
   useFitScreen(root, !!text || !!file)
 
-  const max = limits?.text_bytes ?? Infinity // the server checks again either way
+  const max = limits?.base64_bytes ?? Infinity // the server checks again either way
   function pick(f: File) {
     if (f.size > max) return toast.error(`That file is ${formatBytes(f.size)}. The limit is ${formatBytes(max)}.`)
     if (mode === 'encode') setFile(f)
@@ -88,7 +90,7 @@ export default function Base64() {
         if (mode === 'encode' || isText(res.type)) {
           setOutput(await res.text())
           setBinary(null)
-          setTextName(mode === 'decode' ? name : '')
+          setTextName(mode === 'decode' ? name : file ? `${file.name}.base64.txt` : 'base64.txt')
         } else {
           setOutput('')
           setBinary({ blob: res, url: URL.createObjectURL(res), type: res.type, size: res.size, name })
@@ -146,9 +148,12 @@ export default function Base64() {
 
   const busy = sent !== null
   const ext = binary ? extOf(binary.name) : ''
-  const saveTextToo = mode === 'decode' && !!output && !!textName
-  const inBytes = file && mode === 'encode' ? file.size : new Blob([text]).size
-  const outBytes = binary ? binary.size : new Blob([output]).size
+  const saveTextToo = !!output && !!textName
+  // Measured only when they change: each of these copies the whole text.
+  const textBytes = useMemo(() => new Blob([text]).size, [text])
+  const outputBytes = useMemo(() => new Blob([output]).size, [output])
+  const inBytes = file && mode === 'encode' ? file.size : textBytes
+  const outBytes = binary ? binary.size : outputBytes
   const done = !!(output || binary)
   const fileInput = (
     <input
@@ -171,6 +176,8 @@ export default function Base64() {
           <Head label={mode === 'encode' ? 'Text or file' : 'Base64 or data: URL'}>{inBytes > 0 && formatBytes(inBytes)}</Head>
           {file ? (
             <FileCard file={file} url={fileUrl} onRemove={() => setFile(null)} />
+          ) : text.length > LONG ? (
+            <LongText text={text} note="Too long to edit here." onRemove={() => setText('')} />
           ) : (
             <Textarea
               aria-label={mode === 'encode' ? 'Text to encode' : 'Base64 to decode'}
@@ -179,6 +186,14 @@ export default function Base64() {
               className={BOX}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => {
+                // Long text skips the text box: it would hang the page before onChange even fires.
+                const pasted = e.clipboardData.getData('text')
+                if (text.length + pasted.length <= LONG) return
+                e.preventDefault()
+                const { selectionStart: from, selectionEnd: to } = e.currentTarget
+                setText(text.slice(0, from) + pasted + text.slice(to))
+              }}
             />
           )}
         </section>
@@ -187,6 +202,8 @@ export default function Base64() {
           <Head label={mode === 'encode' ? 'Base64' : binary ? 'File' : 'Text'}>{output ? `${output.length.toLocaleString()} chars` : binary?.name}</Head>
           {binary ? (
             <Decoded key={binary.url} binary={binary} />
+          ) : output.length > LONG ? (
+            <LongText text={output} note="Showing the start. Copy or download it to get all of it." />
           ) : (
             <Textarea
               aria-label={mode === 'encode' ? 'Base64' : 'Decoded text'}
@@ -281,6 +298,27 @@ export default function Base64() {
           </Button>
         </div>
       </aside>
+    </div>
+  )
+}
+
+/** Text too long for a text box: the start of it, and how long it is. */
+function LongText({ text, note, onRemove }: { text: string; note: string; onRemove?: () => void }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col border-2 border-foreground">
+      <pre className="min-h-0 flex-1 overflow-hidden bg-muted/40 p-3 font-mono text-sm break-all whitespace-pre-wrap [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]">{text.slice(0, 4000)}</pre>
+      <div className="flex items-center gap-3 border-t-2 border-foreground p-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{text.length.toLocaleString()} characters</p>
+          <p className="text-xs text-muted-foreground">{note}</p>
+        </div>
+        {onRemove && (
+          <Button variant="ghost" size="sm" onClick={onRemove}>
+            <X />
+            Remove
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

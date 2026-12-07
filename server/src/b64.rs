@@ -12,6 +12,9 @@ use base64::{
 use serde::Deserialize;
 use serde_json::json;
 
+/// Request size limit for encoding and decoding: room for a 4K photo or a long PDF, or the Base64 of one.
+pub const MAX_BYTES: usize = 50 * 1024 * 1024;
+
 #[derive(Deserialize)]
 pub struct EncodeParams {
     /// The URL- and filename-safe alphabet (`-` and `_` instead of `+` and `/`), without `=` padding.

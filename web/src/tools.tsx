@@ -191,7 +191,7 @@ export const tools: Tool[] = [
     category: 'Developer',
     keywords: 'base64 encode decode data url uri binary b64 attachment pdf image file viewer',
     formats: 'Text, any file',
-    limit: (l) => formatBytes(l.text_bytes),
+    limit: (l) => formatBytes(l.base64_bytes),
     page: Base64,
   },
   {
