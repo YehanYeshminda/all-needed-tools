@@ -1,6 +1,6 @@
 import { Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { gsap, MOTION_OK, useGSAP } from '@/lib/gsap'
+import { gsap, reducedMotion, useGSAP } from '@/lib/gsap'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -23,9 +23,7 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
   // Idle: the upload icon floats gently. Skipped for people who prefer reduced motion.
   useGSAP(
     () => {
-      gsap.matchMedia().add(MOTION_OK, () => {
-        gsap.to('[data-anim="float"]', { y: -5, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
-      })
+      if (!reducedMotion()) gsap.to('[data-anim="float"]', { y: -5, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
     },
     { scope: root },
   )
@@ -42,6 +40,8 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
   return (
     <label
       ref={root}
+      data-dropzone // the app-wide drop handler leaves drops here to us
+      data-over={over || undefined}
       onDragOver={(e) => {
         e.preventDefault()
         setOver(true)
@@ -56,7 +56,7 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
         take(e.dataTransfer.files)
       }}
       className={cn(
-        'flex min-h-72 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors duration-300',
+        'drop-border relative flex min-h-72 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors duration-300',
         'hover:border-primary/50 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring',
         over && 'border-primary bg-muted',
       )}

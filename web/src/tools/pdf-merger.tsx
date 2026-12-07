@@ -1,15 +1,17 @@
-import { ArrowDown, ArrowUp, Download, FileText, GripVertical, LoaderCircle, Merge, Plus, RotateCcw, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, FileText, GripVertical, Merge, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
+import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { upload, useLimits } from '@/lib/api'
 import { Flip, gsap, useGSAP } from '@/lib/gsap'
+import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
-const MAX_TOTAL = 50 * 1024 * 1024 // matches the server's limit
-const MAX_FILES = 30
+export const ACCEPT = 'application/pdf,.pdf'
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 type Item = { id: string; file: File }
@@ -20,7 +22,8 @@ export default function PdfMerger() {
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState<number | null>(null) // upload progress while merging
+  const limits = useLimits()
 
   useEffect(() => () => { if (result) URL.revokeObjectURL(result) }, [result])
 
@@ -66,10 +69,13 @@ export default function PdfMerger() {
   function add(files: File[]) {
     const pdfs = files.filter(isPdf)
     if (pdfs.length < files.length) toast.error('Only PDF files can be merged. Other files were skipped.')
-    const room = MAX_FILES - items.length
-    if (pdfs.length > room) toast.error(`You can merge up to ${MAX_FILES} files at once.`)
+    const max = limits?.pdf_max_files ?? Infinity // the server checks again either way
+    const room = max - items.length
+    if (pdfs.length > room) toast.error(`You can merge up to ${max} files at once.`)
     update([...items, ...pdfs.slice(0, room).map((file) => ({ id: crypto.randomUUID(), file }))])
   }
+  useIncomingFiles(add)
+  const drop = useDropTarget(add)
 
   function move(from: number, to: number) {
     if (to < 0 || to >= items.length || from === to) return
@@ -79,43 +85,39 @@ export default function PdfMerger() {
   }
 
   async function merge() {
-    setBusy(true)
+    setSent(0)
     setError('')
     const form = new FormData()
     for (const { file } of items) form.append('files', file, file.name)
     try {
-      const res = await fetch('/api/pdf/merge', { method: 'POST', body: form })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: `Server error ${res.status}` }))
-        return setError(err.error)
-      }
-      setResult(URL.createObjectURL(await res.blob()))
+      setResult(URL.createObjectURL(await upload('/api/pdf/merge', form, { onProgress: setSent })))
       toast.success('PDFs merged')
-    } catch {
-      setError("Couldn't reach the server. Try again.")
+    } catch (e) {
+      setError((e as Error).message)
     } finally {
-      setBusy(false)
+      setSent(null)
     }
   }
+  const busy = sent !== null
 
   if (items.length === 0) {
     return (
       <Dropzone
-        accept="application/pdf,.pdf"
+        accept={ACCEPT}
         multiple
         title="Drop PDF files here, or click to choose"
-        hint="Add two or more files, up to 50 MB in total"
+        hint={`Add two or more files${limits ? `, up to ${formatBytes(limits.pdf_total_bytes)} in total` : ''}`}
         onFiles={add}
       />
     )
   }
 
   const total = items.reduce((sum, { file }) => sum + file.size, 0)
-  const tooBig = total > MAX_TOTAL
+  const tooBig = !!limits && total > limits.pdf_total_bytes
 
   return (
     <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card>
+      <Card {...drop.props} className={cn('transition-shadow', drop.over && 'ring-2 ring-primary')}>
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div className="space-y-1">
             <CardTitle>Files ({items.length})</CardTitle>
@@ -127,7 +129,7 @@ export default function PdfMerger() {
               Add files
               <input
                 type="file"
-                accept="application/pdf,.pdf"
+                accept={ACCEPT}
                 multiple
                 className="sr-only"
                 onChange={(e) => {
@@ -213,7 +215,8 @@ export default function PdfMerger() {
             </div>
           </div>
           {items.length < 2 && <p className="text-sm text-muted-foreground">Add at least one more PDF to merge.</p>}
-          {tooBig && <p className="text-sm text-destructive">That's over the 50 MB limit. Remove some files to continue.</p>}
+          {tooBig && <p className="text-sm text-destructive">That's over the {formatBytes(limits.pdf_total_bytes)} limit. Remove some files to continue.</p>}
+          {busy && <UploadProgress sent={sent} working="Merging…" />}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="space-y-2">
             {result ? (
@@ -225,11 +228,11 @@ export default function PdfMerger() {
               </Button>
             ) : (
               <Button className="w-full" disabled={busy || items.length < 2 || tooBig} onClick={merge}>
-                {busy ? <LoaderCircle className="animate-spin" /> : <Merge />}
+                <Merge />
                 {busy ? 'Merging…' : `Merge ${items.length} PDFs`}
               </Button>
             )}
-            <Button variant="outline" className="w-full" onClick={() => update([])}>
+            <Button variant="outline" className="w-full" disabled={busy} onClick={() => update([])}>
               <RotateCcw />
               Start over
             </Button>

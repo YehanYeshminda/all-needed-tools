@@ -1,17 +1,29 @@
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
 import { Flip } from 'gsap/Flip'
+import { getSettings, subscribeSettings } from '@/lib/settings'
 
 gsap.registerPlugin(useGSAP, Flip)
 gsap.defaults({ duration: 0.3, ease: 'power3.out' })
 
-// People who ask their OS for less motion get every animation finished almost instantly.
-// Looping animations check `motionOK` themselves, since speeding a loop up makes it worse.
-export const MOTION_OK = '(prefers-reduced-motion: no-preference)'
-gsap.matchMedia().add('(prefers-reduced-motion: reduce)', () => {
-  gsap.globalTimeline.timeScale(20)
-  return () => gsap.globalTimeline.timeScale(1)
-})
+// Reduced motion comes from the Settings page, or from the OS when that's left on "System".
+const osReduce = matchMedia('(prefers-reduced-motion: reduce)')
+export function reducedMotion() {
+  const { motion } = getSettings()
+  return motion === 'reduce' || (motion === 'system' && osReduce.matches)
+}
+
+// With reduced motion, every GSAP animation finishes almost instantly and CSS loops stop
+// (see .reduce-motion in index.css). Looping GSAP animations check reducedMotion() themselves,
+// since speeding a loop up makes it worse.
+function applyMotion() {
+  const reduce = reducedMotion()
+  gsap.globalTimeline.timeScale(reduce ? 20 : 1)
+  document.documentElement.classList.toggle('reduce-motion', reduce)
+}
+applyMotion()
+osReduce.addEventListener('change', applyMotion)
+subscribeSettings(applyMotion)
 
 // Rule for this app: never hide or delay content. Animate only in response to something the
 // user did or a result arriving, keep it around 0.3s, and start from a visible state.

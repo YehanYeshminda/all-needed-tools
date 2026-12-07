@@ -1,71 +1,296 @@
-import { Download, ImagePlus, LoaderCircle } from 'lucide-react'
+import { zipSync } from 'fflate'
+import { Download, FileArchive, ImagePlus, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
+import { UploadProgress } from '@/components/upload-progress'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { isAbort, upload, useLimits } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
-import { formatBytes } from '@/lib/utils'
+import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
+import { getSettings, type Settings } from '@/lib/settings'
+import { cn, formatBytes } from '@/lib/utils'
 
-const MAX_UPLOAD = 25 * 1024 * 1024 // matches the server's limit
+export const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif'
+export const WIDTHS = ['3840', '2560', '1920', '1280', '800']
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
-const WIDTHS = ['3840', '2560', '1920', '1280', '800']
+const PARALLEL = 3 // the server runs 4 compressions at once
 
-type Result = { url: string; size: number; ext: string }
+type Item = { id: string; file: File; url: string }
+type Result = { url: string; size: number; ext: string; blob: Blob }
+/** One compression of an item. `sig` is the settings it was made with, so changing a setting redoes it. */
+type Job = { sig: string; status: 'working' | 'done' | 'error'; sent: number; result?: Result; error?: string }
+
+const outName = (file: File, ext: string) => `${file.name.replace(/\.[^.]+$/, '')}-compressed.${ext}`
 
 export default function ImageCompressor() {
-  const [file, setFile] = useState<File | null>(null)
-  const [originalUrl, setOriginalUrl] = useState('')
-  const [format, setFormat] = useState('same')
-  const [quality, setQuality] = useState(75)
-  const [qualityDraft, setQualityDraft] = useState(75)
-  const [maxWidth, setMaxWidth] = useState('original')
-  const [result, setResult] = useState<Result | null>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const limits = useLimits()
+  const [defaults] = useState(() => getSettings().image)
+  const [items, setItems] = useState<Item[]>([])
+  const [jobs, setJobs] = useState<Record<string, Job>>({})
+  const [format, setFormat] = useState<Settings['image']['format']>(defaults.format)
+  const [quality, setQuality] = useState(defaults.quality)
+  const [qualityDraft, setQualityDraft] = useState(defaults.quality)
+  const [maxWidth, setMaxWidth] = useState(defaults.maxWidth)
 
-  function pick(f: File) {
-    if (f.size > MAX_UPLOAD) return toast.error(`That file is ${formatBytes(f.size)}. The limit is 25 MB.`)
-    setFile(f)
-    setOriginalUrl(URL.createObjectURL(f))
-    setResult(null)
-    setError('')
+  function add(files: File[]) {
+    const images = files.filter((f) => accepts(ACCEPT, f))
+    if (images.length < files.length) toast.error('Only JPEG, PNG, WebP and GIF images can be compressed. Other files were skipped.')
+    const max = limits?.image_bytes ?? Infinity // the server checks again either way
+    const fits = images.filter((f) => f.size <= max)
+    const tooBig = images.length - fits.length
+    if (tooBig === 1 && images.length === 1) toast.error(`That file is ${formatBytes(images[0].size)}. The limit is ${formatBytes(max)}.`)
+    else if (tooBig) toast.error(`${tooBig} images are over the ${formatBytes(max)} limit and were skipped.`)
+    setItems((prev) => [...prev, ...fits.map((file) => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file) }))])
+  }
+  useIncomingFiles(add)
+  const drop = useDropTarget(add)
+
+  function remove(id: string) {
+    setItems((prev) => prev.filter((i) => i.id !== id))
+    setJobs((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)))
   }
 
-  // Re-compress whenever the file or a setting changes; abort requests that went stale.
+  // (Re)compress every image that has no result for the current settings, a few at a time.
+  // Adding or removing images restarts the ones in flight; finished ones are kept.
+  const sig = `${format}|${quality}|${maxWidth}`
+  const ids = items.map((i) => i.id).join()
+  const jobsNow = useRef(jobs)
   useEffect(() => {
-    if (!file) return
+    jobsNow.current = jobs
+  })
+  useEffect(() => {
+    const todo = items.filter((i) => {
+      const job = jobsNow.current[i.id]
+      return !(job?.sig === sig && job.status !== 'working')
+    })
+    if (!todo.length) return
     const ctrl = new AbortController()
     const params = new URLSearchParams({ quality: String(quality) })
     if (format !== 'same') params.set('format', format)
     if (maxWidth !== 'original') params.set('max_width', maxWidth)
-    setBusy(true)
-    fetch(`/api/image/compress?${params}`, { method: 'POST', body: file, signal: ctrl.signal })
-      .then(async (res) => {
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({ error: `Server error ${res.status}` }))
-          setError(err.error)
-          setResult(null)
-          return
+    const patch = (id: string, change: Partial<Job>) => setJobs((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...change } } : prev))
+
+    // The old result stays on screen until the new one replaces it.
+    setJobs((prev) => {
+      const next = { ...prev }
+      for (const { id } of todo) next[id] = { sig, status: 'working', sent: 0, result: prev[id]?.result }
+      return next
+    })
+    const queue = [...todo]
+    const worker = async () => {
+      while (!ctrl.signal.aborted) {
+        const item = queue.shift()
+        if (!item) return
+        try {
+          const blob = await upload(`/api/image/compress?${params}`, item.file, {
+            signal: ctrl.signal,
+            onProgress: (sent) => patch(item.id, { sent }),
+          })
+          if (ctrl.signal.aborted) return // finished just as the run was replaced
+          const result = { url: URL.createObjectURL(blob), size: blob.size, ext: EXT[blob.type] ?? 'img', blob }
+          patch(item.id, { status: 'done', result, error: undefined })
+        } catch (e) {
+          if (!isAbort(e)) patch(item.id, { status: 'error', error: (e as Error).message, result: undefined })
         }
-        const blob = await res.blob()
-        setResult({ url: URL.createObjectURL(blob), size: blob.size, ext: EXT[blob.type] ?? 'img' })
-        setError('')
-      })
-      .catch(() => { if (!ctrl.signal.aborted) setError("Couldn't reach the server. Try again.") })
-      .finally(() => { if (!ctrl.signal.aborted) setBusy(false) })
+      }
+    }
+    for (let i = 0; i < PARALLEL; i++) worker()
     return () => ctrl.abort()
-  }, [file, format, quality, maxWidth])
+    // Keyed on the list of ids and the settings only: progress updates must not restart the run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, sig])
 
-  useEffect(() => () => { if (originalUrl) URL.revokeObjectURL(originalUrl) }, [originalUrl])
-  useEffect(() => () => { if (result) URL.revokeObjectURL(result.url) }, [result])
+  // Free object URLs once nothing on screen uses them.
+  const live = useRef(new Set<string>())
+  useEffect(() => {
+    const now = new Set([...items.map((i) => i.url), ...Object.values(jobs).flatMap((j) => (j.result ? [j.result.url] : []))])
+    for (const url of live.current) if (!now.has(url)) URL.revokeObjectURL(url)
+    live.current = now
+  })
+  useEffect(() => () => live.current.forEach((url) => URL.revokeObjectURL(url)), [])
 
+  if (items.length === 0) {
+    return (
+      <Dropzone
+        accept={ACCEPT}
+        multiple
+        title="Drop images here, or click to choose"
+        hint={`JPEG, PNG, WebP or GIF${limits ? `, up to ${formatBytes(limits.image_bytes)} each` : ''}. Add several to compress them all at once.`}
+        onFiles={add}
+      />
+    )
+  }
+
+  const outIsPng = format === 'png' || (format === 'same' && items.every((i) => /png|gif/.test(i.file.type)))
+  const settings = (
+    <FieldGroup>
+      <Field>
+        <FieldLabel>Output format</FieldLabel>
+        <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={format} onValueChange={(v) => v && setFormat(v as typeof format)}>
+          <ToggleGroupItem value="same" className="flex-1">Same</ToggleGroupItem>
+          <ToggleGroupItem value="jpeg" className="flex-1">JPEG</ToggleGroupItem>
+          <ToggleGroupItem value="png" className="flex-1">PNG</ToggleGroupItem>
+          <ToggleGroupItem value="webp" className="flex-1">WebP</ToggleGroupItem>
+        </ToggleGroup>
+        <FieldDescription>WebP is usually the smallest. PNG is lossless.</FieldDescription>
+      </Field>
+      {!outIsPng && (
+        <Field>
+          <div className="flex items-center justify-between">
+            <FieldLabel>Quality</FieldLabel>
+            <span className="text-sm tabular-nums text-muted-foreground">{qualityDraft}</span>
+          </div>
+          <Slider
+            min={1}
+            max={100}
+            step={1}
+            value={[qualityDraft]}
+            onValueChange={([v]) => setQualityDraft(v)}
+            onValueCommit={([v]) => setQuality(v)}
+            aria-label="Quality"
+          />
+          <FieldDescription>70–80 looks the same as the original for most photos.</FieldDescription>
+        </Field>
+      )}
+      <Field>
+        <FieldLabel htmlFor="max-width">Max width</FieldLabel>
+        <Select value={maxWidth} onValueChange={setMaxWidth}>
+          <SelectTrigger id="max-width" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="original">Keep original size</SelectItem>
+            {WIDTHS.map((w) => (
+              <SelectItem key={w} value={w}>{w} px wide</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldDescription>Smaller images never get enlarged.</FieldDescription>
+      </Field>
+    </FieldGroup>
+  )
+  const addButton = (label: string) => (
+    <Button variant="outline" className="w-full" asChild>
+      <label className="cursor-pointer">
+        <Plus />
+        {label}
+        <input
+          type="file"
+          accept={ACCEPT}
+          multiple
+          className="sr-only"
+          onChange={(e) => {
+            add([...(e.target.files ?? [])])
+            e.target.value = ''
+          }}
+        />
+      </label>
+    </Button>
+  )
+  const reset = () => {
+    setItems([])
+    setJobs({})
+  }
+  const dropClass = cn('transition-shadow', drop.over && 'ring-2 ring-primary')
+
+  if (items.length === 1) {
+    const [item] = items
+    return (
+      <Single item={item} job={jobs[item.id]} dropProps={drop.props} dropClass={dropClass} settings={settings}>
+        {addButton('Add more images')}
+        <Button variant="outline" className="w-full" onClick={reset}>
+          <ImagePlus />
+          Choose another image
+        </Button>
+      </Single>
+    )
+  }
+
+  // Batch: totals over the images that are done.
+  const done = items.filter((i) => jobs[i.id]?.status === 'done')
+  const finished = items.filter((i) => jobs[i.id] && jobs[i.id].status !== 'working').length
+  const before = done.reduce((n, i) => n + i.file.size, 0)
+  const after = done.reduce((n, i) => n + jobs[i.id].result!.size, 0)
+  const saved = before ? Math.round((1 - after / before) * 100) : 0
+  const working = finished < items.length
+
+  async function downloadZip() {
+    const files: Record<string, Uint8Array> = {}
+    for (const i of done) {
+      const { blob, ext } = jobs[i.id].result!
+      const name = outName(i.file, ext)
+      let unique = name
+      for (let n = 2; unique in files; n++) unique = name.replace(/(\.[^.]+)$/, ` (${n})$1`)
+      files[unique] = new Uint8Array(await blob.arrayBuffer())
+    }
+    // Images are already compressed, so the ZIP just stores them.
+    const zip = zipSync(files, { level: 0 })
+    const url = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'compressed-images.zip' })
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Card {...drop.props} className={dropClass}>
+        <CardHeader>
+          <CardTitle>Images ({items.length})</CardTitle>
+          <CardDescription aria-live="polite">
+            {working ? `Compressing… ${finished} of ${items.length} done` : `All ${items.length} done`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            <Stat label="Original" value={done.length ? <CountUp value={before} format={formatBytes} /> : '—'} />
+            <Stat label="Compressed" value={done.length ? <CountUp value={after} format={formatBytes} /> : '—'} />
+            <Stat label="Saved" value={done.length ? <CountUp value={saved} format={(n) => `${Math.round(n)}%`} /> : '—'} />
+          </div>
+          <ul className="space-y-2">
+            {items.map((item) => (
+              <Row key={item.id} item={item} job={jobs[item.id]} onRemove={() => remove(item.id)} />
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card className="h-fit">
+        <CardHeader>
+          <CardTitle>Settings</CardTitle>
+          <CardDescription>Applies to every image.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {settings}
+          <div className="space-y-2">
+            <Button className="w-full" disabled={working || !done.length} onClick={downloadZip}>
+              <FileArchive />
+              {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
+            </Button>
+            {addButton('Add images')}
+            <Button variant="outline" className="w-full" onClick={reset}>
+              <RotateCcw />
+              Start over
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+type SingleProps = { item: Item; job?: Job; dropProps: object; dropClass: string; settings: ReactNode; children: ReactNode }
+
+/** One image: before/after slider, sizes, and download. */
+function Single({ item, job, dropProps, dropClass, settings, children }: SingleProps) {
+  const result = job?.result
   const root = useRef<HTMLDivElement>(null)
   // Each new result: the savings badge and download button pop.
   useGSAP(
@@ -76,40 +301,19 @@ export default function ImageCompressor() {
     },
     { dependencies: [result?.url], scope: root },
   )
-
-  if (!file) {
-    return (
-      <Dropzone
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        title="Drop an image here, or click to choose"
-        hint="JPEG, PNG, WebP or GIF, up to 25 MB"
-        onFiles={([f]) => pick(f)}
-      />
-    )
-  }
-
-  const outIsPng = format === 'png' || (format === 'same' && /png|gif/.test(file.type))
-  const saved = result ? Math.round((1 - result.size / file.size) * 100) : 0
-  const downloadName = result ? `${file.name.replace(/\.[^.]+$/, '')}-compressed.${result.ext}` : ''
+  const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
 
   return (
     <div ref={root} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card>
+      <Card {...dropProps} className={dropClass}>
         <CardContent className="space-y-4">
-          <div className="relative">
-            {result ? <Compare before={originalUrl} after={result.url} /> : <img src={originalUrl} alt="Original" className="w-full rounded-lg" />}
-            {busy && (
-              <div className="absolute inset-0 flex animate-in items-center justify-center rounded-lg bg-background/50 fade-in duration-200">
-                <span className="flex items-center gap-2 rounded-full bg-background px-3 py-1.5 text-sm shadow">
-                  <LoaderCircle className="size-4 animate-spin" />
-                  Compressing…
-                </span>
-              </div>
-            )}
+          <div className={cn('transition-opacity', job?.status === 'working' && 'opacity-70')}>
+            {result ? <Compare before={item.url} after={result.url} /> : <img src={item.url} alt="Original" className="w-full rounded-lg" />}
           </div>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" />}
+          {job?.error && <p role="alert" className="text-sm text-destructive">{job.error}</p>}
           <div className="grid grid-cols-3 gap-3">
-            <Stat label="Original" value={<CountUp value={file.size} format={formatBytes} />} />
+            <Stat label="Original" value={<CountUp value={item.file.size} format={formatBytes} />} />
             <Stat label="Compressed" value={result ? <CountUp value={result.size} format={formatBytes} /> : '—'} />
             <div className="rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">Saved</p>
@@ -130,55 +334,11 @@ export default function ImageCompressor() {
           <CardTitle>Settings</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
-          <FieldGroup>
-            <Field>
-              <FieldLabel>Output format</FieldLabel>
-              <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={format} onValueChange={(v) => v && setFormat(v)}>
-                <ToggleGroupItem value="same" className="flex-1">Same</ToggleGroupItem>
-                <ToggleGroupItem value="jpeg" className="flex-1">JPEG</ToggleGroupItem>
-                <ToggleGroupItem value="png" className="flex-1">PNG</ToggleGroupItem>
-                <ToggleGroupItem value="webp" className="flex-1">WebP</ToggleGroupItem>
-              </ToggleGroup>
-              <FieldDescription>WebP is usually the smallest. PNG is lossless.</FieldDescription>
-            </Field>
-            {!outIsPng && (
-              <Field>
-                <div className="flex items-center justify-between">
-                  <FieldLabel>Quality</FieldLabel>
-                  <span className="text-sm tabular-nums text-muted-foreground">{qualityDraft}</span>
-                </div>
-                <Slider
-                  min={1}
-                  max={100}
-                  step={1}
-                  value={[qualityDraft]}
-                  onValueChange={([v]) => setQualityDraft(v)}
-                  onValueCommit={([v]) => setQuality(v)}
-                  aria-label="Quality"
-                />
-                <FieldDescription>70–80 looks the same as the original for most photos.</FieldDescription>
-              </Field>
-            )}
-            <Field>
-              <FieldLabel htmlFor="max-width">Max width</FieldLabel>
-              <Select value={maxWidth} onValueChange={setMaxWidth}>
-                <SelectTrigger id="max-width" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="original">Keep original size</SelectItem>
-                  {WIDTHS.map((w) => (
-                    <SelectItem key={w} value={w}>{w} px wide</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FieldDescription>Smaller images never get enlarged.</FieldDescription>
-            </Field>
-          </FieldGroup>
+          {settings}
           <div className="space-y-2">
             {result ? (
               <Button data-anim="download" className="w-full" asChild>
-                <a href={result.url} download={downloadName}>
+                <a href={result.url} download={outName(item.file, result.ext)}>
                   <Download />
                   Download {result.ext.toUpperCase()}
                 </a>
@@ -189,14 +349,67 @@ export default function ImageCompressor() {
                 Download
               </Button>
             )}
-            <Button variant="outline" className="w-full" onClick={() => setFile(null)}>
-              <ImagePlus />
-              Choose another image
-            </Button>
+            {children}
           </div>
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** One image in a batch: thumbnail, sizes, progress, and its own download. */
+function Row({ item, job, onRemove }: { item: Item; job?: Job; onRemove: () => void }) {
+  const result = job?.result
+  const saved = result ? Math.round((1 - result.size / item.file.size) * 100) : 0
+  const root = useRef<HTMLLIElement>(null)
+  const shown = useRef(result?.url)
+  // Pop the badge when this image's result arrives (not when the row first appears with one).
+  useGSAP(
+    () => {
+      if (result && result.url !== shown.current) gsap.fromTo('[data-anim="saved"]', { scale: 0.8 }, { scale: 1, ease: 'back.out(3)' })
+      shown.current = result?.url
+    },
+    { dependencies: [result?.url], scope: root },
+  )
+
+  return (
+    <li ref={root} className="flex items-center gap-3 rounded-lg border bg-card p-2 pr-1">
+      <img src={item.url} alt="" className="size-10 shrink-0 rounded-md bg-muted object-cover" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-sm font-medium" title={item.file.name}>{item.file.name}</p>
+          {result && saved > 0 && (
+            <Badge data-anim="saved" className="shrink-0 bg-emerald-600 text-white">−{saved}%</Badge>
+          )}
+        </div>
+        {job?.status === 'working' ? (
+          <UploadProgress sent={job.sent} working="Compressing…" />
+        ) : job?.status === 'error' ? (
+          <p role="alert" className="text-xs text-destructive">{job.error}</p>
+        ) : (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {formatBytes(item.file.size)}
+            {result && ` → ${formatBytes(result.size)}${saved <= 0 ? ' (already optimized)' : ''}`}
+          </p>
+        )}
+      </div>
+      <div className="flex shrink-0">
+        {result ? (
+          <Button variant="ghost" size="icon-sm" asChild>
+            <a href={result.url} download={outName(item.file, result.ext)} aria-label={`Download ${item.file.name}`}>
+              <Download />
+            </a>
+          </Button>
+        ) : (
+          <Button variant="ghost" size="icon-sm" disabled aria-label={`Download ${item.file.name}`}>
+            <Download />
+          </Button>
+        )}
+        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.file.name}`} onClick={onRemove}>
+          <X />
+        </Button>
+      </div>
+    </li>
   )
 }
 

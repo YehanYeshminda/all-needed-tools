@@ -14,7 +14,7 @@ use tokio::sync::Semaphore;
 // ponytail: fixed 4 concurrent merges (each holds every input parsed in memory); tune to the deploy box.
 static JOBS: Semaphore = Semaphore::const_new(4);
 pub const MAX_TOTAL_BYTES: usize = 50 * 1024 * 1024;
-const MAX_FILES: usize = 30;
+pub const MAX_FILES: usize = 30;
 
 fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()

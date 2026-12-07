@@ -1,25 +1,47 @@
 import { Check, Copy, Eraser, LoaderCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { ApiError, upload, useLimits } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
+import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
+import { getSettings } from '@/lib/settings'
+import { cn, formatBytes } from '@/lib/utils'
+
+export const ACCEPT = '.json,application/json'
 
 type JsonError = { message: string; line?: number; column?: number }
 
 export default function JsonFormatter() {
   const [input, setInput] = useState('')
   const [output, setOutput] = useState('')
-  const [indent, setIndent] = useState('2')
+  const [indent, setIndent] = useState(() => getSettings().json.indent as string)
   const [error, setError] = useState<JsonError | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState<number | null>(null) // upload progress while formatting
+  const busy = sent !== null
+  const limits = useLimits()
   const [copied, setCopied] = useState(false)
   // Bumped on every attempt so repeating the same error or success still animates.
   const [attempt, setAttempt] = useState({ n: 0, ok: false })
   const root = useRef<HTMLDivElement>(null)
+
+  // A .json file dropped here, or anywhere in the app, opens in the input.
+  const open = async ([file]: File[]) => {
+    if (limits && file.size > limits.json_bytes) {
+      setError({ message: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.json_bytes)}.` })
+      return setAttempt((a) => ({ n: a.n + 1, ok: false }))
+    }
+    setInput(await file.text())
+    setOutput('')
+    setError(null)
+  }
+  useIncomingFiles(open)
+  const drop = useDropTarget(open)
 
   useGSAP(
     () => {
@@ -50,25 +72,24 @@ export default function JsonFormatter() {
       setError({ message: 'Paste some JSON into the input first.' })
       return setAttempt((a) => ({ n: a.n + 1, ok: false }))
     }
-    setBusy(true)
+    const body = new Blob([input])
+    if (limits && body.size > limits.json_bytes) {
+      setError({ message: `That's ${formatBytes(body.size)} of JSON. The limit is ${formatBytes(limits.json_bytes)}.` })
+      return setAttempt((a) => ({ n: a.n + 1, ok: false }))
+    }
+    setSent(0)
     try {
-      const res = await fetch(`/api/json/format?indent=${spaces}`, { method: 'POST', body: input })
-      if (res.ok) {
-        setOutput(await res.text())
-        setError(null)
-        setAttempt((a) => ({ n: a.n + 1, ok: true }))
-        return
-      }
-      const err = await res.json().catch(() => ({ error: `Server error ${res.status}` }))
+      setOutput(await (await upload(`/api/json/format?indent=${spaces}`, body, { onProgress: setSent })).text())
+      setError(null)
+      setAttempt((a) => ({ n: a.n + 1, ok: true }))
+    } catch (e) {
+      const { line, column } = e instanceof ApiError ? (e.body as { line?: number; column?: number }) : {}
       // serde_json puts the location in the message too; we show it separately.
-      setError({ message: String(err.error).replace(/ at line \d+ column \d+$/, ''), line: err.line, column: err.column })
-      setOutput('')
-      setAttempt((a) => ({ n: a.n + 1, ok: false }))
-    } catch {
-      setError({ message: "Couldn't reach the server. Check your connection and try again." })
+      setError({ message: (e as Error).message.replace(/ at line \d+ column \d+$/, ''), line, column })
+      if (e instanceof ApiError) setOutput('')
       setAttempt((a) => ({ n: a.n + 1, ok: false }))
     } finally {
-      setBusy(false)
+      setSent(null)
     }
   }
 
@@ -77,7 +98,7 @@ export default function JsonFormatter() {
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => run(Number(indent))} disabled={busy}>
           {busy && <LoaderCircle className="animate-spin" />}
-          Format
+          {busy ? 'Formatting…' : 'Format'}
         </Button>
         <Button variant="outline" onClick={() => run(0)} disabled={busy}>
           Minify
@@ -118,9 +139,10 @@ export default function JsonFormatter() {
           </div>
           <Textarea
             id="json-input"
+            {...drop.props}
             spellCheck={false}
-            placeholder='{"name": "Ada", "skills": ["math", "code"]}'
-            className="field-sizing-fixed h-[60vh] resize-none font-mono text-sm"
+            placeholder='Paste JSON or drop a .json file, e.g. {"name": "Ada", "skills": ["math", "code"]}'
+            className={cn('field-sizing-fixed h-[60vh] resize-none font-mono text-sm', drop.over && 'ring-2 ring-primary')}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -128,7 +150,8 @@ export default function JsonFormatter() {
             }}
           />
         </div>
-        <div className="space-y-2">
+        <div className="relative space-y-2">
+          {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-12 z-10 rounded-md border bg-background/90 p-2 shadow-sm" />}
           <div className="flex h-8 items-center justify-between">
             <Label htmlFor="json-output">Output</Label>
             <Button

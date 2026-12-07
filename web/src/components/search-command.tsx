@@ -1,15 +1,31 @@
-import { Search } from 'lucide-react'
+import { Search, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { navigate } from '@/lib/router'
-import { toolsByCategory } from '@/tools'
+import { useSettings } from '@/lib/settings'
+import { tools, toolsByCategory, type Tool } from '@/tools'
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
 
 export function SearchCommand() {
   const [open, setOpen] = useState(false)
+  const recent = useSettings().recent.map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined)
+  const go = (path: string) => {
+    setOpen(false)
+    navigate(path)
+  }
+  const item = (t: Tool, group: string) => (
+    // cmdk needs unique values, so the group is part of it.
+    <CommandItem key={t.path} value={`${group} ${t.name} ${t.keywords}`} data-cat={t.category} onSelect={() => go(t.path)}>
+      <t.icon className="text-(--cat)!" />
+      <div className="flex flex-col">
+        <span>{t.name}</span>
+        <span className="text-xs text-muted-foreground">{t.description}</span>
+      </div>
+    </CommandItem>
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -39,26 +55,18 @@ export function SearchCommand() {
           <CommandInput placeholder="What do you want to do?" />
           <CommandList>
             <CommandEmpty>No tools match that yet.</CommandEmpty>
+            {recent.length > 0 && <CommandGroup heading="Recent">{recent.slice(0, 3).map((t) => item(t, 'recent'))}</CommandGroup>}
             {toolsByCategory.map(({ category, tools }) => (
               <CommandGroup key={category} heading={category}>
-                {tools.map((t) => (
-                  <CommandItem
-                    key={t.path}
-                    value={`${t.name} ${t.keywords}`}
-                    onSelect={() => {
-                      setOpen(false)
-                      navigate(t.path)
-                    }}
-                  >
-                    <t.icon />
-                    <div className="flex flex-col">
-                      <span>{t.name}</span>
-                      <span className="text-xs text-muted-foreground">{t.description}</span>
-                    </div>
-                  </CommandItem>
-                ))}
+                {tools.map((t) => item(t, category))}
               </CommandGroup>
             ))}
+            <CommandGroup heading="App">
+              <CommandItem value="settings preferences theme accent color motion defaults" onSelect={() => go('/settings')}>
+                <Settings />
+                Settings
+              </CommandItem>
+            </CommandGroup>
           </CommandList>
         </Command>
       </CommandDialog>

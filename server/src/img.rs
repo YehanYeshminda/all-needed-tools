@@ -19,6 +19,7 @@ use tokio::sync::Semaphore;
 // ponytail: fixed 4 concurrent jobs × ≤256 MB decoded each bounds memory; tune to the deploy box's CPU/RAM.
 static JOBS: Semaphore = Semaphore::const_new(4);
 const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]

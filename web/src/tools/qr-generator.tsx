@@ -6,15 +6,18 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { gsap, MOTION_OK, useGSAP } from '@/lib/gsap'
+import { OFFLINE, statusMessage } from '@/lib/api'
+import { gsap, reducedMotion, useGSAP } from '@/lib/gsap'
+import { getSettings } from '@/lib/settings'
 
 type Format = 'png' | 'svg'
 
 export default function QrGenerator() {
+  const [defaults] = useState(() => getSettings().qr)
   const [text, setText] = useState('')
-  const [format, setFormat] = useState<Format>('png')
-  const [size, setSize] = useState('512')
-  const [ecc, setEcc] = useState('M')
+  const [format, setFormat] = useState<Format>(defaults.format)
+  const [size, setSize] = useState(defaults.size)
+  const [ecc, setEcc] = useState<string>(defaults.ecc)
   const [qr, setQr] = useState<{ url: string; ext: Format } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -38,7 +41,7 @@ export default function QrGenerator() {
           signal: ctrl.signal,
         })
         if (!res.ok) {
-          const err = await res.json().catch(() => ({ error: `Server error ${res.status}` }))
+          const err = await res.json().catch(() => ({ error: statusMessage(res.status) }))
           setError(err.error)
           setQr(null)
         } else {
@@ -46,7 +49,7 @@ export default function QrGenerator() {
           setError('')
         }
       } catch {
-        if (!ctrl.signal.aborted) setError("Couldn't reach the server. Try again.")
+        if (!ctrl.signal.aborted) setError(OFFLINE)
       } finally {
         if (!ctrl.signal.aborted) setBusy(false)
       }
@@ -79,9 +82,7 @@ export default function QrGenerator() {
   // Empty state: the placeholder icon floats.
   useGSAP(
     () => {
-      gsap.matchMedia().add(MOTION_OK, () => {
-        gsap.to('[data-anim="float"]', { y: -6, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
-      })
+      if (!reducedMotion()) gsap.to('[data-anim="float"]', { y: -6, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
     },
     { dependencies: [!!qr], scope: preview, revertOnUpdate: true },
   )
@@ -154,8 +155,11 @@ export default function QrGenerator() {
               </div>
             )}
             {busy && (
-              <div className="absolute inset-0 flex animate-in items-center justify-center bg-white/60 fade-in duration-200">
-                <LoaderCircle className="size-6 animate-spin text-neutral-600" />
+              <div role="status" className="absolute inset-0 flex animate-in items-center justify-center bg-white/60 fade-in duration-200">
+                <span className="flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm text-neutral-700 shadow">
+                  <LoaderCircle className="size-4 animate-spin" />
+                  Generating…
+                </span>
               </div>
             )}
           </div>
