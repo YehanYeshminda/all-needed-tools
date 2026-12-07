@@ -1,12 +1,18 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-// The app's page language: big tight titles, mono labels, hairline rules instead of cards.
+// The app's page language (the "poster" look): heavy wide uppercase titles, mono labels, ink rules, flat colour blocks.
 
 /** Small uppercase mono label, used above sections and figures. */
-export const eyebrow = 'font-mono text-xs tracking-[0.2em] text-muted-foreground uppercase'
+export const eyebrow = 'font-mono text-xs tracking-[0.08em] uppercase'
 
-type PageHeaderProps = Omit<ComponentProps<'header'>, 'title'> & {
+/** Heavy, wide, uppercase: the poster display face. Add a size. */
+export const display = 'font-black font-stretch-125% uppercase'
+
+/** Side padding shared by full-width sections, matching the top bar. */
+export const gutter = 'px-4 md:px-8 xl:px-12'
+
+type BandProps = Omit<ComponentProps<'section'>, 'title'> & {
   kicker: ReactNode
   title: string
   description: string
@@ -14,17 +20,26 @@ type PageHeaderProps = Omit<ComponentProps<'header'>, 'title'> & {
   action?: ReactNode
 }
 
-export function PageHeader({ kicker, title, description, meta, action, className, ...props }: PageHeaderProps) {
+/**
+ * A page's full-width header block, in its category's colour (data-cat) or ink.
+ * Children go along its bottom edge (the tool tabs on narrow screens).
+ */
+export function Band({ kicker, title, description, meta, action, children, className, ...props }: BandProps) {
   return (
-    <header className={cn('mb-8 flex items-start justify-between gap-4 border-b border-foreground pb-5', className)} {...props}>
-      <div className="min-w-0 space-y-2.5">
-        <p className={cn(eyebrow, 'flex items-center gap-2')}>{kicker}</p>
-        <h1 className="text-[clamp(2rem,4.5vw,3rem)] leading-[0.95] font-semibold tracking-[-0.04em]">{title}</h1>
-        <p className="max-w-2xl text-pretty text-muted-foreground">{description}</p>
-        {meta && <p className="font-mono text-xs text-muted-foreground">{meta}</p>}
+    <section className={cn('bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))]', className)} {...props}>
+      <div className={cn(gutter, 'flex items-start justify-between gap-5 pt-7 pb-6')}>
+        <div className="min-w-0 space-y-3">
+          <p className={cn(eyebrow, 'flex items-center gap-2')}>{kicker}</p>
+          <h1 className={cn(display, 'text-[clamp(2rem,5vw,4.5rem)] leading-[0.9] tracking-[-0.03em] text-balance')}>{title}</h1>
+          <p className="max-w-3xl text-pretty md:text-[1.05rem]">
+            {description}
+            {meta && <span className="ml-2 font-mono text-xs whitespace-nowrap uppercase">{meta}</span>}
+          </p>
+        </div>
+        {action}
       </div>
-      {action}
-    </header>
+      {children}
+    </section>
   )
 }
 
@@ -32,7 +47,7 @@ export function PageHeader({ kicker, title, description, meta, action, className
 export function Panel({ label, aside, className, children, ...props }: Omit<ComponentProps<'section'>, 'title'> & { label: ReactNode; aside?: ReactNode }) {
   return (
     <section className={cn('space-y-5', className)} {...props}>
-      <header className="flex min-h-9 items-center justify-between gap-3 border-b pb-2">
+      <header className="flex min-h-9 items-center justify-between gap-3 border-b-2 border-foreground pb-2">
         <h2 className={eyebrow}>{label}</h2>
         {aside}
       </header>

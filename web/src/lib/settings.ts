@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // Everything the user can change, saved in this browser only. The theme itself is saved by next-themes.
-export const ACCENTS = ['violet', 'blue', 'emerald', 'orange', 'rose', 'neutral'] as const
+export const ACCENTS = ['neutral', 'violet', 'blue', 'emerald', 'orange', 'rose'] as const
 
 export type Settings = {
   accent: (typeof ACCENTS)[number]
@@ -16,7 +16,7 @@ export type Settings = {
 }
 
 export const DEFAULTS: Settings = {
-  accent: 'violet',
+  accent: 'neutral',
   motion: 'system',
   image: { format: 'same', quality: 75, maxWidth: 'original' },
   qr: { format: 'png', size: '512', ecc: 'M' },

@@ -2,7 +2,6 @@ import { ArrowRight, FileUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { accepts, openWithFiles } from '@/lib/incoming-files'
-import { spotlight } from '@/lib/utils'
 import { tools } from '@/tools'
 
 let show: (files: File[]) => void = () => {}
@@ -60,12 +59,12 @@ export function FileDrop() {
     <>
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 flex animate-in items-center justify-center bg-background/70 p-6 backdrop-blur-sm fade-in duration-150">
-          <div className="drop-border relative flex flex-col items-center gap-4 rounded-2xl border bg-background px-14 py-12 text-center shadow-xl" data-over>
-            <div className="flex size-12 items-center justify-center rounded-xl border text-primary shadow-sm">
+          <div className="flex flex-col items-center gap-4 border-2 border-foreground bg-background px-14 py-12 text-center">
+            <div className="flex size-12 items-center justify-center bg-foreground text-background">
               <FileUp className="size-5" />
             </div>
-            <p className="text-2xl font-semibold tracking-tight">Drop to find the right tool</p>
-            <p className="font-mono text-xs text-muted-foreground">{tools.filter((t) => t.accept).map((t) => t.formats).join(' · ')}</p>
+            <p className="text-3xl leading-none font-black uppercase font-stretch-125%">Drop to find the right tool</p>
+            <p className="font-mono text-xs uppercase">{tools.filter((t) => t.accept).map((t) => t.formats).join(' · ')}</p>
           </div>
         </div>
       )}
@@ -80,24 +79,23 @@ export function FileDrop() {
               <button
                 key={tool.path}
                 data-cat={tool.category}
-                onPointerMove={spotlight}
                 onClick={() => {
                   setFiles(null)
                   openWithFiles(tool.path, fits)
                 }}
-                className="spotlight group flex items-center gap-3 rounded-lg border p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group flex items-center gap-3 border-2 border-foreground p-3 text-left outline-none hover:bg-muted focus-visible:bg-muted"
               >
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-(--cat)/12 text-(--cat)">
+                <div className="flex size-10 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg)">
                   <tool.icon className="size-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{tool.name}</p>
+                  <p className="font-bold">{tool.name}</p>
                   <p className="text-sm text-muted-foreground">
                     {fits.length < all.length ? `${fits.length} of ${all.length} files. ` : ''}
                     {tool.description}
                   </p>
                 </div>
-                <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" />
               </button>
             ))}
           </div>

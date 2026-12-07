@@ -278,7 +278,8 @@ export default function ImageCompressor() {
   )
 }
 
-const savedColor = 'text-emerald-600 dark:text-emerald-400'
+// A green poster chip, like the Developer category block.
+const savedColor = 'bg-[#19c37d] px-1.5 py-0.5 font-bold text-[#111]'
 
 // The preview is as big as fits on screen under the page header, never taller.
 const PREVIEW_HEIGHT = 'max(16rem, 100svh - 23rem)'

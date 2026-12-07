@@ -18,7 +18,7 @@ export function PinButton({ tool, className }: { tool: Tool; className?: string 
   const label = pinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`
   return (
     <Button ref={ref} variant="ghost" size="icon-sm" aria-pressed={pinned} aria-label={label} title={label} onClick={toggle} className={className}>
-      <Star className={cn(pinned ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
+      <Star className={cn(pinned && 'fill-current')} />
     </Button>
   )
 }

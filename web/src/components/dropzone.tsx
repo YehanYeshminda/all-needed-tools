@@ -57,24 +57,25 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
         take(e.dataTransfer.files)
       }}
       className={cn(
-        'drop-border relative flex min-h-80 cursor-pointer flex-col items-center justify-center gap-6 rounded-xl border bg-muted/20 p-10 text-center transition-colors duration-300',
-        'hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring',
-        over && 'bg-muted',
+        'relative flex min-h-80 cursor-pointer flex-col items-center justify-center gap-6 border-2 border-foreground p-10 text-center transition-colors duration-200',
+        'hover:bg-muted focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-foreground',
+        // Dragging over: the zone fills with the tool's category colour.
+        over && 'bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))] hover:bg-[var(--cat,var(--foreground))]',
       )}
     >
       <div data-anim="float" className="relative">
-        <span data-anim="ring" className="invisible absolute -inset-3 rounded-2xl border border-primary/30" />
-        <span data-anim="ring" className="invisible absolute -inset-6 rounded-3xl border border-primary/15" />
-        <div data-anim="icon" className="relative flex size-12 items-center justify-center rounded-xl border bg-background text-primary shadow-sm">
+        <span data-anim="ring" className="invisible absolute -inset-3 border-2 border-current/40" />
+        <span data-anim="ring" className="invisible absolute -inset-6 border-2 border-current/20" />
+        <div data-anim="icon" className="relative flex size-12 items-center justify-center border-2 border-foreground bg-background text-foreground">
           <Upload className="size-5" />
         </div>
       </div>
       <div className="space-y-2">
-        <p className="text-2xl font-semibold tracking-tight">{over ? 'Drop to add' : title}</p>
-        <p className="max-w-md text-sm text-pretty text-muted-foreground">{hint}</p>
+        <p className="text-2xl font-black uppercase font-stretch-125%">{over ? 'Drop to add' : title}</p>
+        <p className="max-w-md text-sm text-pretty">{hint}</p>
       </div>
       {/* The whole zone is the click target; this just makes that obvious. */}
-      <span aria-hidden className={buttonVariants({ variant: 'outline' })}>
+      <span aria-hidden className={cn(buttonVariants({ variant: 'outline' }), 'border-2 font-bold')}>
         Browse files
       </span>
       <input

@@ -39,9 +39,9 @@ export function SettingsPage() {
                 // Each swatch sets its own data-accent, so it shows that accent's color via bg-primary.
                 data-accent={a === 'neutral' ? undefined : a}
                 className={cn(
-                  'flex size-8 items-center justify-center rounded-full text-primary-foreground ring-offset-2 ring-offset-background transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex size-9 items-center justify-center text-primary-foreground ring-offset-2 ring-offset-background transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   a === 'neutral' ? 'bg-foreground text-background' : 'bg-primary',
-                  s.accent === a && 'ring-2 ring-foreground/60',
+                  s.accent === a && 'ring-2 ring-foreground',
                 )}
               >
                 {s.accent === a && <Check className="size-4" />}

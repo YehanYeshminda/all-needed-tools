@@ -2,7 +2,6 @@ import { LayoutList, Search, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
 import { tools, toolsByCategory, type Tool } from '@/tools'
@@ -19,7 +18,9 @@ export function SearchCommand() {
   const item = (t: Tool, group: string) => (
     // cmdk needs unique values, so the group is part of it.
     <CommandItem key={t.path} value={`${group} ${t.name} ${t.keywords}`} data-cat={t.category} onSelect={() => go(t.path)}>
-      <t.icon className="text-(--cat)!" />
+      <span className="flex size-8 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg)">
+        <t.icon className="text-current!" />
+      </span>
       <div className="flex flex-col">
         <span>{t.name}</span>
         <span className="text-xs text-muted-foreground">{t.description}</span>
@@ -43,17 +44,14 @@ export function SearchCommand() {
       <Button
         variant="outline"
         aria-label="Search tools"
-        className="size-9 px-0 font-normal text-muted-foreground md:w-52 md:justify-between md:px-3"
+        className="size-9 border-2 px-0 font-semibold md:w-auto md:gap-4 md:px-3.5"
         onClick={() => setOpen(true)}
       >
         <span className="flex items-center gap-2">
           <Search />
-          <span className="hidden md:inline">Search tools…</span>
+          <span className="hidden md:inline">Search</span>
         </span>
-        <KbdGroup className="hidden md:inline-flex">
-          <Kbd>{MOD}</Kbd>
-          <Kbd>K</Kbd>
-        </KbdGroup>
+        <span className="hidden font-mono text-xs text-muted-foreground uppercase md:inline">{MOD} K</span>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search tools" description="Find a tool by name or what it does">
         <Command>

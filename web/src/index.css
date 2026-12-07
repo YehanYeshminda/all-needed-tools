@@ -1,15 +1,16 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
-    --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+    --font-sans: 'Archivo Variable', sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -44,50 +45,50 @@
 
 :root {
     --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
+    --foreground: oklch(0.18 0 0);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
+    --card-foreground: oklch(0.18 0 0);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --popover-foreground: oklch(0.18 0 0);
+    --primary: oklch(0.18 0 0);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.95 0 0);
+    --secondary-foreground: oklch(0.18 0 0);
+    --muted: oklch(0.95 0 0);
+    --muted-foreground: oklch(0.43 0 0);
+    --accent: oklch(0.95 0 0);
+    --accent-foreground: oklch(0.18 0 0);
+    --destructive: oklch(0.55 0.22 27);
+    --border: oklch(0.18 0 0);
+    --input: oklch(0.18 0 0);
+    --ring: oklch(0.18 0 0);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
+    --radius: 0rem;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --background: oklch(0.16 0 0);
+    --foreground: oklch(0.97 0 0);
+    --card: oklch(0.16 0 0);
+    --card-foreground: oklch(0.97 0 0);
+    --popover: oklch(0.2 0 0);
+    --popover-foreground: oklch(0.97 0 0);
+    --primary: oklch(0.97 0 0);
+    --primary-foreground: oklch(0.16 0 0);
+    --secondary: oklch(0.24 0 0);
+    --secondary-foreground: oklch(0.97 0 0);
+    --muted: oklch(0.24 0 0);
+    --muted-foreground: oklch(0.74 0 0);
+    --accent: oklch(0.24 0 0);
+    --accent-foreground: oklch(0.97 0 0);
+    --destructive: oklch(0.7 0.19 22);
+    --border: oklch(0.97 0 0);
+    --input: oklch(0.97 0 0);
+    --ring: oklch(0.97 0 0);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -110,56 +111,11 @@
 [data-accent="rose"] { --brand: oklch(0.586 0.253 17.585); }
 .dark[data-accent="rose"] { --brand: oklch(0.645 0.246 16.439); }
 
-/* Category colors: put data-cat="<category>" on an element, then use text-(--cat), bg-(--cat)/10 etc. */
-[data-cat="Images"] { --cat: oklch(0.588 0.158 241.966); }
-[data-cat="Documents"] { --cat: oklch(0.646 0.222 41.116); }
-[data-cat="Developer"] { --cat: oklch(0.596 0.145 163.225); }
-.dark [data-cat="Images"] { --cat: oklch(0.746 0.16 232.661); }
-.dark [data-cat="Documents"] { --cat: oklch(0.75 0.183 55.934); }
-.dark [data-cat="Developer"] { --cat: oklch(0.765 0.177 163.223); }
-
-/* Cursor spotlight: a soft glow and a lit border that follow the pointer (--x/--y set by spotlight() in utils). */
-@property --spot { syntax: "<percentage>"; initial-value: 0%; inherits: false; }
-.spotlight {
-    --glow: var(--cat, var(--primary));
-    position: relative;
-    background-image: radial-gradient(420px circle at var(--x, 50%) var(--y, 50%), color-mix(in oklab, var(--glow) var(--spot), transparent), transparent 45%);
-    transition: --spot 0.3s, translate 0.3s, box-shadow 0.3s; /* Tailwind transition-* classes would be overridden here */
-}
-.spotlight::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    padding: 1px;
-    border-radius: inherit;
-    pointer-events: none;
-    background: radial-gradient(260px circle at var(--x, 50%) var(--y, 50%), var(--glow), transparent 60%);
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    opacity: 0;
-    transition: opacity 0.3s;
-}
-.spotlight:hover { --spot: 14%; }
-.dark .spotlight:hover { --spot: 18%; }
-.spotlight:hover::after { opacity: 1; }
-
-/* Drop zone: accent arcs travel around the dashed border; brighter on hover and while dragging over. */
-@property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
-@keyframes border-spin { to { --angle: 360deg; } }
-.drop-border::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    padding: 1.5px;
-    border-radius: inherit;
-    pointer-events: none;
-    background: conic-gradient(from var(--angle), transparent 0 10%, var(--primary) 25%, transparent 40% 60%, var(--primary) 75%, transparent 90%);
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    animation: border-spin 6s linear infinite;
-    opacity: 0.45;
-    transition: opacity 0.3s;
-}
-.drop-border:hover::before, .drop-border[data-over]::before { opacity: 1; }
-.reduce-motion .drop-border::before { animation: none; }
+/* Category colors: put data-cat="<category>" on an element, then use bg-(--cat) with text-(--cat-fg) on top.
+   They are poster blocks, too light (orange, green) for small text on white. */
+[data-cat="Images"] { --cat: #2b4eff; --cat-fg: #fff; }
+[data-cat="Documents"] { --cat: #ff6b2c; --cat-fg: #111; }
+[data-cat="Developer"] { --cat: #19c37d; --cat-fg: #111; }
 
 @layer base {
   * {

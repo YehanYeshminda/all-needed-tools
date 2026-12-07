@@ -1,6 +1,7 @@
-import { Moon, Settings, Sun, Wrench } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useRef } from 'react'
+import { display, gutter } from '@/components/editorial'
 import { SearchCommand } from '@/components/search-command'
 import { Button } from '@/components/ui/button'
 import { checkHealth, useHealth, type Health } from '@/lib/api'
@@ -9,41 +10,31 @@ import { Link, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { APP_NAME, tools } from '@/tools'
 
-/** Wordmark, Tools, search, server status, settings, theme. The tools section adds its own sidebar. */
+const navLink =
+  'underline-offset-[6px] decoration-2 outline-none hover:underline focus-visible:underline data-active:underline'
+
+/** Wordmark, Tools, Settings, search, server status, theme. The tools section adds its own sidebar. */
 export function TopBar() {
   const path = usePath()
   const inTools = path === '/tools' || tools.some((t) => t.path === path)
 
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
-      <div className="flex h-14 w-full items-center gap-1 px-4 md:px-8 xl:px-12">
-        <Link
-          href="/"
-          className="mr-2 flex items-center gap-2.5 rounded-md font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Wrench className="size-3.5" />
-          </span>
-          <span className="hidden sm:inline">{APP_NAME}</span>
+    <header className="sticky top-0 z-30 border-b-2 border-foreground bg-background">
+      <div className={cn(gutter, 'flex h-[62px] items-center gap-4 md:gap-7')}>
+        <Link href="/" className={cn(display, 'text-base tracking-[-0.01em] whitespace-nowrap outline-none focus-visible:underline sm:text-lg')}>
+          {APP_NAME}
         </Link>
-        <nav aria-label="Main" className="flex h-full items-center">
-          <Link
-            href="/tools"
-            aria-current={path === '/tools' ? 'page' : undefined}
-            data-active={inTools || undefined}
-            className="relative flex h-full items-center px-3 text-sm text-muted-foreground transition-colors outline-none after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-primary after:opacity-0 after:transition-opacity hover:text-foreground focus-visible:text-foreground data-active:text-foreground data-active:after:opacity-100"
-          >
+        <nav aria-label="Main" className="flex items-center gap-4 text-sm font-semibold md:gap-5">
+          <Link href="/tools" aria-current={path === '/tools' ? 'page' : undefined} data-active={inTools || undefined} className={navLink}>
             Tools
           </Link>
+          <Link href="/settings" aria-current={path === '/settings' ? 'page' : undefined} data-active={path === '/settings' || undefined} className={navLink}>
+            Settings
+          </Link>
         </nav>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-2 md:gap-4">
           <SearchCommand />
           <ServerStatus />
-          <Button variant="ghost" size="icon" asChild>
-            <Link href="/settings" aria-label="Settings" aria-current={path === '/settings' ? 'page' : undefined} className="aria-[current=page]:bg-muted">
-              <Settings />
-            </Link>
-          </Button>
           <ThemeToggle />
         </div>
       </div>
@@ -60,7 +51,7 @@ function ServerStatus() {
       onClick={checkHealth}
       aria-label={`${label}. Check again`}
       title={health?.ok ? `Server online · v${health.version}. Click to check again.` : `${label}. Click to check again.`}
-      className="hidden h-9 items-center gap-1 rounded-md px-2 font-mono text-xs text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:flex"
+      className="hidden h-9 items-center gap-2 px-1 font-mono text-xs uppercase outline-none hover:underline focus-visible:underline sm:flex"
     >
       <StatusDot health={health} />
       <span role="status">{!health ? '…' : health.ok ? `${health.ms} ms` : 'offline'}</span>
@@ -69,16 +60,7 @@ function ServerStatus() {
 }
 
 export function StatusDot({ health }: { health: Health | null }) {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center">
-      <span
-        className={cn(
-          'size-2 rounded-full',
-          !health ? 'bg-muted-foreground/50' : health.ok ? 'bg-emerald-500 shadow-[0_0_6px_rgb(16_185_129/0.7)]' : 'bg-red-500',
-        )}
-      />
-    </span>
-  )
+  return <span className={cn('size-2 shrink-0', !health ? 'bg-muted-foreground/50' : health.ok ? 'bg-[#19c37d]' : 'bg-destructive')} />
 }
 
 function ThemeToggle() {
