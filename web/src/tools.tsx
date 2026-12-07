@@ -1,5 +1,7 @@
 import { Braces, Files, ImageDown, QrCode, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
+import type { Limits } from '@/lib/api'
+import { formatBytes } from '@/lib/utils'
 import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
@@ -20,6 +22,10 @@ export type Tool = {
   keywords: string
   /** Files this tool opens, as an <input accept> string. Files dropped anywhere in the app are offered to matching tools. */
   accept?: string
+  /** What it takes, shown on the home page. */
+  formats: string
+  /** Its upload limit in words, from the server's /api/config. */
+  limit?: (l: Limits) => string
   page: ComponentType
 }
 
@@ -33,6 +39,8 @@ export const tools: Tool[] = [
     category: 'Images',
     keywords: 'compress optimize shrink reduce resize jpg jpeg png webp photo batch zip',
     accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => `${formatBytes(l.image_bytes)} each`,
     page: ImageCompressor,
   },
   {
@@ -42,6 +50,7 @@ export const tools: Tool[] = [
     icon: QrCode,
     category: 'Images',
     keywords: 'qr barcode link url',
+    formats: 'Text, links',
     page: QrGenerator,
   },
   {
@@ -52,6 +61,8 @@ export const tools: Tool[] = [
     category: 'Documents',
     keywords: 'pdf combine join merge append documents',
     accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => `${l.pdf_max_files} files, ${formatBytes(l.pdf_total_bytes)}`,
     page: PdfMerger,
   },
   {
@@ -62,6 +73,8 @@ export const tools: Tool[] = [
     category: 'Developer',
     keywords: 'json beautify prettify validate minify lint',
     accept: JSON_FILES,
+    formats: 'JSON',
+    limit: (l) => formatBytes(l.json_bytes),
     page: JsonFormatter,
   },
 ]

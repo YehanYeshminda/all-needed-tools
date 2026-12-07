@@ -63,12 +63,47 @@ export function loadLimits() {
 }
 loadLimits()
 
+const subscribeLimits = (cb: () => void) => {
+  listeners.add(cb)
+  return () => void listeners.delete(cb)
+}
 /** Upload limits exactly as the server enforces them; null until the server has answered. */
-export const useLimits = () =>
-  useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb)
-      return () => void listeners.delete(cb)
-    },
-    () => limits,
-  )
+export const useLimits = () => useSyncExternalStore(subscribeLimits, () => limits)
+
+export type Health = { ok: boolean; ms?: number; version?: string; uptimeSecs?: number }
+
+let health: Health | null = null
+let poll: ReturnType<typeof setInterval> | undefined
+const healthListeners = new Set<() => void>()
+
+/** Asks the server how it is, and tells everything showing the status. */
+export async function checkHealth() {
+  const start = performance.now()
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' })
+    const body = await res.json()
+    health = { ok: res.ok, ms: Math.round(performance.now() - start), version: body.version, uptimeSecs: body.uptime_secs }
+    if (res.ok) loadLimits() // in case the server was down when the app loaded
+  } catch {
+    health = { ok: false }
+  }
+  healthListeners.forEach((l) => l())
+}
+
+// One shared poll (every 30 s and on window focus) while anything on screen shows the status.
+const subscribeHealth = (cb: () => void) => {
+  healthListeners.add(cb)
+  if (healthListeners.size === 1) {
+    checkHealth()
+    poll = setInterval(checkHealth, 30_000)
+    addEventListener('focus', checkHealth)
+  }
+  return () => {
+    healthListeners.delete(cb)
+    if (healthListeners.size) return
+    clearInterval(poll)
+    removeEventListener('focus', checkHealth)
+  }
+}
+/** Live server status; null until the first check answers. */
+export const useHealth = () => useSyncExternalStore(subscribeHealth, () => health)

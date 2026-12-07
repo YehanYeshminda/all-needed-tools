@@ -1,5 +1,4 @@
 import { Settings, Wrench } from 'lucide-react'
-import { useEffect, useState } from 'react'
 import {
   Sidebar,
   SidebarContent,
@@ -13,7 +12,7 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { loadLimits } from '@/lib/api'
+import { checkHealth, useHealth, type Health } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
 import { Link, usePath } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
@@ -104,52 +103,33 @@ export function AppSidebar() {
   )
 }
 
-type Health = { ok: boolean; ms?: number; version?: string }
-
-/** Live server status: checked every 30 s, when the window regains focus, or on click. */
+/** Live server status. Click to check again. */
 function ApiStatus() {
-  const [health, setHealth] = useState<Health | null>(null)
-
-  async function check() {
-    const start = performance.now()
-    try {
-      const res = await fetch('/api/health', { cache: 'no-store' })
-      const body = await res.json()
-      setHealth({ ok: res.ok, ms: Math.round(performance.now() - start), version: body.version })
-      if (res.ok) loadLimits() // in case the server was down when the app loaded
-    } catch {
-      setHealth({ ok: false })
-    }
-  }
-
-  useEffect(() => {
-    check()
-    const timer = setInterval(check, 30_000)
-    addEventListener('focus', check)
-    return () => {
-      clearInterval(timer)
-      removeEventListener('focus', check)
-    }
-  }, [])
-
+  const health = useHealth()
   const label = !health ? 'Checking server…' : health.ok ? `Server online · ${health.ms} ms` : 'Server offline'
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         tooltip={health?.ok ? `${label} · v${health.version}` : `${label}. Click to check again.`}
-        onClick={check}
+        onClick={checkHealth}
         className="text-xs text-muted-foreground"
       >
-        <span className="flex size-4 items-center justify-center">
-          <span
-            className={cn(
-              'size-2 rounded-full',
-              !health ? 'bg-muted-foreground/50' : health.ok ? 'bg-emerald-500 shadow-[0_0_6px_rgb(16_185_129/0.7)]' : 'bg-red-500',
-            )}
-          />
-        </span>
+        <StatusDot health={health} />
         <span role="status">{label}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
+  )
+}
+
+export function StatusDot({ health }: { health: Health | null }) {
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      <span
+        className={cn(
+          'size-2 rounded-full',
+          !health ? 'bg-muted-foreground/50' : health.ok ? 'bg-emerald-500 shadow-[0_0_6px_rgb(16_185_129/0.7)]' : 'bg-red-500',
+        )}
+      />
+    </span>
   )
 }
