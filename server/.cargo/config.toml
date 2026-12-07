@@ -1,0 +1,4 @@
+# MSVC 14.5x refuses C11 atomics (used by libdeflate via oxipng) unless C11 mode is on.
+# Target-specific, so Linux/macOS builds are unaffected.
+[env]
+CFLAGS_x86_64_pc_windows_msvc = "/std:c11"

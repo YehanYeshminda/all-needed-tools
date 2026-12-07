@@ -1,0 +1,41 @@
+# All Tools
+
+Everyday tools in one web app: image compressor, QR code generator and JSON formatter, with more on the way.
+
+- **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
+- **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
+
+## Run it locally
+
+Needs Rust and Node.js 20+.
+
+```sh
+# Terminal 1: API on http://localhost:3000
+cd server
+cargo run
+
+# Terminal 2: UI on http://localhost:5173 (forwards /api to the server)
+cd web
+npm install
+npm run dev
+```
+
+## Production
+
+```sh
+cd web && npm run build          # outputs web/dist
+cd ../server && cargo run --release
+```
+
+The server serves both the API and the built UI on one port (`PORT`, default 3000). Set `STATIC_DIR` if `web/dist` lives elsewhere.
+
+## Tests
+
+```sh
+cd server && cargo test
+```
+
+## Adding a tool
+
+1. Add an endpoint in `server/src/` and register it in `main.rs`.
+2. Add a page in `web/src/tools/` and one entry in `web/src/tools.tsx`. The sidebar, search and home page pick it up from there.
