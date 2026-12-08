@@ -21,9 +21,13 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
     if (files.length) onFiles(multiple ? files : files.slice(0, 1))
   }
 
-  // Dragging files over: the icon jumps up and grows, the rings ripple out.
+  // Dragging files over: the icon jumps up and grows, the rings ripple out. Nothing runs until the first drag: tweening
+  // the hidden rings back to hidden on load would flash them for a moment.
+  const dragged = useRef(false)
   useGSAP(
     () => {
+      dragged.current ||= over
+      if (!dragged.current) return
       gsap.to('[data-anim="icon"]', { scale: over ? 1.25 : 1, y: over ? -6 : 0, duration: 0.4, ease: over ? 'back.out(3)' : 'power2.out' })
       gsap.to('[data-anim="ring"]', { scale: over ? 1 : 0.6, autoAlpha: over ? 1 : 0, stagger: 0.08, duration: 0.45 })
     },
