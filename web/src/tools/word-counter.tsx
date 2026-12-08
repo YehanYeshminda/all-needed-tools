@@ -98,8 +98,7 @@ export default function WordCounter() {
       <aside aria-live="polite" className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="Count" />
-          {/* Long numbers get smaller so they always fit the block. */}
-          <Figure on={stats.words > 0} value={<span style={{ fontSize: `${Math.min(1, 4 / words.length)}em` }}>{words}</span>} label={stats.words === 1 ? 'Word' : 'Words'} />
+          <Figure on={stats.words > 0} value={words} label={stats.words === 1 ? 'Word' : 'Words'} />
           <dl className="divide-y border-b text-sm">
             <Spec label="Characters" className="px-0 py-1.5">{n(stats.characters)}</Spec>
             <Spec label="Without spaces" className="px-0 py-1.5">{n(stats.characters_no_spaces)}</Spec>

@@ -303,7 +303,7 @@ function Stage({ src, w, h, working, sent, error }: StageProps) {
         <img
           src={src}
           alt="Resized"
-          className="block max-h-[calc(100cqh-2.5rem)] max-w-[calc(100cqw-2.5rem)] bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] object-contain"
+          className="block max-h-[calc(100cqh-3.5rem)] max-w-[calc(100cqw-3.5rem)] bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] object-contain"
         />
         <figcaption className="sr-only">
           {w} by {h} pixels

@@ -103,7 +103,7 @@ export default function CompressPdf() {
           {bar('Before', file.size, 'bg-foreground')}
           {bar('After', done?.size ?? null, 'bg-(--cat)')}
         </div>
-        <div className="relative flex min-h-40 flex-1 items-center justify-center border-2 border-dashed border-foreground/30 p-6 text-center">
+        <div className="@container relative flex min-h-40 flex-1 items-center justify-center border-2 border-dashed border-foreground/30 p-6 text-center">
           {busy ? (
             <UploadProgress sent={sent} working="Shrinking the pictures…" className="w-full max-w-sm" />
           ) : error ? (
@@ -113,7 +113,8 @@ export default function CompressPdf() {
           ) : done && !smaller ? (
             <p className="max-w-sm text-sm text-muted-foreground">This PDF is already as small as this level can make it. Try Strong, or it may have no pictures to shrink.</p>
           ) : (
-            <p className={cn(display, 'text-[clamp(3rem,12svh,7rem)] leading-none tabular-nums')}>{saved}% smaller</p>
+            // Never wider than the box: "smaller" alone is about 6.2 of these.
+            <p className={cn(display, 'text-[min(clamp(3rem,12svh,7rem),15cqi)] leading-none tabular-nums')}>{saved}% smaller</p>
           )}
         </div>
       </section>

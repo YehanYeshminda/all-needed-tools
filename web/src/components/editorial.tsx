@@ -104,8 +104,9 @@ export function Head({ label, children }: { label: string; children?: ReactNode 
 }
 
 /** A screen-sized tool: on wide screens it fills the screen below the top bar and the tool's strip (4rem + 3.5rem + 2rem
- * padding above and below), the work on the left and a 300px column of settings on the right. */
-export const workbench = 'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-11.5rem))] lg:grid-cols-[minmax(0,1fr)_300px]'
+ * padding above and below), the work on the left and a 300px column of settings on the right. That column scrolls down
+ * but never sideways: a pop animation overshooting its edge would otherwise flash a scrollbar. */
+export const workbench = 'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-11.5rem))] lg:grid-cols-[minmax(0,1fr)_300px] lg:[&>aside]:overflow-x-hidden'
 
 /** When `active` turns true (the first file or text is in), scrolls the band away so the whole workbench fits the screen. */
 export function useFitScreen(root: RefObject<HTMLElement | null>, active: boolean) {
@@ -116,14 +117,19 @@ export function useFitScreen(root: RefObject<HTMLElement | null>, active: boolea
   }, [active, root])
 }
 
-/** A workbench's main number as a poster block: in the category colour when `on`, a dashed outline while there's nothing yet. The label wraps to make room for the number. */
+/**
+ * A workbench's main number as a poster block: in the category colour when `on`, a dashed outline while there's nothing yet.
+ * The number grows with the screen but never past what the block's width holds (a 4-character "−56%" beside a short label);
+ * text values longer than that get smaller. The label wraps beside it, or goes underneath when even one word won't fit.
+ */
 export function Figure({ on, value, label, className }: { on: boolean; value: ReactNode; label: ReactNode; className?: string }) {
+  const length = typeof value === 'string' || typeof value === 'number' ? String(value).length : 0
   return (
-    <div className={cn('flex items-end justify-between gap-3 px-4 py-3', on ? 'bg-(--cat) text-(--cat-fg)' : 'border-2 border-dashed border-foreground/30 text-muted-foreground', className)}>
-      <p data-anim="figure" className={cn(display, 'shrink-0 origin-bottom-left text-[clamp(2.75rem,8svh,4.5rem)] leading-[0.85] tracking-[-0.03em] tabular-nums')}>
-        {value}
+    <div className={cn('@container flex flex-wrap items-end justify-between gap-x-3 gap-y-1 px-4 py-3', on ? 'bg-(--cat) text-(--cat-fg)' : 'border-2 border-dashed border-foreground/30 text-muted-foreground', className)}>
+      <p data-anim="figure" className={cn(display, 'shrink-0 origin-bottom-left text-[min(clamp(2.75rem,8svh,4.5rem),23cqi)] leading-[0.85] tracking-[-0.03em] tabular-nums')}>
+        {length > 4.5 ? <span style={{ fontSize: `${4.5 / length}em` }}>{value}</span> : value}
       </p>
-      <p className="max-w-[9rem] min-w-0 pb-0.5 text-right font-mono text-[0.7rem] leading-tight uppercase">{label}</p>
+      <p className="ml-auto max-w-[9rem] min-w-min grow basis-0 pb-0.5 text-right font-mono text-[0.7rem] leading-tight uppercase">{label}</p>
     </div>
   )
 }

@@ -286,7 +286,7 @@ export default function Base64() {
           <Head label="Result">{done && `${formatBytes(inBytes)} → ${formatBytes(outBytes)}`}</Head>
           <Figure
             on={done}
-            value={done ? <span style={{ fontSize: `${Math.min(1, 4.5 / formatBytes(outBytes).length)}em` }}>{formatBytes(outBytes)}</span> : '—'}
+            value={done ? formatBytes(outBytes) : '—'}
             label={!done ? (mode === 'encode' ? 'Type or add a file' : 'Paste some Base64') : mode === 'encode' ? 'Of Base64' : binary ? `${ext.toUpperCase()} file` : 'Of text'}
           />
           {binary ? (
