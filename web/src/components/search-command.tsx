@@ -1,11 +1,12 @@
 import { defaultFilter } from 'cmdk'
 import { LayoutList, Search, Settings } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Popover } from 'radix-ui'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
+import { cn } from '@/lib/utils'
 import { tools, toolsByCategory, type Tool } from '@/tools'
 
 export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
@@ -23,6 +24,18 @@ export const find = <T extends { name: string; keywords: string }>(list: T[], se
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((r) => r.x)
+
+// Whether the home page's own search box is on screen (not under the top bar). The box reports it while it's mounted.
+let heroOnScreen = false
+const heroListeners = new Set<() => void>()
+export const setHeroShown = (shown: boolean) => {
+  heroOnScreen = shown
+  heroListeners.forEach((f) => f())
+}
+const subscribeHero = (f: () => void) => {
+  heroListeners.add(f)
+  return () => heroListeners.delete(f)
+}
 
 /** One tool as a search result, in its category's colour. `group` keeps cmdk's values unique when a tool is listed twice. */
 export function ToolItem({ tool: t, group, onSelect }: { tool: Tool; group: string; onSelect: () => void }) {
@@ -74,22 +87,27 @@ export function SearchCommand() {
     setSelected(results(s)[0]?.value ?? '')
   }
 
+  // While the home page's own search box is on screen, this button steps aside (closing if open) and Ctrl/⌘ K goes to that box.
+  const heroShown = useSyncExternalStore(subscribeHero, () => heroOnScreen)
+  if (heroShown && open) setOpen(false)
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
+        if (heroShown) return document.querySelector<HTMLInputElement>('[data-hero-search]')?.focus()
         setOpen((o) => !o)
         setSearch('')
       }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [])
+  }, [heroShown])
 
   return (
     <Popover.Root open={open} onOpenChange={show}>
       <Popover.Trigger asChild>
-        <Button variant="outline" aria-label="Search tools" className="size-9 border-2 px-0 font-semibold data-[state=open]:bg-muted md:w-auto md:gap-4 md:px-3.5">
+        <Button variant="outline" aria-label="Search tools" className={cn('size-9 border-2 px-0 font-semibold data-[state=open]:bg-muted md:w-auto md:gap-4 md:px-3.5', heroShown && 'hidden')}>
           <span className="flex items-center gap-2">
             <Search />
             <span className="hidden md:inline">Search</span>

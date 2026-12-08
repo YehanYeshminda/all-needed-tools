@@ -120,16 +120,13 @@
 [data-cat="Everyday"] { --cat: #ff5fa2; --cat-fg: #111; }
 
 /* Loops: they run on their own and never hold content back. Reduced motion stops them. */
-@keyframes marquee { to { translate: -50% 0; } }
-.marquee { animation: marquee 45s linear infinite; }
-.marquee:hover { animation-play-state: paused; }
 /* "Working on it" bar: diagonal ink stripes running along while the server processes a file. */
 @keyframes stripes { to { background-position: 16px 0; } }
 .stripes {
     background: linear-gradient(45deg, var(--foreground) 25%, transparent 25% 50%, var(--foreground) 50% 75%, transparent 75%) 0 0 / 16px 16px;
     animation: stripes 0.5s linear infinite;
 }
-.reduce-motion :is(.marquee, .animate-ping, .stripes) { animation: none; }
+.reduce-motion :is(.animate-ping, .stripes) { animation: none; }
 
 @layer base {
   * {

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { dropFormats } from '@/components/tools-page'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { accepts, openWithFiles } from '@/lib/incoming-files'
+import { cn } from '@/lib/utils'
 import { tools } from '@/tools'
 
 let show: (files: File[]) => void = () => {}
@@ -70,12 +71,12 @@ export function FileDrop() {
         </div>
       )}
       <Dialog open={!!files} onOpenChange={(open) => !open && setFiles(null)}>
-        <DialogContent>
+        <DialogContent className={cn('max-h-[calc(100svh-2rem)] overflow-y-auto', matches.length > 2 ? 'sm:max-w-4xl' : 'sm:max-w-xl')}>
           <DialogHeader>
             <DialogTitle>{matches.length ? 'Open with' : 'No tool for these files yet'}</DialogTitle>
             <DialogDescription className="truncate">{all.length === 1 ? all[0].name : `${all.length} files`}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-2">
+          <div className={cn('grid gap-2', matches.length > 2 && 'sm:grid-cols-2')}>
             {matches.map(({ tool, files: fits }) => (
               <button
                 key={tool.path}

@@ -1,15 +1,15 @@
 import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Sun, type LucideIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
-import { find, MOD, ToolItem } from '@/components/search-command'
+import { find, MOD, setHeroShown, ToolItem } from '@/components/search-command'
 import { SqueezeText } from '@/components/squeeze-text'
 import { dropFormats, formatList } from '@/components/tools-page'
 import { StatusDot } from '@/components/top-bar'
 import { Button } from '@/components/ui/button'
 import { CommandEmpty, CommandList } from '@/components/ui/command'
-import { checkHealth, useHealth, useLimits } from '@/lib/api'
+import { checkHealth, useHealth } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
 import { Link, navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
@@ -18,10 +18,10 @@ import { APP_NAME, tools, toolsByCategory } from '@/tools'
 
 const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces, Everyday: Sun }
 
-// Motion on this page never holds content back: the ticker and arrow loop on their own, the
-// headline and blocks react to the pointer, and server numbers flash when a new reading arrives.
+// Motion on this page never holds content back: the headline and blocks react to the pointer,
+// and server numbers flash when a new reading arrives. Nothing moves on its own.
 
-/** The landing page: a poster headline with search, a ticker, one colour block per category, then the server. */
+/** The landing page: a poster headline with search, one colour block per category, then the server. */
 export function Home() {
   return (
     <>
@@ -54,8 +54,6 @@ export function Home() {
         </div>
         <YourTools />
       </section>
-
-      <Ticker />
 
       <div className="grid grid-cols-1 border-t-2 border-foreground lg:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
         {toolsByCategory.map(({ category, tools }, i) => {
@@ -116,12 +114,26 @@ export function Home() {
 function HeroSearch() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
+
+  // Tell the top bar when this box is on screen, so it can hide its own search button meanwhile.
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => setHeroShown(e.isIntersecting), { rootMargin: '-64px 0px 0px 0px' })
+    io.observe(input.current!)
+    return () => {
+      io.disconnect()
+      setHeroShown(false)
+    }
+  }, [])
+
   return (
     // Results show while something is typed and the search has focus (clicking one keeps it: cmdk's root takes the focus).
     <CommandPrimitive label="Search tools" shouldFilter={false} value={selected} onValueChange={setSelected} className="group/search relative">
       <label className="flex h-14 items-center gap-3 border-2 border-foreground bg-background px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foreground">
         <Search aria-hidden className="size-5 shrink-0" />
         <CommandPrimitive.Input
+          ref={input}
+          data-hero-search // Ctrl/⌘ K lands here while this is on screen
           value={search}
           onValueChange={(s) => {
             setSearch(s)
@@ -189,43 +201,9 @@ function YourTools() {
   )
 }
 
-const tickerItems: { label: string; icon?: LucideIcon; category?: string }[] = [
-  ...tools.map((t) => ({ label: t.name, icon: t.icon, category: t.category })),
-  { label: 'No sign-up' },
-  { label: 'No watermarks' },
-  { label: 'Nothing stored' },
-]
-
-/** A strip of every tool and promise, scrolling past on a loop. Decorative: all of it is said elsewhere on the page. */
-function Ticker() {
-  // Two identical runs, shifted by half the width each loop, so the seam never shows.
-  const run = (copy: number) => (
-    <div key={copy} className="flex shrink-0 items-center gap-10 pr-10">
-      {tickerItems.map(({ label, icon: Icon, category }) => (
-        <span key={label} data-cat={category} className="flex items-center gap-4 whitespace-nowrap">
-          {Icon ? (
-            <span className="flex size-10 items-center justify-center bg-(--cat) text-(--cat-fg)">
-              <Icon className="size-5" strokeWidth={2.25} />
-            </span>
-          ) : (
-            <span className="size-3 bg-current" />
-          )}
-          {label}
-        </span>
-      ))}
-    </div>
-  )
-  return (
-    <div aria-hidden="true" className="overflow-hidden border-t-2 border-foreground py-5">
-      <div className={cn(display, 'marquee flex w-max text-2xl')}>{[0, 1].map(run)}</div>
-    </div>
-  )
-}
-
-/** Live numbers from /api/health and /api/config. */
+/** Live numbers from /api/health. (Each tool's upload limit is on its own page and in the All tools list.) */
 function Server() {
   const health = useHealth()
-  const limits = useLimits()
   const root = useRef<HTMLElement>(null)
   const seen = useRef(false)
 
@@ -242,12 +220,11 @@ function Server() {
     { dependencies: [health], scope: root },
   )
 
-  const stats: [string, string, string?][] = [
+  const stats: [string, string][] = [
     ['Latency', health?.ok ? `${health.ms} ms` : '—'],
     ['Uptime', health?.ok && health.uptimeSecs !== undefined ? uptime(health.uptimeSecs) : '—'],
     ['Version', health?.version ?? '—'],
     ['Engine', 'Rust · Axum'],
-    ...tools.filter((t) => t.limit).map((t): [string, string, string] => [t.name, limits ? t.limit!(limits) : '—', t.category]),
   ]
   return (
     <section ref={root} className={cn(gutter, 'py-10')}>
@@ -258,9 +235,9 @@ function Server() {
           <span role="status">{!health ? 'Checking…' : health.ok ? 'Online' : 'Offline'}</span>
         </button>
       </h2>
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-x-7 gap-y-6">
-        {stats.map(([label, value, category], i) => (
-          <div key={label} data-cat={category} className={cn('border-t-2 pt-3', category ? 'border-(--cat)' : 'border-foreground')}>
+      <dl className="grid grid-cols-2 gap-x-7 gap-y-6 md:grid-cols-4">
+        {stats.map(([label, value], i) => (
+          <div key={label} className="border-t-2 border-foreground pt-3">
             <dt className="font-mono text-[0.7rem] text-muted-foreground uppercase">{label}</dt>
             <dd className="mt-1.5 text-[1.375rem] font-extrabold">
               <span data-live={i < 2 || undefined} className="-mx-1 px-1">
