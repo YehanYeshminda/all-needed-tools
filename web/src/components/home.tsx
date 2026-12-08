@@ -55,11 +55,14 @@ export function Home() {
         <YourTools />
       </section>
 
-      <div className="grid grid-cols-1 border-t-2 border-foreground lg:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
+      {/* Five blocks with no empty slots: one column on phones, 2 + 2 + 1 (full width) on tablets, 3 + 2 on laptops (a
+          6-column grid), all five in a row from 1536px. */}
+      <div className="grid grid-cols-1 border-t-2 border-foreground md:grid-cols-2 lg:grid-cols-6 2xl:grid-cols-5">
         {toolsByCategory.map(({ category, tools }, i) => {
           const Icon = categoryIcon[category]
+          const span = cn(i === toolsByCategory.length - 1 && 'md:col-span-2', i < 3 ? 'lg:col-span-2' : 'lg:col-span-3', '2xl:col-span-1')
           return (
-            <section key={category} data-cat={category} className="group/block flex min-h-[27rem] flex-col gap-6 bg-(--cat) px-5 pt-7 pb-8 text-(--cat-fg) md:px-9">
+            <section key={category} data-cat={category} className={cn('group/block flex min-h-[27rem] flex-col gap-6 bg-(--cat) px-5 pt-7 pb-8 text-(--cat-fg) md:px-9', span)}>
               <div className="flex items-start justify-between">
                 {/* On hover the number squeezes along Archivo's width axis and the icon tips over. */}
                 <span className={cn(display, 'text-7xl leading-[0.8] transition-[font-stretch] duration-300 group-hover/block:font-stretch-62%')}>{pad(i + 1)}</span>
@@ -69,10 +72,11 @@ export function Home() {
               <ul className="border-t-2 border-current/50">
                 {tools.map((t) => (
                   <li key={t.path} className="border-b-2 border-current/50">
-                    {/* One line each, so the blocks stay short; the full description is in the tooltip and on the tool's page. */}
+                    {/* The description stays on one line, so the blocks stay short (it's in full in the tooltip and on the tool's
+                        page); a long name wraps rather than lose its end. */}
                     <Link href={t.path} title={t.description} className="group flex flex-col gap-0.5 py-3 outline-none focus-visible:underline">
                       <span className="flex items-center justify-between gap-3 text-xl font-extrabold">
-                        <span className="truncate">{t.name}</span>
+                        <span className="min-w-0">{t.name}</span>
                         <ArrowRight className="size-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1.5" />
                       </span>
                       <span className="truncate text-sm">{t.description}</span>
@@ -181,14 +185,15 @@ function DropCue() {
   )
 }
 
-/** Your pinned tools, then the ones you used last; nothing on a first visit. Two even columns on phones, a row of chips above. */
+/** Your pinned tools, then the ones you used last; nothing on a first visit. An even grid (two columns on phones, three on
+ * tablets), then one row of chips from 1280px, where all six fit beside the label. */
 function YourTools() {
   const { pinned, recent } = useSettings()
   const mine = [...new Set([...pinned, ...recent])].map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined).slice(0, 6)
   if (!mine.length) return null
   return (
-    <nav aria-label="Your tools" className="mt-8 grid grid-cols-2 gap-2 border-t-2 border-foreground pt-5 sm:flex sm:flex-wrap sm:items-center">
-      <span className={cn(eyebrow, 'col-span-2 mb-1 sm:mr-3 sm:mb-0')}>Your tools</span>
+    <nav aria-label="Your tools" className="mt-8 grid grid-cols-2 gap-2 border-t-2 border-foreground pt-5 sm:grid-cols-3 xl:flex xl:flex-wrap xl:items-center">
+      <span className={cn(eyebrow, 'col-span-full mb-1 xl:mr-3 xl:mb-0')}>Your tools</span>
       {mine.map((t) => (
         <Link key={t.path} href={t.path} data-cat={t.category} className="flex items-center gap-2.5 border-2 border-foreground py-1 pr-3.5 pl-1 text-sm leading-tight font-bold outline-none hover:bg-muted focus-visible:bg-muted">
           <span className="flex size-7 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg)">
