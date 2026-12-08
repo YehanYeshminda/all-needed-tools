@@ -16,12 +16,12 @@ use zip::ZipArchive;
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 pub(crate) const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// Unpacked, a file may be this big at most: a few MB that unpack to gigabytes are refused before they're read.
-const MAX_UNPACKED: u128 = 256 << 20;
+pub(crate) const MAX_UNPACKED: u128 = 256 << 20;
 /// Paragraphs and tables shown, and the pictures' total size.
 const MAX_BLOCKS: usize = 5000;
 pub(crate) const MAX_PICTURES: usize = 20 << 20;
 /// An .xls workbook's sheets may hold this many cells between them, counting the empty ones inside each sheet's used area.
-const MAX_XLS_CELLS: u64 = 3_000_000;
+pub(crate) const MAX_XLS_CELLS: u64 = 3_000_000;
 const UNSUPPORTED: &str = "Previews work for Word documents (.docx), Excel spreadsheets (.xlsx, .xlsb, .xls) and PowerPoint decks (.pptx).";
 /// Of each sheet, this many rows and columns from the first used cell, and this many sheets.
 const MAX_ROWS: u32 = 500;
@@ -109,7 +109,7 @@ fn old_excel(bytes: &[u8]) -> Result<Value, String> {
 /// How many cells calamine's grids for an .xls workbook stream would hold, all sheets together: each sheet's area from
 /// its first to its last cell. Read like calamine reads it: the sheet list from the first part, then each sheet from
 /// where the list says it starts to its end, leaving out embedded charts.
-fn xls_cells(stream: &[u8]) -> u64 {
+pub(crate) fn xls_cells(stream: &[u8]) -> u64 {
     // (type, data) of each record from `at`, until the stream runs out.
     let records = |mut at: usize| {
         std::iter::from_fn(move || {
@@ -203,7 +203,7 @@ fn sheets(names: Vec<String>, mut cells: impl FnMut(&str, &mut dyn FnMut((u32, u
 }
 
 /// A cell as Excel would show it, near enough: dates as dates, no floating-point noise.
-fn show(value: Data) -> String {
+pub(crate) fn show(value: Data) -> String {
     match value {
         Data::Bool(b) => (if b { "TRUE" } else { "FALSE" }).into(),
         Data::Float(f) => {

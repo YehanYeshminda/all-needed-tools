@@ -1,4 +1,4 @@
-import { AppWindow, Binary, Braces, CaseSensitive, Clock, Copyright, Crop, Diff, FileDown, FileImage, Files, FileText, Fingerprint, ImageDown, Images, KeyRound, Link, MapPinOff, Pipette, QrCode, RotateCwSquare, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, Binary, Braces, CalendarRange, CaseSensitive, Clock, Copyright, Crop, Diff, FileDown, FileImage, Files, FileSpreadsheet, FileText, Fingerprint, Globe, ImageDown, Images, KeyRound, Link, MapPinOff, Pipette, QrCode, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
@@ -6,6 +6,7 @@ import Base64 from '@/tools/base64'
 import CaseConverter from '@/tools/case-converter'
 import ColorPicker from '@/tools/color-picker'
 import CompressPdf from '@/tools/compress-pdf'
+import DateCalculator from '@/tools/date-calculator'
 import FaviconMaker from '@/tools/favicon-maker'
 import HashGenerator from '@/tools/hash-generator'
 import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
@@ -23,8 +24,11 @@ import PdfToImages from '@/tools/pdf-to-images'
 import PdfToText from '@/tools/pdf-to-text'
 import QrGenerator from '@/tools/qr-generator'
 import QrReader from '@/tools/qr-reader'
+import TableConverter, { ACCEPT as TABLES } from '@/tools/table-converter'
 import TextCompare from '@/tools/text-compare'
 import TimestampConverter from '@/tools/timestamp-converter'
+import TimezoneConverter from '@/tools/timezone-converter'
+import UnitConverter from '@/tools/unit-converter'
 import UrlEncoder from '@/tools/url-encoder'
 import WatermarkImage from '@/tools/watermark-image'
 import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
@@ -32,7 +36,7 @@ import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
 export const APP_NAME = 'All Tools'
 
 // Each category has a color (see [data-cat] in index.css), used for its icons, tiles and active states.
-export const categories = ['Images', 'Documents', 'Text', 'Developer'] as const
+export const categories = ['Images', 'Documents', 'Text', 'Developer', 'Everyday'] as const
 
 export type Tool = {
   path: string
@@ -354,6 +358,48 @@ export const tools: Tool[] = [
     keywords: 'unix timestamp epoch time date convert seconds milliseconds iso 8601 utc rfc 2822 now',
     formats: 'Numbers, dates',
     page: TimestampConverter,
+  },
+  {
+    path: '/unit-converter',
+    name: 'Unit converter',
+    description: 'Convert length, weight, temperature, volume, area, speed, data and time between metric, US and UK units.',
+    icon: Ruler,
+    category: 'Everyday',
+    keywords: 'unit convert conversion metric imperial km miles kg lbs pounds celsius fahrenheit cups litres gallons inches cm feet mph mb gb',
+    formats: 'Numbers',
+    page: UnitConverter,
+  },
+  {
+    path: '/date-calculator',
+    name: 'Date calculator',
+    description: 'Count the days, weeks or weekdays between two dates, or find the date a number of days or months from another.',
+    icon: CalendarRange,
+    category: 'Everyday',
+    keywords: 'date calculator days between count difference duration age add subtract weeks months years business working weekdays deadline countdown',
+    formats: 'Dates',
+    page: DateCalculator,
+  },
+  {
+    path: '/time-zone-converter',
+    name: 'Time zone converter',
+    description: 'See a time in cities around the world at once, and find hours that suit everyone for a call.',
+    icon: Globe,
+    category: 'Everyday',
+    keywords: 'time zone converter world clock meeting planner utc gmt est pst ist city country call daylight saving',
+    formats: 'Times, places',
+    page: TimezoneConverter,
+  },
+  {
+    path: '/csv-json-excel',
+    name: 'CSV, JSON & Excel',
+    description: 'Turn a CSV into JSON or an Excel file, or the other way round, checking the table on the way.',
+    icon: FileSpreadsheet,
+    category: 'Everyday',
+    keywords: 'csv json excel xlsx xls tsv convert spreadsheet table export import comma separated semicolon sheet data',
+    accept: TABLES,
+    formats: 'CSV TSV JSON XLSX XLS',
+    limit: (l) => formatBytes(l.table_bytes),
+    page: TableConverter,
   },
 ]
 

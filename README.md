@@ -6,6 +6,7 @@ Everyday tools in one web app, with more on the way:
 - **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF, images to PDF, compress PDF, page numbers & watermark, PDF to text
 - **Text:** word counter, text compare, case converter
 - **Developer:** JSON formatter, Base64 encoder, password generator, hash generator, URL encoder, timestamp converter
+- **Everyday:** unit converter, date calculator, time zone converter, CSV, JSON & Excel
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
@@ -54,6 +55,12 @@ cd server && cargo test
 | `POST /api/hash` | Body: text or any file up to 2 GB, hashed as it arrives. `{size, md5, sha1, sha256, sha512, crc32}` in lowercase hex. |
 | `POST /api/url` | Body: `{text}`. `{component, whole, decoded, decoded_plus, parts}`: percent-encoded as a value inside a link or as a whole link, decoded with `+` kept or read as a space, and for a link (encoded or not), `{protocol, username, host, port, path, query: [[name, value]], fragment}`. |
 | `POST /api/time` | Body: `{input, zone}`. Reads Unix time (seconds, ms, µs or ns, by length), `now`, ISO 8601, RFC 2822, or a date and time without an offset as the time in `zone` (IANA). `{read_as, unix, unix_ms, iso, rfc2822, local, local_iso, zone, offset, relative, weekday, week, day_of_year}`. |
+| `POST /api/units` | Body: `{kind, unit, value}`. `{kinds: [{id, name}], units: [{id, name, value}]}`: the value in every unit of its kind (length, weight, temperature, volume, area, speed, data, time). |
+| `POST /api/dates/between` | Body: `{from, to, include_end}` as YYYY-MM-DD. `{days, years, months, days_part, weeks, weeks_days, business_days, weekend_days, hours, minutes, from_weekday, to_weekday}`. |
+| `POST /api/dates/add` | Body: `{from, amount, unit}` with `unit` `days`, `weeks`, `months`, `years` or `business_days`; a negative `amount` goes back. `{date, weekday, week, day_of_year, from_today}`. |
+| `GET /api/timezones` | `{zones: [{name, offset}]}`: every IANA time zone and its UTC offset now. |
+| `POST /api/timezones` | Body: `{date, time, from, zones}`. `{rows: [{zone, city, date, time, weekday, offset, abbreviation, shift, hours}]}`, `from` first; `hours` is the time there at each hour of the `from` day, as `[HH:MM, day shift]`. Daylight saving follows the date. |
+| `POST /api/table?to=preview&sheet=0&header=true&delimiter=,` | Body: CSV or TSV text (separator found by looking), JSON (a list of objects or of lists), or an .xlsx or .xls file. `to=preview` gives `{kind, sheets, delimiter, columns, total_rows, rows}` with the first 200 rows; `json`, `csv` or `xlsx` give the whole table as that file. |
 | `POST /api/text/diff` | Body: `{before, after, ignore_case, ignore_whitespace}`. `{lines: [{kind: same/removed/added, old, new, parts: [[text, changed], …]}, …], same, removed, added}`: a line-by-line comparison, with the changed words of edited lines marked. |
 | `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
 | `GET /api/password?kind=password&length=20&count=6` | Random passwords (`lower`, `upper`, `digits`, `symbols`, `avoid_look_alikes`) or, with `kind=passphrase`, words from the [EFF long word list](https://www.eff.org/dice) (CC BY 3.0; `words`, `separator`, `capitalize`, `number`). `{passwords, bits}`; never cached or stored. |

@@ -1,5 +1,6 @@
 mod b64;
 mod dev;
+mod everyday;
 mod img;
 mod imgtools;
 mod json;
@@ -11,6 +12,7 @@ mod pdfedit;
 mod pdftext;
 mod qr;
 mod slides;
+mod table;
 mod text;
 mod time;
 
@@ -41,6 +43,7 @@ async fn config() -> Json<Value> {
         "limits": {
             "text_bytes": BODY_LIMIT,
             "hash_bytes": dev::MAX_HASH_BYTES,
+            "table_bytes": table::MAX_BYTES,
             "base64_bytes": b64::MAX_BYTES,
             "image_bytes": img::MAX_UPLOAD_BYTES,
             "pdf_total_bytes": pdf::MAX_TOTAL_BYTES,
@@ -68,10 +71,15 @@ async fn main() {
         .route("/api/text/case", post(dev::case))
         .route("/api/url", post(dev::url))
         .route("/api/time", post(time::handler))
+        .route("/api/units", post(everyday::units))
+        .route("/api/dates/between", post(everyday::between))
+        .route("/api/dates/add", post(everyday::add))
+        .route("/api/timezones", get(everyday::zones).post(everyday::convert_zones))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         // Routes added after .layer() skip it, so these upload routes get only their own larger limits.
         // The hash generator reads the body as it arrives and stops at its own 2 GB limit.
         .route("/api/hash", post(dev::hash))
+        .route("/api/table", post(table::handler).layer(DefaultBodyLimit::max(table::MAX_BYTES)))
         .route("/api/base64/encode", post(b64::encode).layer(DefaultBodyLimit::max(b64::MAX_BYTES)))
         .route("/api/base64/decode", post(b64::decode).layer(DefaultBodyLimit::max(b64::MAX_BYTES)))
         .route("/api/document/preview", post(office::preview).layer(DefaultBodyLimit::max(b64::MAX_BYTES)))

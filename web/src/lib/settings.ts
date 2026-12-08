@@ -9,6 +9,8 @@ export type Settings = {
   image: { format: 'same' | 'jpeg' | 'png' | 'webp'; quality: number; maxWidth: string }
   qr: { format: 'png' | 'svg'; size: string; ecc: 'L' | 'M' | 'Q' | 'H' }
   json: { indent: '2' | '4' }
+  /** Time zones the time zone converter shows, after your own. */
+  zones: string[]
   /** Tool paths, in the order they were pinned. */
   pinned: string[]
   /** Tool paths, most recent first. */
@@ -21,6 +23,7 @@ export const DEFAULTS: Settings = {
   image: { format: 'same', quality: 75, maxWidth: 'original' },
   qr: { format: 'png', size: '512', ecc: 'M' },
   json: { indent: '2' },
+  zones: ['Europe/London', 'America/New_York', 'Asia/Tokyo'],
   pinned: [],
   recent: [],
 }

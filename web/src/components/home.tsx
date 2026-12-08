@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Sun, type LucideIcon } from 'lucide-react'
 import { useRef } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
@@ -13,7 +13,7 @@ import { Link } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { APP_NAME, tools, toolsByCategory } from '@/tools'
 
-const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces }
+const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces, Everyday: Sun }
 
 // Motion on this page never holds content back: the ticker and arrow loop on their own, the
 // headline and blocks react to the pointer, and server numbers flash when a new reading arrives.
@@ -33,7 +33,7 @@ export function Home() {
         </SqueezeText>
         <div className="mt-10 flex flex-wrap items-end justify-between gap-6 md:mt-11">
           <p className="max-w-[32rem] text-lg leading-snug md:text-[1.2rem]">
-            {tools.length} free tools for images, PDFs and code. No sign-up, no watermarks. Files are processed in memory on a Rust server and never stored.
+            {tools.length} free tools for images, PDFs, text, code and everyday sums. No sign-up, no watermarks. Files are processed in memory on a Rust server and never stored.
           </p>
           <div className="flex flex-wrap items-center gap-5">
             <span className="hidden font-mono text-xs text-muted-foreground uppercase md:inline">Or press {MOD} K to search</span>

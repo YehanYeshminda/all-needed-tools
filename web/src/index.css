@@ -117,6 +117,7 @@
 [data-cat="Documents"] { --cat: #ff6b2c; --cat-fg: #111; }
 [data-cat="Text"] { --cat: #ffd23f; --cat-fg: #111; }
 [data-cat="Developer"] { --cat: #19c37d; --cat-fg: #111; }
+[data-cat="Everyday"] { --cat: #ff5fa2; --cat-fg: #111; }
 
 /* Loops: they run on their own and never hold content back. Reduced motion stops them. */
 @keyframes marquee { to { translate: -50% 0; } }
