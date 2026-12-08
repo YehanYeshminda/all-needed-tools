@@ -121,7 +121,7 @@ export default function TextCompare() {
         aria-label={label}
         placeholder={placeholder}
         spellCheck={false}
-        className="field-sizing-fixed h-40 min-h-0 flex-1 resize-none font-mono text-sm lg:h-auto"
+        className="field-sizing-fixed h-40 min-h-0 flex-auto resize-none font-mono text-sm lg:h-auto"
         value={text[side]}
         onChange={(e) => setText((t) => ({ ...t, [side]: e.target.value }))}
       />

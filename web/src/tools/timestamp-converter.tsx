@@ -85,9 +85,10 @@ export default function TimestampConverter() {
         <Head label="Written every way" />
         <dl className="divide-y border-b">
           {rows.map(([label, value]) => (
-            <div key={label} className="flex items-center gap-3 py-2">
-              <dt className="w-44 shrink-0 text-sm text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 flex-1 font-mono text-sm break-all">{value}</dd>
+            // On phones the name goes above, so the value gets the whole width and wraps at spaces, not mid-number.
+            <div key={label} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
+              <dt className="w-full text-sm text-muted-foreground sm:w-44 sm:shrink-0">{label}</dt>
+              <dd className="min-w-0 flex-1 font-mono text-sm break-words">{value}</dd>
               <Button variant="ghost" size="icon-xs" aria-label={`Copy ${label}`} onClick={() => copy(value)}>
                 {copied === value ? <Check /> : <Copy />}
               </Button>

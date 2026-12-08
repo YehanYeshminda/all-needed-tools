@@ -192,7 +192,7 @@ export default function Base64() {
     // Exactly a screen tall on wide screens: what goes in and what comes out side by side, the settings on the right.
     <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
       {/* A decoded file gets the wider half, to be read. */}
-      <div className={cn('grid min-h-0 gap-x-6 gap-y-6 lg:grid-cols-2', binary && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
+      <div className={cn('grid min-h-0 grid-cols-1 gap-x-6 gap-y-6 lg:grid-cols-2', binary && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={mode === 'encode' ? 'Text or file' : 'Base64 or data: URL'}>{inBytes > 0 && formatBytes(inBytes)}</Head>
           {file ? (

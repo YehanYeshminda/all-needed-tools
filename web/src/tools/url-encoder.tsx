@@ -33,7 +33,7 @@ export default function UrlEncoder() {
   return (
     // Exactly a screen tall on wide screens: the text and the result on the left, how to change it and the link's parts on the right.
     <div ref={root} className={workbench}>
-      <section className="grid h-[min(85svh,44rem)] min-h-0 grid-rows-2 gap-5 lg:h-auto">
+      <section className="grid h-[min(85svh,44rem)] min-h-0 grid-cols-1 grid-rows-2 gap-5 lg:h-auto">
         <div className="flex min-h-0 flex-col gap-3">
           <Head label={mode === 'encode' ? 'Text or link' : 'Encoded text'} />
           <Textarea

@@ -70,7 +70,7 @@ export default function CaseConverter() {
   return (
     // Exactly a screen tall on wide screens: the text and the result on the left, the cases on the right.
     <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
-      <section className="grid h-[min(85svh,44rem)] min-h-0 grid-rows-2 gap-5 lg:h-auto">
+      <section className="grid h-[min(85svh,44rem)] min-h-0 grid-cols-1 grid-rows-2 gap-5 lg:h-auto">
         <div className="flex min-h-0 flex-col gap-3">
           <Head label="Your text">
             <span className="min-w-0 truncate" title={name || undefined}>

@@ -146,7 +146,7 @@ export default function TableConverter() {
         )}
 
         <Head label="Table">{preview && `${dataRows.toLocaleString()} ${dataRows === 1 ? 'row' : 'rows'} × ${preview.columns.toLocaleString()} ${preview.columns === 1 ? 'column' : 'columns'}`}</Head>
-        <div className="min-h-64 flex-1 overflow-auto border-2 border-foreground lg:min-h-0">
+        <div className="max-h-[65svh] min-h-64 flex-1 overflow-auto border-2 border-foreground lg:max-h-none lg:min-h-0">
           {preview && preview.columns > 0 ? (
             <table className="w-max min-w-full border-collapse font-mono text-xs">
               <thead className="sticky top-0 bg-(--cat) text-(--cat-fg)">

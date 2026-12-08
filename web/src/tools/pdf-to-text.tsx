@@ -95,7 +95,7 @@ export default function PdfToText() {
             {file.name}
           </span>
         </Head>
-        <div className="min-h-80 flex-1 overflow-y-auto border-2 border-foreground lg:min-h-0">
+        <div className="max-h-[65svh] min-h-80 flex-1 overflow-y-auto border-2 border-foreground lg:max-h-none lg:min-h-0">
           {shown.map((text, i) => (
             <article key={i} className="border-b border-dashed border-foreground/30 px-5 py-4 last:border-b-0">
               <h3 className={cn(eyebrow, 'mb-2 text-muted-foreground')}>Page {i + 1}</h3>
