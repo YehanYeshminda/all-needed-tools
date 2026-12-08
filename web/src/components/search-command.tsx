@@ -12,9 +12,15 @@ export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
 /** The top bar's search: a dropdown under its button, also opened with Ctrl/⌘ K. */
 export function SearchCommand() {
   const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  // Each time it opens, it starts from an empty search.
+  const show = (next: boolean) => {
+    setOpen(next)
+    setSearch('')
+  }
   const recent = useSettings().recent.map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined)
   const go = (path: string) => {
-    setOpen(false)
+    show(false)
     navigate(path)
   }
   const item = (t: Tool, group: string) => (
@@ -30,11 +36,23 @@ export function SearchCommand() {
     </CommandItem>
   )
 
+  const app = [
+    <CommandItem key="tools" value="all tools index list browse" onSelect={() => go('/tools')}>
+      <LayoutList />
+      All tools
+    </CommandItem>,
+    <CommandItem key="settings" value="settings preferences theme accent color motion defaults" onSelect={() => go('/settings')}>
+      <Settings />
+      Settings
+    </CommandItem>,
+  ]
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         setOpen((o) => !o)
+        setSearch('')
       }
     }
     addEventListener('keydown', onKey)
@@ -42,7 +60,7 @@ export function SearchCommand() {
   }, [])
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={show}>
       <Popover.Trigger asChild>
         <Button variant="outline" aria-label="Search tools" className="size-9 border-2 px-0 font-semibold data-[state=open]:bg-muted md:w-auto md:gap-4 md:px-3.5">
           <span className="flex items-center gap-2">
@@ -62,25 +80,26 @@ export function SearchCommand() {
           className="z-50 w-[min(28rem,calc(100vw-2rem))] border-2 border-foreground bg-popover shadow-[6px_6px_0_var(--foreground)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1"
         >
           <Command label="Search tools">
-            <CommandInput placeholder="What do you want to do?" />
+            <CommandInput placeholder="What do you want to do?" value={search} onValueChange={setSearch} />
             <CommandList>
               <CommandEmpty>No tools match that yet.</CommandEmpty>
-              {recent.length > 0 && <CommandGroup heading="Recent">{recent.slice(0, 3).map((t) => item(t, 'recent'))}</CommandGroup>}
-              {toolsByCategory.map(({ category, tools }) => (
-                <CommandGroup key={category} heading={category}>
-                  {tools.map((t) => item(t, category))}
-                </CommandGroup>
-              ))}
-              <CommandGroup heading="App">
-                <CommandItem value="all tools index list browse" onSelect={() => go('/tools')}>
-                  <LayoutList />
-                  All tools
-                </CommandItem>
-                <CommandItem value="settings preferences theme accent color motion defaults" onSelect={() => go('/settings')}>
-                  <Settings />
-                  Settings
-                </CommandItem>
-              </CommandGroup>
+              {search ? (
+                // While typing, one list with the best match first: cmdk ranks the items in a group, but not the groups.
+                <>
+                  {tools.map((t) => item(t, 'all'))}
+                  {app}
+                </>
+              ) : (
+                <>
+                  {recent.length > 0 && <CommandGroup heading="Recent">{recent.slice(0, 3).map((t) => item(t, 'recent'))}</CommandGroup>}
+                  {toolsByCategory.map(({ category, tools }) => (
+                    <CommandGroup key={category} heading={category}>
+                      {tools.map((t) => item(t, category))}
+                    </CommandGroup>
+                  ))}
+                  <CommandGroup heading="App">{app}</CommandGroup>
+                </>
+              )}
             </CommandList>
           </Command>
         </Popover.Content>

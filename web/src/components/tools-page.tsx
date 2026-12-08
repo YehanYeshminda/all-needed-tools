@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { display, eyebrow, pad } from '@/components/editorial'
 import { PinButton } from '@/components/pin-button'
 import { useLimits } from '@/lib/api'
+import { reducedMotion } from '@/lib/gsap'
 import { Link, usePath } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
@@ -19,11 +20,23 @@ export function ToolsSidebar() {
     .pinned.map((p) => tools.find((t) => t.path === p))
     .filter((t) => t !== undefined)
 
+  // Bring the open tool into view when it's scrolled out of sight (opened from search, say), moving only the list.
+  const list = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const box = list.current
+    const link = box?.querySelector('[aria-current="page"]')
+    if (!box || !link) return
+    const b = box.getBoundingClientRect()
+    const l = link.getBoundingClientRect()
+    if (l.top >= b.top && l.bottom <= b.bottom) return
+    box.scrollTo({ top: box.scrollTop + l.top - b.top - (b.height - l.height) / 2, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }, [path])
+
   return (
     // The list never makes the page taller: it scrolls inside whichever is shorter, the page beside it or the screen.
     <aside className="relative hidden w-60 shrink-0 border-r-2 border-foreground xl:block">
       <div className="absolute inset-0">
-        <nav aria-label="Tools" className="sticky top-16 max-h-[min(100%,calc(100svh-4rem))] space-y-7 overflow-y-auto px-6 py-7">
+        <nav ref={list} aria-label="Tools" className="sticky top-16 max-h-[min(100%,calc(100svh-4rem))] space-y-7 overflow-y-auto px-6 py-7">
           <Link href="/tools" aria-current={path === '/tools' ? 'page' : undefined} className={cn(sideLink, eyebrow, '-mx-2.5 flex justify-between')}>
             All tools
             <span>{pad(tools.length)}</span>
