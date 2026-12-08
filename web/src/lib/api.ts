@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 export const OFFLINE = "Couldn't reach the server. Try again."
 
@@ -44,9 +44,33 @@ export function upload(url: string, body: XMLHttpRequestBodyInit, { onProgress, 
   })
 }
 
+/** POSTs `body` (JSON, or raw text) a moment after it stops changing, and gives back the latest answer: the last good one stays while the next is on its way. A null body asks nothing. */
+export function useAnswer<T>(url: string, body: string | null, delay = 150) {
+  const [state, setState] = useState<{ data: T | null; error: string }>({ data: null, error: '' })
+  useEffect(() => {
+    if (body === null) return
+    const ctrl = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ctrl.signal })
+        const json = await res.json().catch(() => null)
+        if (!res.ok) throw new Error(json?.error ?? statusMessage(res.status))
+        setState({ data: json, error: '' })
+      } catch (e) {
+        if (!ctrl.signal.aborted) setState((s) => ({ ...s, error: e instanceof TypeError ? OFFLINE : (e as Error).message }))
+      }
+    }, delay)
+    return () => {
+      clearTimeout(timer)
+      ctrl.abort()
+    }
+  }, [url, body, delay])
+  return body === null ? { data: null, error: '' } : state
+}
+
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
 
-export type Limits = { text_bytes: number; base64_bytes: number; image_bytes: number; pdf_total_bytes: number; pdf_max_files: number; pdf_max_images: number; watermark_max_photos: number }
+export type Limits = { text_bytes: number; hash_bytes: number; base64_bytes: number; image_bytes: number; pdf_total_bytes: number; pdf_max_files: number; pdf_max_images: number; watermark_max_photos: number }
 
 let limits: Limits | null = null
 let loading: Promise<void> | null = null

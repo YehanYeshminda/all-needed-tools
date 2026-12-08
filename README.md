@@ -4,8 +4,8 @@ Everyday tools in one web app, with more on the way:
 
 - **Images:** image compressor, resize & convert, crop, rotate & flip, remove photo metadata, QR code generator, QR code reader, watermark photos, favicon maker, color picker
 - **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF, images to PDF, compress PDF, page numbers & watermark, PDF to text
-- **Text:** word counter, text compare
-- **Developer:** JSON formatter, Base64 encoder, password generator
+- **Text:** word counter, text compare, case converter
+- **Developer:** JSON formatter, Base64 encoder, password generator, hash generator, URL encoder, timestamp converter
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
@@ -50,6 +50,10 @@ cd server && cargo test
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |
 | `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |
 | `POST /api/document/preview` | Body: a .docx, .xlsx, .xlsb, .xls or .pptx file. `{kind: "document", blocks}` (headings, paragraphs with bold/italic/underline/strikethrough, numbered and bulleted lists, tables, pictures as `data:` URLs), `{kind: "spreadsheet", sheets: [{name, first_row, first_col, rows}]}` (the first 500 rows and 50 columns of up to 20 sheets) or `{kind: "slides", ratio, slides: [{background, shapes}]}` (each slide's text, pictures, tables and filled shapes, placed as percentages of the slide, with what its layout, master and theme give it). Plain data, so nothing in the file runs. |
+| `POST /api/text/case` | Body: `{text}`. `{upper, lower, title, sentence, camel, pascal, snake, kebab, constant, dot}`; the code-style cases work line by line. |
+| `POST /api/hash` | Body: text or any file up to 2 GB, hashed as it arrives. `{size, md5, sha1, sha256, sha512, crc32}` in lowercase hex. |
+| `POST /api/url` | Body: `{text}`. `{component, whole, decoded, decoded_plus, parts}`: percent-encoded as a value inside a link or as a whole link, decoded with `+` kept or read as a space, and for a link (encoded or not), `{protocol, username, host, port, path, query: [[name, value]], fragment}`. |
+| `POST /api/time` | Body: `{input, zone}`. Reads Unix time (seconds, ms, µs or ns, by length), `now`, ISO 8601, RFC 2822, or a date and time without an offset as the time in `zone` (IANA). `{read_as, unix, unix_ms, iso, rfc2822, local, local_iso, zone, offset, relative, weekday, week, day_of_year}`. |
 | `POST /api/text/diff` | Body: `{before, after, ignore_case, ignore_whitespace}`. `{lines: [{kind: same/removed/added, old, new, parts: [[text, changed], …]}, …], same, removed, added}`: a line-by-line comparison, with the changed words of edited lines marked. |
 | `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
 | `GET /api/password?kind=password&length=20&count=6` | Random passwords (`lower`, `upper`, `digits`, `symbols`, `avoid_look_alikes`) or, with `kind=passphrase`, words from the [EFF long word list](https://www.eff.org/dice) (CC BY 3.0; `words`, `separator`, `capitalize`, `number`). `{passwords, bits}`; never cached or stored. |

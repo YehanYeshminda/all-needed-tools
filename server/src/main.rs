@@ -1,4 +1,5 @@
 mod b64;
+mod dev;
 mod img;
 mod imgtools;
 mod json;
@@ -11,6 +12,7 @@ mod pdftext;
 mod qr;
 mod slides;
 mod text;
+mod time;
 
 use std::{sync::OnceLock, time::Instant};
 
@@ -38,6 +40,7 @@ async fn config() -> Json<Value> {
     Json(json!({
         "limits": {
             "text_bytes": BODY_LIMIT,
+            "hash_bytes": dev::MAX_HASH_BYTES,
             "base64_bytes": b64::MAX_BYTES,
             "image_bytes": img::MAX_UPLOAD_BYTES,
             "pdf_total_bytes": pdf::MAX_TOTAL_BYTES,
@@ -62,8 +65,13 @@ async fn main() {
         .route("/api/text/stats", post(text::stats))
         .route("/api/text/diff", post(text::diff))
         .route("/api/password", get(password::handler))
+        .route("/api/text/case", post(dev::case))
+        .route("/api/url", post(dev::url))
+        .route("/api/time", post(time::handler))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         // Routes added after .layer() skip it, so these upload routes get only their own larger limits.
+        // The hash generator reads the body as it arrives and stops at its own 2 GB limit.
+        .route("/api/hash", post(dev::hash))
         .route("/api/base64/encode", post(b64::encode).layer(DefaultBodyLimit::max(b64::MAX_BYTES)))
         .route("/api/base64/decode", post(b64::decode).layer(DefaultBodyLimit::max(b64::MAX_BYTES)))
         .route("/api/document/preview", post(office::preview).layer(DefaultBodyLimit::max(b64::MAX_BYTES)))

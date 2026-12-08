@@ -8,26 +8,33 @@ axum = { version = "0.8.9", features = ["multipart"] }
 base64 = "0.23.1"
 calamine = { version = "0.40.0", features = ["dates"] }
 cfb = "0.17"
-chrono = { version = "0.4.45", default-features = false, features = ["alloc"] }
+chrono = { version = "0.4.45", default-features = false, features = ["alloc", "clock", "std"] }
+chrono-tz = "0.10"
 crc32fast = "1.5.6"
 diceware_wordlists = "1.2.3"
 flate2 = "1.1.11"
+futures-util = "0.3.34"
 hayro = "0.9.0"
 image = { version = "0.25", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
 infer = "0.22.0"
 kamadak-exif = "0.6.2"
 lopdf = "0.48.0"
+md-5 = "0.11.0"
 mozjpeg = { version = "0.10.13", default-features = false, features = ["parallel"] }
 mozjpeg-sys = { version = "2", default-features = false, features = ["unwinding"] }
 oxipng = { version = "10.2.1", default-features = false, features = ["parallel"] }
+percent-encoding = "2.3.2"
 qrcode = "0.15.0"
 rand = "0.10.4"
 roxmltree = "0.21.2"
 rqrr = "0.10"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "arbitrary_precision"] }
+sha1 = "0.11"
+sha2 = "0.11.3"
 similar = "3.2.1"
 tokio = { version = "1.54.1", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
+url = "2.5"
 webp = "0.3.1"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }

@@ -1,11 +1,13 @@
-import { AppWindow, Binary, Braces, Copyright, Crop, Diff, FileDown, FileImage, Files, FileText, ImageDown, Images, KeyRound, MapPinOff, Pipette, QrCode, RotateCwSquare, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, Binary, Braces, CaseSensitive, Clock, Copyright, Crop, Diff, FileDown, FileImage, Files, FileText, Fingerprint, ImageDown, Images, KeyRound, Link, MapPinOff, Pipette, QrCode, RotateCwSquare, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import Base64 from '@/tools/base64'
+import CaseConverter from '@/tools/case-converter'
 import ColorPicker from '@/tools/color-picker'
 import CompressPdf from '@/tools/compress-pdf'
 import FaviconMaker from '@/tools/favicon-maker'
+import HashGenerator from '@/tools/hash-generator'
 import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
 import ImageCropper from '@/tools/image-cropper'
 import ImageResizer from '@/tools/image-resizer'
@@ -22,6 +24,8 @@ import PdfToText from '@/tools/pdf-to-text'
 import QrGenerator from '@/tools/qr-generator'
 import QrReader from '@/tools/qr-reader'
 import TextCompare from '@/tools/text-compare'
+import TimestampConverter from '@/tools/timestamp-converter'
+import UrlEncoder from '@/tools/url-encoder'
 import WatermarkImage from '@/tools/watermark-image'
 import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
 
@@ -276,6 +280,18 @@ export const tools: Tool[] = [
     page: TextCompare,
   },
   {
+    path: '/case-converter',
+    name: 'Case converter',
+    description: 'Change text to UPPER, lower, Title or Sentence case, or into names for code like camelCase and snake_case.',
+    icon: CaseSensitive,
+    category: 'Text',
+    keywords: 'case convert uppercase lowercase capitalize title sentence camel pascal snake kebab constant caps letters',
+    accept: TEXT_FILES,
+    formats: 'Text, TXT',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: CaseConverter,
+  },
+  {
     path: '/json-formatter',
     name: 'JSON formatter',
     description: 'Format, validate and minify JSON, with exact error locations.',
@@ -307,6 +323,37 @@ export const tools: Tool[] = [
     keywords: 'password passphrase generator random secure strong diceware eff words pin secret',
     formats: 'Settings only',
     page: PasswordGenerator,
+  },
+  {
+    path: '/hash-generator',
+    name: 'Hash generator',
+    description: 'Get the SHA-256, MD5 and other checksums of text or a file, and check a download against the one published.',
+    icon: Fingerprint,
+    category: 'Developer',
+    keywords: 'hash checksum sha256 sha-256 sha512 sha1 md5 crc32 digest verify download file integrity',
+    formats: 'Text, any file',
+    limit: (l) => formatBytes(l.hash_bytes),
+    page: HashGenerator,
+  },
+  {
+    path: '/url-encoder',
+    name: 'URL encoder',
+    description: 'Encode text for a link (spaces to %20) or decode it back, and see a link taken apart.',
+    icon: Link,
+    category: 'Developer',
+    keywords: 'url encode decode percent escape uri link query string parameters %20 parse',
+    formats: 'Text, links',
+    page: UrlEncoder,
+  },
+  {
+    path: '/timestamp-converter',
+    name: 'Timestamp converter',
+    description: 'Turn a Unix timestamp into a date and back, in seconds or milliseconds, UTC or your time.',
+    icon: Clock,
+    category: 'Developer',
+    keywords: 'unix timestamp epoch time date convert seconds milliseconds iso 8601 utc rfc 2822 now',
+    formats: 'Numbers, dates',
+    page: TimestampConverter,
   },
 ]
 
