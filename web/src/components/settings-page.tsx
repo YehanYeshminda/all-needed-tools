@@ -72,7 +72,7 @@ export function SettingsPage() {
             <span className="text-sm tabular-nums text-muted-foreground">{s.image.quality}</span>
           </div>
           <Slider min={1} max={100} step={1} value={[s.image.quality]} onValueChange={([quality]) => image({ quality })} aria-label="Default quality" />
-          <FieldDescription>For JPEG and WebP. PNG is always lossless.</FieldDescription>
+          <FieldDescription>Lower is smaller. For PNG, 100 keeps every colour.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="default-width">Max width</FieldLabel>

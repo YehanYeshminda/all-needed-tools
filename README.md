@@ -65,7 +65,7 @@ cd server && cargo test
 | `POST /api/base64/encode?url_safe=true` | Body: any bytes. Add `mime=image/png` for a `data:` URL. |
 | `GET /api/password?kind=password&length=20&count=6` | Random passwords (`lower`, `upper`, `digits`, `symbols`, `avoid_look_alikes`) or, with `kind=passphrase`, words from the [EFF long word list](https://www.eff.org/dice) (CC BY 3.0; `words`, `separator`, `capitalize`, `number`). `{passwords, bits}`; never cached or stored. |
 | `POST /api/base64/decode` | Body: Base64 (either alphabet, padding optional) or a `data:` URL. Responds with the bytes, typed by what they are (pictures, PDFs, Office files, archives, audio, video and more, by their first bytes; the `data:` URL's type for text like CSV or JSON) and named `decoded.<ext>` in `Content-Disposition`. |
-| `POST /api/image/compress?format=webp&quality=75&max_width=1920` | Body: the image file. |
+| `POST /api/image/compress?format=webp&quality=75&max_width=1920` | Body: the image file. PNGs come out with up to 256 colours, dithered (every colour kept at `quality=100`); WebP is lossless when that is smaller. |
 | `POST /api/image/resize?width=800&height=600&fit=cover&format=webp` | Body: the image file. One side keeps the shape; both use `fit`: `contain`, `cover` or `stretch`. |
 | `POST /api/image/edit?rotate=90&flip_h=true&crop=0,200,600,600&format=jpeg` | Body: the image file. Turns clockwise, then mirrors (`flip_h`, `flip_v`), then crops to `x,y,width,height` of the turned image. |
 | `POST /api/image/metadata` | Body: a JPEG, PNG or WebP. `{found, fields, location, exif_fields, size, cleaned_size}`: the metadata it carries (camera, date, GPS position as `[lat, lon]`). |
@@ -80,7 +80,7 @@ cd server && cargo test
 | `POST /api/pdf/images?pages=1-3&format=jpeg&dpi=150&quality=85&name=report` | Body: a PDF. Each page as a JPEG, PNG or WebP at 36–600 DPI (all pages if `pages` is left out); one comes back as an image, several as a ZIP. |
 | `POST /api/pdf/organize?order=3,1:90,2` | Body: a PDF. A PDF of just the listed pages, in that order, each turned clockwise by its `:degrees`. |
 | `POST /api/pdf/from-images?paper=a4&margin=18` | Multipart form, one `files` part per picture (JPEG, PNG, WebP, GIF), a page each in the order sent. `paper` is `fit` (the picture's size), `a4` or `letter`; `margin` is in points. Upright JPEGs go in unchanged. |
-| `POST /api/pdf/compress?level=balanced` | Body: a PDF. Pictures in it re-saved as smaller JPEGs (`light`, `balanced` or `strong`) and the rest packed into object streams. The same file back if it can't be made smaller. |
+| `POST /api/pdf/compress?level=balanced` | Body: a PDF. Pictures brought down to 200, 150 or 100 DPI at the size they're drawn (`light`, `balanced` or `strong`) and re-saved as JPEGs, grey ones kept grey; repeated pictures and fonts stored once, thumbnails dropped, the rest packed into object streams. The same file back if it can't be made smaller. |
 | `POST /api/pdf/stamp?numbers=2-&place=bottom-center&label=Page%20{n}%20of%20{total}&watermark=DRAFT` | Body: a PDF. Page numbers on the listed pages (all if empty, none if left out) and/or a watermark on every page, upright on turned pages. Also `start`, `opacity`, `span`, `diagonal`, `color`. |
 | `POST /api/pdf/text` | Body: a PDF. `{pages: ["text", …]}`, in reading order with paragraphs kept; `""` for a page with no text (a scan). |
 

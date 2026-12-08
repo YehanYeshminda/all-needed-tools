@@ -1,4 +1,7 @@
-use std::io::Cursor;
+use std::{
+    collections::{HashMap, HashSet},
+    io::Cursor,
+};
 
 use axum::{
     Json,
@@ -8,13 +11,15 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use image::{
-    DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits, Rgb, RgbImage,
-    imageops::FilterType, metadata::Orientation,
+    DynamicImage, GenericImageView, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits, Rgb, RgbImage,
+    imageops::{self, FilterType},
+    metadata::Orientation,
 };
-use oxipng::{BitDepth, ColorType, RawImage};
+use oxipng::{BitDepth, ColorType, RGBA8, RawImage};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
+use webp::{Encoder, WebPConfig};
 
 // ponytail: fixed 4 concurrent jobs × ≤256 MB decoded each bounds memory; tune to the deploy box's CPU/RAM.
 static JOBS: Semaphore = Semaphore::const_new(4);
@@ -45,7 +50,7 @@ impl Format {
 pub struct Params {
     /// Output format; defaults to the input's (GIF becomes PNG).
     format: Option<Format>,
-    /// 1–100, for JPEG and WebP. PNG output is always lossless.
+    /// 1–100. For PNG, below 100 means up to 256 colours (fewer at low quality), dithered.
     #[serde(default = "default_quality")]
     quality: u8,
     /// Shrink so width ≤ this, keeping aspect ratio. Never enlarges.
@@ -208,7 +213,7 @@ pub(crate) fn encode(img: &DynamicImage, format: Format, quality: u8) -> Result<
     match format {
         Format::Jpeg => encode_jpeg(img, quality, false),
         Format::Png => encode_png(img),
-        Format::Webp => Ok(encode_webp(img, quality)),
+        Format::Webp => encode_webp(img, quality),
     }
 }
 
@@ -223,7 +228,11 @@ fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
     };
 
     let out_format = p.format.unwrap_or(default_out);
-    let out = encode(&img, out_format, p.quality)?;
+    let out = match out_format {
+        // Only the compressor makes PNGs lossy; resizing, cropping and the rest keep them exact.
+        Format::Png => encode_png_palette(&img, p.quality)?,
+        _ => encode(&img, out_format, p.quality)?,
+    };
 
     // Re-encoding an already-optimized file can make it bigger: hand back the original instead.
     let same_file_type = in_format == Some(out_format.image_format());
@@ -250,15 +259,21 @@ pub(crate) fn encode_quick(img: &DynamicImage, format: Format, quality: u8) -> R
 }
 
 fn encode_jpeg(img: &DynamicImage, quality: f32, quick: bool) -> Result<Vec<u8>, String> {
-    let rgb = flatten_on_white(img);
-    let mut c = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
+    // Grey pictures (scans, mostly) are written as grey: one channel instead of three.
+    let (space, pixels) = if img.color().has_color() {
+        (mozjpeg::ColorSpace::JCS_RGB, flatten_on_white(img).into_raw())
+    } else {
+        let blend = |[l, a]: [u8; 2]| ((l as u32 * a as u32 + 255 * (255 - a as u32)) / 255) as u8;
+        (mozjpeg::ColorSpace::JCS_GRAYSCALE, img.to_luma_alpha8().pixels().map(|p| blend(p.0)).collect())
+    };
+    let mut c = mozjpeg::Compress::new(space);
     if quick {
         c.set_fastest_defaults();
     }
-    c.set_size(rgb.width() as usize, rgb.height() as usize);
+    c.set_size(img.width() as usize, img.height() as usize);
     c.set_quality(quality);
     let mut c = c.start_compress(Vec::new()).map_err(|e| e.to_string())?;
-    c.write_scanlines(rgb.as_raw()).map_err(|e| e.to_string())?;
+    c.write_scanlines(&pixels).map_err(|e| e.to_string())?;
     c.finish().map_err(|e| e.to_string())
 }
 
@@ -277,34 +292,88 @@ pub(crate) fn flatten_on_white(img: &DynamicImage) -> RgbImage {
 
 /// Lossless: oxipng picks the smallest color type, palette and filters.
 fn encode_png(img: &DynamicImage) -> Result<Vec<u8>, String> {
-    // ponytail: measured on a 4K photo, preset 3 = 11.6 s vs preset 0 = 0.3 s (21% bigger file).
-    // Thorough for normal graphics/screenshots, fast above 4 MP; a background job queue if big PNGs matter.
-    let preset = if img.width() as u64 * img.height() as u64 > 4_000_000 { 0 } else { 3 };
-    let opts = oxipng::Options::from_preset(preset);
     let (color, data) = if img.color().has_alpha() {
         (ColorType::RGBA, img.to_rgba8().into_raw())
     } else {
         (ColorType::RGB { transparent_color: None }, img.to_rgb8().into_raw())
     };
-    RawImage::new(img.width(), img.height(), color, BitDepth::Eight, data)
-        .and_then(|raw| raw.create_optimized_png(&opts))
+    optimized_png(img.width(), img.height(), color, data)
+}
+
+fn optimized_png(width: u32, height: u32, color: ColorType, data: Vec<u8>) -> Result<Vec<u8>, String> {
+    // ponytail: measured on a 4K photo, preset 3 = 11.6 s vs preset 0 = 0.3 s (21% bigger file).
+    // Thorough for normal graphics/screenshots, fast above 4 MP; a background job queue if big PNGs matter.
+    let preset = if width as u64 * height as u64 > 4_000_000 { 0 } else { 3 };
+    RawImage::new(width, height, color, BitDepth::Eight, data)
+        .and_then(|raw| raw.create_optimized_png(&oxipng::Options::from_preset(preset)))
         .map_err(|e| e.to_string())
 }
 
-fn encode_webp(img: &DynamicImage, quality: f32) -> Vec<u8> {
-    if img.color().has_alpha() {
-        let rgba = img.to_rgba8();
-        webp::Encoder::from_rgba(&rgba, rgba.width(), rgba.height()).encode(quality).to_vec()
-    } else {
-        let rgb = img.to_rgb8();
-        webp::Encoder::from_rgb(&rgb, rgb.width(), rgb.height()).encode(quality).to_vec()
+/// The compressor's PNG: like TinyPNG, at most 256 colours (fewer at low quality) with dithering to hide the steps,
+/// then oxipng. Pictures that already have that few colours, and quality 100, stay exact.
+/// Measured: a photo saved as PNG 1,424 → 471 KB, a screenshot 191 → 77 KB (lossless managed 1,255 and 146).
+fn encode_png_palette(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
+    let colors = match quality {
+        100.. => return encode_png(img),
+        70.. => 256,
+        40.. => 128,
+        _ => 64,
+    };
+    if few_colors(img, colors) {
+        return encode_png(img);
     }
+    let mut rgba = img.to_rgba8();
+    // NeuQuant over Wu or k-means (quantette): sharpest gradients and exact flat colours in a side-by-side, and it keeps alpha.
+    let nq = color_quant::NeuQuant::new(10, colors, rgba.as_raw());
+    imageops::dither(&mut rgba, &nq);
+    let palette: Vec<RGBA8> = nq.color_map_rgba().chunks_exact(4).map(|c| RGBA8::new(c[0], c[1], c[2], c[3])).collect();
+    // Dithering left only palette colours, so each pixel's index is a lookup.
+    let index: HashMap<[u8; 4], u8> = palette.iter().enumerate().map(|(i, c)| ([c.r, c.g, c.b, c.a], i as u8)).collect();
+    let indices = rgba.pixels().map(|p| index.get(&p.0).copied().unwrap_or_else(|| nq.index_of(&p.0) as u8)).collect();
+    optimized_png(rgba.width(), rgba.height(), ColorType::Indexed { palette }, indices)
+}
+
+/// Whether the picture uses no more than `cap` colours (transparency included). Stops counting once past it.
+fn few_colors(img: &DynamicImage, cap: usize) -> bool {
+    let mut seen = HashSet::new();
+    img.pixels().all(|(_, _, p)| {
+        seen.insert(p.0);
+        seen.len() <= cap
+    })
+}
+
+fn encode_webp(img: &DynamicImage, quality: f32) -> Result<Vec<u8>, String> {
+    let (rgba, rgb);
+    let encoder = if img.color().has_alpha() {
+        rgba = img.to_rgba8();
+        Encoder::from_rgba(&rgba, rgba.width(), rgba.height())
+    } else {
+        rgb = img.to_rgb8();
+        Encoder::from_rgb(&rgb, rgb.width(), rgb.height())
+    };
+    let mut config = WebPConfig::new().map_err(|_| "Could not set up the WebP encoder.")?;
+    config.quality = quality;
+    config.method = 6; // libwebp's slowest, most thorough search: ~4% smaller photos for ~30% more time
+    let encode = |config: &WebPConfig| encoder.encode_advanced(config).map(|m| m.to_vec()).map_err(|e| format!("Could not write WebP: {e:?}"));
+    let lossy = encode(&config)?;
+    // Screenshots, logos and other graphics (few colours) often come out smaller lossless, and then lose nothing:
+    // a screenshot was 21 KB lossless against 197 KB lossy. Photos are many times bigger lossless, so they skip it.
+    if few_colors(img, 1 << 15) {
+        config.lossless = 1;
+        config.method = 4;
+        config.quality = 75.0; // for lossless, how hard to try
+        let lossless = encode(&config)?;
+        if lossless.len() < lossy.len() {
+            return Ok(lossless);
+        }
+    }
+    Ok(lossy)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use image::{Rgba, RgbaImage};
+    use image::{GrayImage, Luma, Rgba, RgbaImage};
 
     fn png_bytes(img: DynamicImage) -> Vec<u8> {
         let mut out = Cursor::new(Vec::new());
@@ -390,5 +459,43 @@ mod tests {
         assert_eq!(size(None, None, Fit::Contain), (400, 200)); // convert only
         let huge = ResizeParams { format: None, quality: 75, width: Some(20000), height: None, fit: Fit::Contain };
         assert!(resize(&input, &huge).err().unwrap().contains("too big"));
+    }
+
+    /// A different, unguessable-looking number for each input: noise PNG and Flate can't squeeze.
+    pub(crate) fn scramble(i: u32) -> u32 {
+        let h = (i ^ (i >> 16)).wrapping_mul(0x85EB_CA6B);
+        let h = (h ^ (h >> 13)).wrapping_mul(0xC2B2_AE35);
+        h ^ (h >> 16)
+    }
+
+    #[test]
+    fn palettes_photos_keeps_graphics_exact_and_writes_grey_as_grey() {
+        let at = |input: &[u8], format, quality| compress(input, &Params { format: Some(format), quality, max_width: None }).unwrap().1;
+        let has = |bytes: &[u8], chunk: &[u8]| bytes.windows(4).any(|w| w == chunk);
+        // Noise stands in for a photo: thousands of colours, and a transparent left half.
+        let noise = RgbaImage::from_fn(300, 200, |x, y| {
+            let h = scramble(y * 300 + x);
+            Rgba([h as u8, (h >> 8) as u8, (h >> 16) as u8, if x < 150 { 0 } else { 255 }])
+        });
+        let photo = png_bytes(DynamicImage::ImageRgba8(noise.clone()));
+        let (lossy, exact) = (at(&photo, Format::Png, 75), at(&photo, Format::Png, 100));
+        assert!(has(&lossy, b"PLTE") && !has(&exact, b"PLTE"));
+        assert!(lossy.len() < exact.len() / 2, "{} vs {}", lossy.len(), exact.len());
+        assert_eq!(image::load_from_memory(&lossy).unwrap().to_rgba8().get_pixel(10, 10).0[3], 0);
+        assert_eq!(image::load_from_memory(&exact).unwrap().to_rgba8(), noise);
+        assert!(!has(&at(&photo, Format::Webp, 75), b"VP8L"));
+
+        // Four flat colours: exact even at low quality, and WebP picks lossless.
+        let colors = [Rgb([255, 0, 0]), Rgb([0, 0, 255]), Rgb([250, 250, 250]), Rgb([10, 10, 10])];
+        let flat = RgbImage::from_fn(300, 200, |x, y| colors[((x / 50 + y / 50) % 4) as usize]);
+        let graphic = png_bytes(DynamicImage::ImageRgb8(flat.clone()));
+        assert_eq!(image::load_from_memory(&at(&graphic, Format::Png, 20)).unwrap().to_rgb8(), flat);
+        let webp = at(&graphic, Format::Webp, 75);
+        assert!(has(&webp, b"VP8L"));
+        assert_eq!(image::load_from_memory(&webp).unwrap().to_rgb8(), flat);
+
+        let grey = DynamicImage::ImageLuma8(GrayImage::from_fn(64, 64, |x, _| Luma([x as u8 * 4])));
+        let jpeg = encode(&grey, Format::Jpeg, 80).unwrap();
+        assert_eq!(image::load_from_memory(&jpeg).unwrap().color(), image::ColorType::L8);
     }
 }

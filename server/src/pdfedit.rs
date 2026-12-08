@@ -1,7 +1,7 @@
 //! Making PDFs from pictures, making PDFs smaller, and stamping page numbers and watermarks on them.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet, hash_map::Entry},
     io::{Cursor, Write},
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -14,7 +14,7 @@ use axum::{
 };
 use flate2::{Compression, write::ZlibEncoder};
 use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage, imageops::FilterType, metadata::Orientation};
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, content::Content, dictionary};
 use serde::Deserialize;
 
 use crate::{
@@ -180,13 +180,17 @@ pub async fn compress_handler(Query(p): Query<CompressParams>, body: Bytes) -> R
 }
 
 fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
-    // ponytail: caps each picture's pixels, not its DPI on the page; read where pictures are drawn if small pictures on big pages blur.
-    let (max_side, quality) = match level {
-        Level::Light => (2400, 80),
-        Level::Balanced => (1600, 68),
-        Level::Strong => (1000, 50),
+    // Pictures come down to `dpi` at the biggest size they're drawn on a page (Acrobat's "standard" is 150), and never
+    // past `max_side` pixels either way, which also covers pictures drawn somewhere this can't follow.
+    let (dpi, max_side, quality) = match level {
+        Level::Light => (200.0, 2400, 80),
+        Level::Balanced => (150.0, 1600, 68),
+        Level::Strong => (100.0, 1000, 50),
     };
     let mut doc = load("This file", bytes)?;
+    drop_hidden_extras(&mut doc);
+    merge_duplicates(&mut doc);
+    let drawn = drawn_sizes(&doc);
     // Soft masks (transparency) stay as they are: JPEG would fringe their edges.
     let masks: HashSet<ObjectId> = doc.objects.values().filter_map(|o| o.as_stream().ok()?.dict.get(b"SMask").ok()?.as_reference().ok()).collect();
     let pictures: Vec<(ObjectId, &Stream)> = doc
@@ -204,7 +208,7 @@ fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
                 s.spawn(|| {
                     let mut done = Vec::new();
                     while let Some(&(id, stream)) = pictures.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        done.extend(shrink(&doc, stream, max_side, quality).map(|new| (id, new)));
+                        done.extend(shrink(&doc, stream, drawn.get(&id).copied(), dpi, max_side, quality).map(|new| (id, new)));
                     }
                     done
                 })
@@ -223,8 +227,8 @@ fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
     Ok(if out.len() < bytes.len() { out } else { bytes.to_vec() })
 }
 
-/// The picture as a smaller JPEG, or None to leave it as it is.
-fn shrink(doc: &Document, s: &Stream, max_side: u32, quality: u8) -> Option<Stream> {
+/// The picture as a smaller JPEG, or None to leave it as it is. `drawn` is its biggest size on a page, in inches.
+fn shrink(doc: &Document, s: &Stream, drawn: Option<(f32, f32)>, dpi: f32, max_side: u32, quality: u8) -> Option<Stream> {
     let d = &s.dict;
     let int = |key: &[u8]| doc.dereference(d.get(key).ok()?).ok()?.1.as_i64().ok();
     let (w, h) = (u32::try_from(int(b"Width")?).ok()?, u32::try_from(int(b"Height")?).ok()?);
@@ -252,7 +256,17 @@ fn shrink(doc: &Document, s: &Stream, max_side: u32, quality: u8) -> Option<Stre
         }
         _ => return None, // JPEG 2000, JBIG2, fax…
     };
-    let img = if w.max(h) > max_side { img.resize(max_side, max_side, FilterType::Triangle) } else { img };
+    let cap = (max_side as f32 / w.max(h) as f32).min(1.0);
+    // Enough pixels for `dpi` both ways; a picture only a little sharper than that is left at its size (resampling costs
+    // sharpness for little gain), and one drawn too small to measure is left to the cap.
+    let fit = drawn.filter(|&(dw, dh)| dw.min(dh) > 0.05).map_or(1.0, |(dw, dh)| (dw * dpi / w as f32).max(dh * dpi / h as f32));
+    let scale = if fit < 0.8 { fit.min(cap) } else { cap };
+    let img = if scale < 1.0 {
+        let size = |side: u32| ((side as f32 * scale).round() as u32).max(1);
+        img.resize_exact(size(w), size(h), FilterType::Triangle)
+    } else {
+        img
+    };
     let jpeg = img::encode(&img, img::Format::Jpeg, quality).ok()?;
     if jpeg.len() > s.content.len() * 9 / 10 {
         return None; // not worth the lost quality
@@ -261,10 +275,136 @@ fn shrink(doc: &Document, s: &Stream, max_side: u32, quality: u8) -> Option<Stre
     dict.remove(b"DecodeParms");
     dict.set("Width", img.width() as i64);
     dict.set("Height", img.height() as i64);
-    dict.set("ColorSpace", "DeviceRGB");
+    // Grey pictures stay grey (one channel); img::encode writes them that way.
+    dict.set("ColorSpace", if img.color().has_color() { "DeviceRGB" } else { "DeviceGray" });
     dict.set("BitsPerComponent", 8);
     dict.set("Filter", "DCTDecode");
     Some(Stream::new(dict, jpeg).with_compression(false))
+}
+
+/// Page thumbnails, and editors' private data (Illustrator keeps a second copy of the artwork there): neither is ever
+/// shown, and Acrobat's "reduce file size" drops them too.
+fn drop_hidden_extras(doc: &mut Document) {
+    for o in doc.objects.values_mut() {
+        let d = match o {
+            Object::Dictionary(d) => d,
+            Object::Stream(s) => &mut s.dict,
+            _ => continue,
+        };
+        d.remove(b"PieceInfo");
+        if d.get(b"Type").and_then(Object::as_name).is_ok_and(|n| n == b"Page") {
+            d.remove(b"Thumb");
+        }
+    }
+}
+
+/// Keeps one copy of each stream stored several times over, like the logo and fonts of every file in a merge, and
+/// points everything at it. The copies are pruned when saving.
+fn merge_duplicates(doc: &mut Document) {
+    let mut first = HashMap::new();
+    let mut moved = HashMap::new();
+    for (&id, o) in &doc.objects {
+        let Ok(s) = o.as_stream() else { continue };
+        match first.entry((format!("{:?}", s.dict), s.content.as_slice())) {
+            Entry::Occupied(e) => {
+                moved.insert(id, *e.get());
+            }
+            Entry::Vacant(e) => {
+                e.insert(id);
+            }
+        }
+    }
+    if moved.is_empty() {
+        return;
+    }
+    fn repoint(o: &mut Object, moved: &HashMap<ObjectId, ObjectId>) {
+        match o {
+            Object::Reference(id) => *id = moved.get(id).copied().unwrap_or(*id),
+            Object::Array(a) => a.iter_mut().for_each(|o| repoint(o, moved)),
+            Object::Dictionary(d) => d.iter_mut().for_each(|(_, o)| repoint(o, moved)),
+            Object::Stream(s) => s.dict.iter_mut().for_each(|(_, o)| repoint(o, moved)),
+            _ => {}
+        }
+    }
+    doc.objects.values_mut().for_each(|o| repoint(o, &moved));
+    doc.trailer.iter_mut().for_each(|(_, o)| repoint(o, &moved));
+}
+
+type Matrix = [f32; 6];
+const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+/// Most a page's or form's drawing instructions may unpack to while looking for pictures.
+const MAX_CONTENT: usize = 64 * 1024 * 1024;
+
+/// `m`, then `n`: how PDF stacks transformations.
+fn then(m: Matrix, n: Matrix) -> Matrix {
+    [
+        m[0] * n[0] + m[1] * n[2],
+        m[0] * n[1] + m[1] * n[3],
+        m[2] * n[0] + m[3] * n[2],
+        m[2] * n[1] + m[3] * n[3],
+        m[4] * n[0] + m[5] * n[2] + n[4],
+        m[4] * n[1] + m[5] * n[3] + n[5],
+    ]
+}
+
+fn matrix(nums: &[Object]) -> Option<Matrix> {
+    <Matrix>::try_from(nums.iter().map(|o| o.as_float().ok()).collect::<Option<Vec<f32>>>()?.as_slice()).ok()
+}
+
+/// The biggest each picture is drawn on any page, as (width, height) in inches. Pictures used only elsewhere
+/// (annotations, patterns), or on pages whose drawing can't be read, are missing.
+fn drawn_sizes(doc: &Document) -> HashMap<ObjectId, (f32, f32)> {
+    let mut sizes = HashMap::new();
+    for page in doc.get_pages().into_values() {
+        let (Ok(content), Ok((inline, ids))) = (doc.get_page_content_with_limit(page, MAX_CONTENT), doc.get_page_resources(page)) else { continue };
+        let resources: Vec<&Dictionary> = inline.into_iter().chain(ids.iter().filter_map(|&id| doc.get_dictionary(id).ok())).collect();
+        walk(doc, &content, &xobjects(doc, &resources), IDENTITY, &mut sizes, 0);
+    }
+    sizes
+}
+
+/// The XObjects in these resources by name, the nearest dictionary winning.
+fn xobjects(doc: &Document, resources: &[&Dictionary]) -> HashMap<Vec<u8>, ObjectId> {
+    let mut found = HashMap::new();
+    for r in resources {
+        let Ok(names) = r.get(b"XObject").and_then(|o| doc.dereference(o)).and_then(|(_, o)| o.as_dict()) else { continue };
+        for (name, o) in names {
+            if let Ok(id) = o.as_reference() {
+                found.entry(name.clone()).or_insert(id);
+            }
+        }
+    }
+    found
+}
+
+/// Follows a page's (or form's) drawing instructions, noting the size of each picture drawn, going into forms.
+fn walk(doc: &Document, content: &[u8], names: &HashMap<Vec<u8>, ObjectId>, start: Matrix, sizes: &mut HashMap<ObjectId, (f32, f32)>, depth: u8) {
+    let Ok(content) = Content::decode(content) else { return };
+    let (mut ctm, mut saved) = (start, Vec::new());
+    for op in &content.operations {
+        match op.operator.as_str() {
+            "q" => saved.push(ctm),
+            "Q" => ctm = saved.pop().unwrap_or(start),
+            "cm" => ctm = matrix(&op.operands).map_or(ctm, |m| then(m, ctm)),
+            "Do" => {
+                let Some(&id) = op.operands.first().and_then(|o| o.as_name().ok()).and_then(|n| names.get(n)) else { continue };
+                let Ok(s) = doc.get_object(id).and_then(Object::as_stream) else { continue };
+                let kind = s.dict.get(b"Subtype").and_then(Object::as_name).unwrap_or_default();
+                if kind == b"Image" {
+                    // A picture fills the unit square, so the transformation's two axes are its drawn width and height.
+                    let (w, h) = (ctm[0].hypot(ctm[1]) / 72.0, ctm[2].hypot(ctm[3]) / 72.0);
+                    let size = sizes.entry(id).or_insert((0.0, 0.0));
+                    *size = (size.0.max(w), size.1.max(h));
+                } else if kind == b"Form" && depth < 8 {
+                    let Ok(inner) = s.get_plain_content_with_limit(MAX_CONTENT) else { continue };
+                    let own = s.dict.get(b"Resources").and_then(|o| doc.dereference(o)).and_then(|(_, o)| o.as_dict()).ok().map(|r| xobjects(doc, &[r]));
+                    let m = s.dict.get(b"Matrix").and_then(Object::as_array).ok().and_then(|a| matrix(a)).unwrap_or(IDENTITY);
+                    walk(doc, &inner, own.as_ref().unwrap_or(names), then(m, ctm), sizes, depth + 1);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 // ---- Page numbers and watermark ----
@@ -554,5 +694,40 @@ mod tests {
         // Nothing to gain: the same bytes back.
         let tiny = pdf(&[(612.0, 792.0, 0)]);
         assert_eq!(compress(&tiny, Level::Strong).unwrap(), tiny);
+    }
+
+    #[test]
+    fn shrinks_pictures_to_their_drawn_size_and_merges_copies() {
+        // A grey 1200 × 600 picture stored twice: drawn 4 × 2 in through a form on page one, 2 × 1 in on page two.
+        let mut doc = Document::with_version("1.7");
+        let pixels: Vec<u8> = (0..1200 * 600).map(|i| crate::img::tests::scramble(i) as u8).collect();
+        let picture = || Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 1200, "Height" => 600, "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8 }, pixels.clone());
+        let (a, b) = (doc.add_object(picture()), doc.add_object(picture()));
+        let form = doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 72.into(), 72.into()], "Matrix" => vec![4.into(), 0.into(), 0.into(), 2.into(), 0.into(), 0.into()], "Resources" => dictionary! { "XObject" => dictionary! { "P" => a } } },
+            b"q 72 0 0 72 0 0 cm /P Do Q".to_vec(),
+        ));
+        let thumb = doc.add_object(Stream::new(Dictionary::new(), vec![0; 64]));
+        let pages_id = doc.new_object_id();
+        let kids: Vec<Object> = [(b"q 1 0 0 1 20 20 cm /F Do Q".as_slice(), "F", form), (b"q 144 0 0 72 0 0 cm /Q Do Q", "Q", b)]
+            .into_iter()
+            .map(|(content, name, xobject)| {
+                let content = doc.add_object(Stream::new(Dictionary::new(), content.to_vec()));
+                doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages_id, "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()], "Contents" => content, "Thumb" => thumb, "Resources" => dictionary! { "XObject" => dictionary! { name => xobject } } }).into()
+            })
+            .collect();
+        doc.objects.insert(pages_id, dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => 2 }.into());
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+
+        let out = Document::load_mem(&compress(&save(doc).unwrap(), Level::Balanced).unwrap()).unwrap();
+        let pictures: Vec<&Stream> = out.objects.values().filter_map(|o| o.as_stream().ok()).filter(|s| s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Image")).collect();
+        assert_eq!(pictures.len(), 1, "the two copies are one picture");
+        let size = |key: &[u8]| pictures[0].dict.get(key).unwrap().as_i64().unwrap();
+        // 150 dpi at the bigger of the two: 4 × 2 in.
+        assert_eq!((size(b"Width"), size(b"Height")), (600, 300));
+        assert_eq!(pictures[0].dict.get(b"ColorSpace").unwrap().as_name().unwrap(), b"DeviceGray");
+        assert_eq!(jpeg_components(&pictures[0].content), Some(1));
+        assert!(out.get_pages().into_values().all(|id| !out.get_dictionary(id).unwrap().has(b"Thumb")));
     }
 }

@@ -31,8 +31,6 @@ type Job = { sig: string; status: 'working' | 'done' | 'error'; sent: number; re
 
 const outName = (file: File, ext: string) => `${file.name.replace(/\.[^.]+$/, '')}-compressed.${ext}`
 const sigOf = (o: Opts) => `${o.format}|${o.quality}|${o.maxWidth}`
-// PNG output (or keeping PNG/GIF as they are) is lossless, so quality doesn't apply.
-const isPng = (o: Opts, items: Item[]) => o.format === 'png' || (o.format === 'same' && items.every((i) => /png|gif/.test(i.file.type)))
 
 export default function ImageCompressor() {
   const limits = useLimits()
@@ -362,7 +360,7 @@ export default function ImageCompressor() {
               </p>
             </div>
           )}
-          <OutputSettings value={shown} onChange={editing ? (o) => setOwn(current.id, o) : setOpts} png={editing ? isPng(shown, [current]) : isPng(opts, items)} />
+          <OutputSettings value={shown} onChange={editing ? (o) => setOwn(current.id, o) : setOpts} />
         </section>
 
         {/* With several images these live in the strip. */}
@@ -396,12 +394,12 @@ const savedColor = 'bg-[#19c37d] font-bold text-[#111]'
 const formatHint: Record<Opts['format'], string> = {
   same: 'Each image keeps the format it has.',
   jpeg: 'Small for photos. Transparent parts turn white.',
-  png: 'Lossless. Best for screenshots and graphics.',
+  png: 'Up to 256 colours, so screenshots and graphics stay crisp. Quality 100 keeps every colour.',
   webp: 'Usually the smallest. Works in modern browsers.',
 }
 
 /** Format, quality and max width, stacked tight enough to fit beside the preview. */
-function OutputSettings({ value, onChange, png }: { value: Opts; onChange: (o: Opts) => void; png: boolean }) {
+function OutputSettings({ value, onChange }: { value: Opts; onChange: (o: Opts) => void }) {
   const id = useId()
   // The slider moves freely; the setting (and a new compression) only changes when it's let go.
   const [draft, setDraft] = useState<number>()
@@ -418,25 +416,23 @@ function OutputSettings({ value, onChange, png }: { value: Opts; onChange: (o: O
         </ToggleGroup>
         <FieldDescription className="text-xs">{formatHint[value.format]}</FieldDescription>
       </Field>
-      {!png && (
-        <Field className="gap-2.5">
-          <div className="flex items-center justify-between">
-            <FieldLabel>Quality</FieldLabel>
-            <span className="text-sm tabular-nums text-muted-foreground" title="70–80 looks the same as the original for most photos.">
-              {draft ?? value.quality}
-            </span>
-          </div>
-          <Slider
-            min={1}
-            max={100}
-            step={1}
-            value={[draft ?? value.quality]}
-            onValueChange={([v]) => setDraft(v)}
-            onValueCommit={([v]) => (setDraft(undefined), set({ quality: v }))}
-            aria-label="Quality"
-          />
-        </Field>
-      )}
+      <Field className="gap-2.5">
+        <div className="flex items-center justify-between">
+          <FieldLabel>Quality</FieldLabel>
+          <span className="text-sm tabular-nums text-muted-foreground" title="70–80 looks the same as the original for most photos.">
+            {draft ?? value.quality}
+          </span>
+        </div>
+        <Slider
+          min={1}
+          max={100}
+          step={1}
+          value={[draft ?? value.quality]}
+          onValueChange={([v]) => setDraft(v)}
+          onValueCommit={([v]) => (setDraft(undefined), set({ quality: v }))}
+          aria-label="Quality"
+        />
+      </Field>
       <Field className="gap-1.5">
         <FieldLabel htmlFor={id}>Max width</FieldLabel>
         <Select value={value.maxWidth} onValueChange={(maxWidth) => set({ maxWidth })}>

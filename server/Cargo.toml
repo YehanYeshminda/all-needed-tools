@@ -10,13 +10,14 @@ calamine = { version = "0.40.0", features = ["dates"] }
 cfb = "0.17"
 chrono = { version = "0.4.45", default-features = false, features = ["alloc", "clock", "std"] }
 chrono-tz = "0.10"
+color_quant = "1.1"
 crc32fast = "1.5.6"
 csv = "1.4.0"
 diceware_wordlists = "1.2.3"
 flate2 = "1.1.11"
 futures-util = "0.3.34"
 hayro = "0.9.0"
-image = { version = "0.25", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["color_quant", "gif", "ico", "jpeg", "png", "webp"] }
 infer = "0.22.0"
 kamadak-exif = "0.6.2"
 lopdf = "0.48.0"
