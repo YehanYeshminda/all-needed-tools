@@ -2,7 +2,7 @@ import { Check, ClipboardPaste, Copy, ExternalLink, Plus, RotateCcw } from 'luci
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Figure, Head, pad, Panel, useFitScreen, workbench } from '@/components/editorial'
+import { display, Figure, fitHeight, fitPreview, Head, pad, Panel, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
@@ -97,13 +97,13 @@ export default function QrReader() {
   return (
     // Exactly a screen tall on wide screens: the picture with each code outlined on the left, what they say on the right.
     <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
-      <section className="flex min-h-0 flex-col gap-3">
+      <section className="@container flex min-h-0 flex-col gap-3">
         <Head label="Picture">
           <span className="min-w-0 truncate" title={picture.file.name}>
             {picture.file.name}
           </span>
         </Head>
-        <div className="flex min-h-80 flex-1 items-center justify-center bg-muted/50 p-4 lg:min-h-0">
+        <div className={cn('flex items-center justify-center bg-muted/50 p-4', fitPreview)} style={fitHeight(found ? found.width / found.height : 0, '2rem')}>
           {found ? (
             <svg viewBox={`0 0 ${found.width} ${found.height}`} className="max-h-full max-w-full" style={{ aspectRatio: `${found.width} / ${found.height}` }} role="img" aria-label={`The picture, with ${codes.length} QR codes outlined`}>
               <image href={picture.url} width={found.width} height={found.height} />

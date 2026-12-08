@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, ImagePlus, Plus, RotateCcw, X } fr
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
@@ -167,7 +167,7 @@ export default function WatermarkImage() {
   return (
     // Exactly a screen tall on wide screens: a photo with the mark on it on the left, the settings on the right.
     <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
-      <section className="flex min-h-0 flex-col gap-3">
+      <section className="@container flex min-h-0 flex-col gap-3">
         <Head label={photos.length > 1 ? `Photo ${photos.indexOf(photo) + 1} of ${photos.length}` : 'Photo'}>
           <span className="min-w-0 truncate" title={photo.file.name}>
             {photo.file.name} · {w} × {h}
@@ -194,7 +194,7 @@ export default function WatermarkImage() {
             <X />
           </Button>
         </Head>
-        <div className="flex min-h-80 flex-1 items-center justify-center bg-muted/50 p-4 lg:min-h-0">
+        <div className={cn('flex items-center justify-center bg-muted/50 p-4', fitPreview)} style={fitHeight(w / h, '2rem')}>
           <svg viewBox={`0 0 ${w} ${h}`} className="max-h-full max-w-full border-2 border-foreground" style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label="Preview of the watermarked photo">
             <defs>
               <clipPath id="photo">

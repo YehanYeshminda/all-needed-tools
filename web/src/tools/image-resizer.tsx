@@ -2,7 +2,7 @@ import { Download, Plus, RotateCcw, X as Times } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -148,7 +148,7 @@ export default function ImageResizer() {
         drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
       )}
     >
-      <section className="flex h-[min(60svh,30rem)] min-h-0 flex-col gap-3 lg:h-auto">
+      <section className="@container flex min-h-0 flex-col gap-3 lg:h-auto">
         <Head label="Preview">
           <span className="min-w-0 truncate" title={src.file.name}>
             {src.file.name}
@@ -298,7 +298,8 @@ function Stage({ src, w, h, working, sent, error }: StageProps) {
   const tick = 'border-foreground'
   const chip = 'bg-(--cat) px-1.5 py-px font-mono text-[0.7rem] whitespace-nowrap text-(--cat-fg) tabular-nums'
   return (
-    <div className="relative flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+    // 3.5rem: room for the rulers on both sides.
+    <div className={cn('relative flex items-center justify-center [container-type:size]', fitPreview)} style={fitHeight(w / h, '3.5rem')}>
       <figure className={cn('relative transition-opacity', working && 'opacity-70')}>
         <img
           src={src}

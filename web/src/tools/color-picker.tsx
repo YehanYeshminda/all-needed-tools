@@ -2,7 +2,7 @@ import { Check, Copy, Pipette, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Head, useFitScreen, workbench } from '@/components/editorial'
+import { display, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
@@ -49,6 +49,7 @@ export default function ColorPicker() {
   const [color, setColor] = useState('#2b4eff')
   const [hover, setHover] = useState<string | null>(null)
   const [picture, setPicture] = useState<{ file: File; url: string } | null>(null)
+  const [ratio, setRatio] = useState(0) // the picture's width over height, once it's loaded
   const [palette, setPalette] = useState<Swatch[] | null>(null)
   const [sent, setSent] = useState<number | null>(null)
   const [copied, setCopied] = useState('')
@@ -116,7 +117,7 @@ export default function ColorPicker() {
   return (
     // Exactly a screen tall on wide screens: a picture to pick from on the left, the colour in every format on the right.
     <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
-      <section className="flex min-h-0 flex-col gap-3">
+      <section className="@container flex min-h-0 flex-col gap-3">
         <Head label={picture ? 'Click to pick' : 'Picture'}>
           {picture && (
             <>
@@ -126,13 +127,14 @@ export default function ColorPicker() {
           )}
         </Head>
         {picture ? (
-          <div className="flex min-h-80 flex-1 items-center justify-center bg-muted/50 p-4 lg:min-h-0">
+          <div className={cn('flex items-center justify-center bg-muted/50 p-4', fitPreview)} style={fitHeight(ratio, '2rem')}>
             <img
               ref={img}
               src={picture.url}
               alt={picture.file.name}
               draggable={false}
               className="max-h-full max-w-full cursor-crosshair object-contain"
+              onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
               onMouseMove={(e) => setHover(pixel(e))}
               onMouseLeave={() => setHover(null)}
               onClick={(e) => {

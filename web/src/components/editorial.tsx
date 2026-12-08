@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef } from 'react'
+import { type ComponentProps, type CSSProperties, type ReactNode, type RefObject, useEffect, useRef } from 'react'
 import { SqueezeText } from '@/components/squeeze-text'
 import { reducedMotion } from '@/lib/gsap'
 import { cn } from '@/lib/utils'
@@ -110,6 +110,14 @@ export function Head({ label, children }: { label: string; children?: ReactNode 
  * but never sideways: a pop animation overshooting its edge would otherwise flash a scrollbar. On phones it's one column
  * exactly the screen's width (`grid-cols-1`), so a long line of code scrolls in its own box instead of widening the page. */
 export const workbench = 'grid scroll-mt-24 grid-cols-1 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-11.5rem))] lg:grid-cols-[minmax(0,1fr)_300px] lg:[&>aside]:overflow-x-hidden'
+
+/**
+ * An image tool's preview box on phones: exactly as tall as the picture needs at the column's width (plus `pad` the tool
+ * keeps around it), up to 60% of the screen, instead of a fixed box a landscape photo floats in. From lg it fills the
+ * workbench as before. Its parent needs `@container`: that's the width it reads (as 100cqw).
+ */
+export const fitPreview = 'h-(--fit) max-h-[min(60svh,30rem)] min-h-40 flex-none lg:h-auto lg:max-h-none lg:min-h-0 lg:flex-1'
+export const fitHeight = (ratio: number, pad = '0rem') => ({ '--fit': ratio > 0 ? `calc((100cqw - ${pad}) / ${ratio} + ${pad})` : '20rem' }) as CSSProperties
 
 /** When `active` turns true (the first file or text is in), scrolls the band away so the whole workbench fits the screen. */
 export function useFitScreen(root: RefObject<HTMLElement | null>, active: boolean) {

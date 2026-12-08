@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { Figure, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -229,7 +229,7 @@ export default function ImageCompressor() {
         drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
       )}
     >
-      <section className={cn('flex h-[min(60svh,30rem)] min-h-0 flex-col gap-3 lg:h-auto', !batch && 'lg:row-span-2')}>
+      <section className={cn('@container flex min-h-0 flex-col gap-3 lg:h-auto', !batch && 'lg:row-span-2')}>
         <Head label={batch ? `Image ${pad(n)} of ${pad(items.length)}` : 'Preview'}>
           <span className="min-w-0 truncate" title={current.file.name}>
             {current.file.name}
@@ -461,7 +461,7 @@ function Stage({ item, job }: { item: Item; job?: Job }) {
   }, [item.url])
   return (
     // A size container, so the frame can be as wide as the space or as tall, whichever runs out first.
-    <div className="relative flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+    <div className={cn('relative flex items-center justify-center [container-type:size]', fitPreview)} style={fitHeight(ratio)}>
       {ratio > 0 && (
         <div className={cn('transition-opacity', job?.status === 'working' && 'opacity-70')} style={{ aspectRatio: String(ratio), width: `min(100cqw, ${ratio} * 100cqh)` }}>
           {job?.result ? <Compare before={item.url} after={job.result.url} /> : <img src={item.url} alt="Original" className="size-full object-contain" />}

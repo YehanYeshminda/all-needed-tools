@@ -2,7 +2,7 @@ import { Download, FlipHorizontal2, FlipVertical2, Plus, RotateCcw, RotateCcwSqu
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -187,7 +187,7 @@ export default function ImageCropper() {
   return (
     // Exactly a screen tall on wide screens: the image on the left, everything to set on the right.
     <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
-      <section className="flex h-[min(60svh,30rem)] min-h-0 flex-col gap-3 lg:h-auto">
+      <section className="@container flex min-h-0 flex-col gap-3 lg:h-auto">
         <Head label="Image">
           <span className="min-w-0 truncate" title={src.file.name}>
             {src.file.name}
@@ -197,7 +197,7 @@ export default function ImageCropper() {
           </span>
         </Head>
         {/* A size container, so the frame is as big as fits, in the turned image's shape. */}
-        <div className="flex min-h-0 flex-1 items-center justify-center p-3 [container-type:size]">
+        <div className={cn('flex items-center justify-center p-3 [container-type:size]', fitPreview)} style={fitHeight(W / H, '1.5rem')}>
           <div ref={frame} className="relative touch-none overflow-hidden bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none" style={{ aspectRatio: `${W} / ${H}`, width: `min(100cqw, ${W / H} * 100cqh)` }}>
             {/* The picture as it will come out: turned, then mirrored. */}
             <img
