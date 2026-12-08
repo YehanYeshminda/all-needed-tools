@@ -11,7 +11,8 @@ import { toolMeta, toolNumber, tools, toolsByCategory, type Tool } from '@/tools
 
 /** Each format once, e.g. "JPG PNG WebP GIF · PDF" (several tools take the same files). */
 export const formatList = (list: Tool[]) => [...new Set(list.map((t) => t.formats))].join(' · ')
-export const dropFormats = formatList(tools.filter((t) => t.accept))
+/** Every kind of file some tool opens, each once: "JPG PNG WebP GIF PDF TXT JSON…" ("Text" is the word counter's typing, not a file). */
+export const dropFormats = [...new Set(tools.filter((t) => t.accept).flatMap((t) => t.formats.split(/[\s,]+/)))].filter((f) => f !== 'Text').join(' ')
 
 /** Every tool, by category, beside the open one. Wide screens only; narrower ones get ToolTabs in the band. */
 export function ToolsSidebar() {

@@ -1,15 +1,18 @@
-import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Sun, type LucideIcon } from 'lucide-react'
-import { useRef } from 'react'
+import { Command as CommandPrimitive } from 'cmdk'
+import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Sun, type LucideIcon } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
-import { MOD } from '@/components/search-command'
+import { find, MOD, ToolItem } from '@/components/search-command'
 import { SqueezeText } from '@/components/squeeze-text'
 import { dropFormats, formatList } from '@/components/tools-page'
 import { StatusDot } from '@/components/top-bar'
 import { Button } from '@/components/ui/button'
+import { CommandEmpty, CommandList } from '@/components/ui/command'
 import { checkHealth, useHealth, useLimits } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
-import { Link } from '@/lib/router'
+import { Link, navigate } from '@/lib/router'
+import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import { APP_NAME, tools, toolsByCategory } from '@/tools'
 
@@ -18,7 +21,7 @@ const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents:
 // Motion on this page never holds content back: the ticker and arrow loop on their own, the
 // headline and blocks react to the pointer, and server numbers flash when a new reading arrives.
 
-/** The landing page: a poster headline, a ticker, one colour block per category, then the drop band and the server. */
+/** The landing page: a poster headline with search, a ticker, one colour block per category, then the server. */
 export function Home() {
   return (
     <>
@@ -31,25 +34,30 @@ export function Home() {
         >
           <span className="text-[#2b4eff]">.</span>
         </SqueezeText>
-        <div className="mt-10 flex flex-wrap items-end justify-between gap-6 md:mt-11">
+        {/* Three ways in: search for the job, drop a file, or browse every tool. */}
+        <div className="mt-10 grid gap-x-12 gap-y-6 md:mt-11 lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)] lg:items-end">
           <p className="max-w-[32rem] text-lg leading-snug md:text-[1.2rem]">
             {tools.length} free tools for images, PDFs, text, code and everyday sums. No sign-up, no watermarks. Files are processed in memory on a Rust server and never stored.
           </p>
-          <div className="flex flex-wrap items-center gap-5">
-            <span className="hidden font-mono text-xs text-muted-foreground uppercase md:inline">Or press {MOD} K to search</span>
-            <Button asChild className="group h-14 gap-3.5 px-7 text-base font-extrabold font-stretch-112% uppercase">
-              <Link href="/tools">
-                Open the tools
-                <ArrowRight className="size-5 transition-transform duration-200 group-hover:translate-x-1" />
-              </Link>
-            </Button>
+          <div className="space-y-4">
+            <HeroSearch />
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <DropCue />
+              <Button asChild className="group h-12 gap-3 px-6 text-sm font-extrabold font-stretch-112% uppercase">
+                <Link href="/tools">
+                  All {tools.length} tools
+                  <ArrowRight className="size-5 transition-transform duration-200 group-hover:translate-x-1" />
+                </Link>
+              </Button>
+            </div>
           </div>
         </div>
+        <YourTools />
       </section>
 
       <Ticker />
 
-      <div className="grid border-t-2 border-foreground lg:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
+      <div className="grid grid-cols-1 border-t-2 border-foreground lg:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
         {toolsByCategory.map(({ category, tools }, i) => {
           const Icon = categoryIcon[category]
           return (
@@ -63,12 +71,13 @@ export function Home() {
               <ul className="border-t-2 border-current/50">
                 {tools.map((t) => (
                   <li key={t.path} className="border-b-2 border-current/50">
-                    <Link href={t.path} className="group flex flex-col gap-1.5 py-4 outline-none focus-visible:underline">
-                      <span className="flex items-center justify-between gap-3 text-2xl font-extrabold">
-                        {t.name}
-                        <ArrowRight className="size-6 shrink-0 transition-transform duration-200 group-hover:translate-x-1.5" />
+                    {/* One line each, so the blocks stay short; the full description is in the tooltip and on the tool's page. */}
+                    <Link href={t.path} title={t.description} className="group flex flex-col gap-0.5 py-3 outline-none focus-visible:underline">
+                      <span className="flex items-center justify-between gap-3 text-xl font-extrabold">
+                        <span className="truncate">{t.name}</span>
+                        <ArrowRight className="size-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1.5" />
                       </span>
-                      <span className="text-sm leading-snug">{t.description}</span>
+                      <span className="truncate text-sm">{t.description}</span>
                     </Link>
                   </li>
                 ))}
@@ -83,31 +92,6 @@ export function Home() {
           )
         })}
       </div>
-
-      {/* Dropping works anywhere on the page; the band is the visible cue, and a click opens the file picker. */}
-      <label className={cn(gutter, 'flex cursor-pointer flex-wrap items-center justify-between gap-x-8 gap-y-4 bg-foreground py-10 text-background focus-within:underline')}>
-        <span className="flex items-center gap-5">
-          <span className="flex size-14 shrink-0 items-center justify-center border-2 border-current">
-            <ArrowDown aria-hidden className="nudge size-7" />
-          </span>
-          <span className={cn(display, 'text-[clamp(1.75rem,3.4vw,3rem)] leading-[0.95]')}>Drop a file anywhere.</span>
-        </span>
-        <span className="flex flex-col gap-1.5 font-mono text-sm md:text-right">
-          <span>
-            We'll open it in the right tool. <span className="underline underline-offset-4">Or browse</span>
-          </span>
-          <span className="uppercase opacity-70">{dropFormats}</span>
-        </span>
-        <input
-          type="file"
-          multiple
-          className="sr-only"
-          onChange={(e) => {
-            suggestTools([...(e.target.files ?? [])])
-            e.target.value = ''
-          }}
-        />
-      </label>
 
       <Server />
 
@@ -125,6 +109,83 @@ export function Home() {
         </span>
       </footer>
     </>
+  )
+}
+
+/** Type what you want to do; the best-matching tools drop down below, and Enter opens the first. */
+function HeroSearch() {
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState('')
+  return (
+    // Results show while something is typed and the search has focus (clicking one keeps it: cmdk's root takes the focus).
+    <CommandPrimitive label="Search tools" shouldFilter={false} value={selected} onValueChange={setSelected} className="group/search relative">
+      <label className="flex h-14 items-center gap-3 border-2 border-foreground bg-background px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foreground">
+        <Search aria-hidden className="size-5 shrink-0" />
+        <CommandPrimitive.Input
+          value={search}
+          onValueChange={(s) => {
+            setSearch(s)
+            setSelected(`home ${find(tools, s)[0]?.name}`)
+          }}
+          onKeyDown={(e) => e.key === 'Escape' && setSearch('')}
+          placeholder="What do you want to do? Compress a PDF, convert a CSV…"
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+        />
+        <span className="hidden font-mono text-xs text-muted-foreground uppercase sm:inline">{MOD} K</span>
+      </label>
+      {search && (
+        <CommandList className="absolute inset-x-0 top-full z-20 mt-2 hidden max-h-80 border-2 border-foreground bg-popover p-1 shadow-[6px_6px_0_var(--foreground)] group-focus-within/search:block">
+          <CommandEmpty>No tools match that yet.</CommandEmpty>
+          {find(tools, search).map((t) => (
+            <ToolItem key={t.path} tool={t} group="home" onSelect={() => navigate(t.path)} />
+          ))}
+        </CommandList>
+      )}
+    </CommandPrimitive>
+  )
+}
+
+/** Dropping works anywhere on the page; this is the visible cue, and a click opens the file picker. */
+function DropCue() {
+  return (
+    <label className="group flex cursor-pointer items-center gap-3 text-sm focus-within:underline">
+      <span className="flex size-12 shrink-0 items-center justify-center border-2 border-dashed border-foreground transition-colors group-hover:bg-muted">
+        <ArrowDown aria-hidden className="size-5" />
+      </span>
+      <span className="flex flex-col">
+        <span className="font-bold group-hover:underline">Or drop a file anywhere</span>
+        <span className="font-mono text-[0.7rem] text-muted-foreground uppercase">{dropFormats}</span>
+      </span>
+      <input
+        type="file"
+        multiple
+        className="sr-only"
+        onChange={(e) => {
+          suggestTools([...(e.target.files ?? [])])
+          e.target.value = ''
+        }}
+      />
+    </label>
+  )
+}
+
+/** Your pinned tools, then the ones you used last; nothing on a first visit. */
+function YourTools() {
+  const { pinned, recent } = useSettings()
+  const mine = [...new Set([...pinned, ...recent])].map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined).slice(0, 6)
+  if (!mine.length) return null
+  return (
+    <nav aria-label="Your tools" className="mt-8 flex flex-wrap items-center gap-2 border-t-2 border-foreground pt-5">
+      <span className={cn(eyebrow, 'mr-3')}>Your tools</span>
+      {mine.map((t) => (
+        <Link key={t.path} href={t.path} data-cat={t.category} className="flex items-center gap-2.5 border-2 border-foreground py-1 pr-3.5 pl-1 text-sm font-bold outline-none hover:bg-muted focus-visible:bg-muted">
+          <span className="flex size-7 items-center justify-center bg-(--cat) text-(--cat-fg)">
+            <t.icon aria-hidden className="size-4" />
+          </span>
+          {t.name}
+        </Link>
+      ))}
+    </nav>
   )
 }
 
