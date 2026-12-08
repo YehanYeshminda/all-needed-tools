@@ -10,7 +10,7 @@ import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ACCENTS, resetSettings, setSettings, useSettings, type Settings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { WIDTHS } from '@/tools/image-compressor'
+import { WIDTHS } from '@/lib/formats'
 
 export function SettingsPage() {
   const s = useSettings()

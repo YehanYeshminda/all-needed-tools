@@ -14,7 +14,7 @@ import { upload } from '@/lib/api'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn } from '@/lib/utils'
-import { ACCEPT } from '@/tools/pdf-merger'
+import { PDFS as ACCEPT } from '@/lib/formats'
 
 const PLACES = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
 type Place = (typeof PLACES)[number]

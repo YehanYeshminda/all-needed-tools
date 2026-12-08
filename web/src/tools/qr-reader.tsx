@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT } from '@/tools/image-compressor'
+import { IMAGES as ACCEPT } from '@/lib/formats'
 
 type Code = { text: string; corners: [number, number][] }
 type Found = { width: number; height: number; codes: Code[] }

@@ -2,10 +2,10 @@
 
 Everyday tools in one web app, with more on the way:
 
-- **Images:** image compressor, resize & convert, crop, rotate & flip, remove photo metadata, QR code generator, QR code reader, watermark photos, favicon maker, color picker
-- **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF, images to PDF, compress PDF, page numbers & watermark, PDF to text
-- **Text:** word counter, text compare, case converter
-- **Developer:** JSON formatter, Base64 encoder, password generator, hash generator, URL encoder, timestamp converter
+- **Images:** image compressor, resize & convert, crop, rotate & flip, combine images, remove photo metadata, QR code generator, QR code reader, watermark photos, favicon maker, color picker
+- **Documents:** merge PDF, split PDF, PDF to images, extract images from PDF, rotate & organize PDF, images to PDF, compress PDF, lock & unlock PDF, page numbers & watermark, PDF to text
+- **Text:** word counter, text compare, case converter, sort & clean lines
+- **Developer:** JSON formatter, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, timestamp converter
 - **Everyday:** unit converter, date calculator, time zone converter, CSV, JSON & Excel
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
@@ -51,6 +51,9 @@ cd server && cargo test
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |
 | `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |
 | `POST /api/document/preview` | Body: a .docx, .xlsx, .xlsb, .xls or .pptx file. `{kind: "document", blocks}` (headings, paragraphs with bold/italic/underline/strikethrough, numbered and bulleted lists, tables, pictures as `data:` URLs), `{kind: "spreadsheet", sheets: [{name, first_row, first_col, rows}]}` (the first 500 rows and 50 columns of up to 20 sheets) or `{kind: "slides", ratio, slides: [{background, shapes}]}` (each slide's text, pictures, tables and filled shapes, placed as percentages of the slide, with what its layout, master and theme give it). Plain data, so nothing in the file runs. |
+| `POST /api/text/lines` | Body: `{text, order, unique, trim, drop_empty, ignore_case}` with `order` `keep`, `az`, `za`, `natural` (numbers by value), `length` or `reverse`. `{text, before, after}`: trimmed, blank lines and repeats dropped (the first kept), then sorted. |
+| `GET /api/uuid?version=7&count=10` | `{uuids}`: version 4 (random) or 7 (time-ordered), 1–500 at a time, lowercase with hyphens. |
+| `POST /api/regex` | Body: `{pattern, text, flags, replace}`, `flags` any of `imsx`. `{count, matches: [{start, end, text, groups}], names, replaced}`, the first 1,000 matches with positions in UTF-16 units (as JavaScript counts them). Rust regex syntax, so no pattern can run away. |
 | `POST /api/text/case` | Body: `{text}`. `{upper, lower, title, sentence, camel, pascal, snake, kebab, constant, dot}`; the code-style cases work line by line. |
 | `POST /api/hash` | Body: text or any file up to 2 GB, hashed as it arrives. `{size, md5, sha1, sha256, sha512, crc32}` in lowercase hex. |
 | `POST /api/url` | Body: `{text}`. `{component, whole, decoded, decoded_plus, parts}`: percent-encoded as a value inside a link or as a whole link, decoded with `+` kept or read as a space, and for a link (encoded or not), `{protocol, username, host, port, path, query: [[name, value]], fragment}`. |
@@ -74,6 +77,7 @@ cd server && cargo test
 | `POST /api/image/palette?count=6` | Body: an image. `{colors: [{hex, share}]}`: its main colours, most used first. |
 | `POST /api/image/favicon?padding=0.1&background=%23ffffff&shape=rounded` | Body: a logo. A ZIP of favicon.ico (16, 32, 48), PNGs at 16, 32, 180 (Apple), 192 and 512, and site.webmanifest. `shape` is `square`, `rounded` or `circle`; no `background` keeps it see-through. |
 | `POST /api/image/watermark?text=©%20Ann&place=bottom-right&size=0.3&opacity=0.6&color=%23ffffff` | Multipart: `files` (up to 20 photos) and an optional `logo` to use instead of text. `place` is a corner, an edge, `center` or `tile`; `size` is the mark's share of the photo's width. One photo comes back as an image in its own format, several as a ZIP. |
+| `POST /api/image/combine?layout=grid&columns=2&gap=16&background=%23ffffff` | Multipart: `files` (2–20 pictures), in order. `layout` is `row` (all as tall as the shortest), `column` or `grid` (as wide as the narrowest); none is enlarged. No `background` keeps it see-through. Comes back in the first picture's format unless `format` says otherwise. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |
@@ -83,6 +87,10 @@ cd server && cargo test
 | `POST /api/pdf/compress?level=balanced` | Body: a PDF. Pictures brought down to 200, 150 or 100 DPI at the size they're drawn (`light`, `balanced` or `strong`) and re-saved as JPEGs, grey ones kept grey; repeated pictures and fonts stored once, thumbnails dropped, the rest packed into object streams. The same file back if it can't be made smaller. |
 | `POST /api/pdf/stamp?numbers=2-&place=bottom-center&label=Page%20{n}%20of%20{total}&watermark=DRAFT` | Body: a PDF. Page numbers on the listed pages (all if empty, none if left out) and/or a watermark on every page, upright on turned pages. Also `start`, `opacity`, `span`, `diagonal`, `color`. |
 | `POST /api/pdf/text` | Body: a PDF. `{pages: ["text", …]}`, in reading order with paragraphs kept; `""` for a page with no text (a scan). |
+| `POST /api/pdf/lock-state` | Body: a PDF. `{state}`: `open`, `restricted` (opens without a password but limits printing, copying or editing) or `password`. |
+| `POST /api/pdf/lock?print=true&copy=false&edit=false` | Body: a PDF; the password, percent-encoded, in the `X-Password` header. The PDF locked with AES-256: it asks for that password to open, and allows only what's set to `true`. |
+| `POST /api/pdf/unlock` | Body: a locked PDF; its password in `X-Password` (none for one that's only restricted). The same PDF with no password or restrictions. |
+| `POST /api/pdf/extract-images?pages=1-3&name=report` | Body: a PDF. The pictures on those pages (all if left out), each once: JPEG and JPEG 2000 byte for byte, the rest as PNG. One comes back as itself, several as a ZIP. |
 
 Errors come back as `{"error": "..."}`.
 

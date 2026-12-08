@@ -1,7 +1,14 @@
-use std::time::{Duration, Instant};
+use std::{
+    cmp::{Ordering, Reverse},
+    collections::HashSet,
+    iter::Peekable,
+    str::Chars,
+    time::{Duration, Instant},
+};
 
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use similar::{Algorithm, ChangeTag, DiffTag, TextDiff, capture_diff_slices_deadline};
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -165,6 +172,96 @@ fn words(before: &str, after: &str) -> (Vec<Part>, Vec<Part>) {
     (a, b)
 }
 
+// ---- Sort and clean lines ----
+
+#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Order {
+    #[default]
+    Keep,
+    Az,
+    Za,
+    /// A–Z with numbers by value: "file 2" before "file 10".
+    Natural,
+    /// Shortest first.
+    Length,
+    /// Last line first.
+    Reverse,
+}
+
+#[derive(Deserialize)]
+pub struct LinesRequest {
+    text: String,
+    #[serde(default)]
+    order: Order,
+    #[serde(default)]
+    unique: bool,
+    #[serde(default)]
+    trim: bool,
+    #[serde(default)]
+    drop_empty: bool,
+    /// "Apple" and "apple" count as a repeat. (Sorting always puts them together.)
+    #[serde(default)]
+    ignore_case: bool,
+}
+
+/// POST /api/text/lines — body `{text, order, unique, trim, drop_empty, ignore_case}`. `{text, before, after}`: the lines
+/// trimmed, blank ones dropped, repeats dropped (the first kept) and sorted, in that order, and how many lines there were and are.
+pub async fn lines(Json(r): Json<LinesRequest>) -> Json<Value> {
+    let key = |l: &str| if r.ignore_case { l.to_lowercase() } else { l.to_string() };
+    // Alphabetical as people expect it: "apple" next to "Apple", not after every capital.
+    let alpha = |l: &&str| (l.to_lowercase(), l.to_string());
+    let mut lines: Vec<&str> = r.text.lines().map(|l| if r.trim { l.trim() } else { l }).collect();
+    let before = lines.len();
+    if r.drop_empty {
+        lines.retain(|l| !l.trim().is_empty());
+    }
+    if r.unique {
+        let mut seen = HashSet::new();
+        lines.retain(|l| seen.insert(key(l)));
+    }
+    match r.order {
+        Order::Keep => {}
+        Order::Az => lines.sort_by_cached_key(alpha),
+        Order::Za => lines.sort_by_cached_key(|l| Reverse(alpha(l))),
+        Order::Natural => lines.sort_by(|a, b| natural(&a.to_lowercase(), &b.to_lowercase()).then(a.cmp(b))),
+        Order::Length => lines.sort_by_key(|l| l.chars().count()),
+        Order::Reverse => lines.reverse(),
+    }
+    Json(json!({ "text": lines.join("\n"), "before": before, "after": lines.len() }))
+}
+
+/// Compares runs of digits by their value and everything else character by character.
+fn natural(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
+    let number = |it: &mut Peekable<Chars>| {
+        let mut digits = String::new();
+        while let Some(c) = it.next_if(char::is_ascii_digit) {
+            digits.push(c);
+        }
+        digits.trim_start_matches('0').to_string()
+    };
+    loop {
+        let order = match (a.peek(), b.peek()) {
+            (None, None) => return Ordering::Equal,
+            (None, _) => return Ordering::Less,
+            (_, None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let (x, y) = (number(&mut a), number(&mut b));
+                x.len().cmp(&y.len()).then(x.cmp(&y))
+            }
+            (Some(&x), Some(&y)) => {
+                a.next();
+                b.next();
+                x.cmp(&y)
+            }
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,5 +297,25 @@ end", true);
         assert_eq!(s.characters, 78); // the dash is one character
         assert_eq!(s.reading_secs, 4); // 12 words at 238 a minute, rounded up
         assert_eq!(count(""), Stats { words: 0, characters: 0, characters_no_spaces: 0, sentences: 0, paragraphs: 0, lines: 0, reading_secs: 0, speaking_secs: 0 });
+    }
+    #[tokio::test]
+    async fn sorts_and_cleans_lines() {
+        let run = |order, unique, ignore_case| {
+            let r = LinesRequest { text: " b\nfile 10\n\nB\nfile 2\n b".into(), order, unique, trim: true, drop_empty: true, ignore_case };
+            async move { lines(Json(r)).await.0 }
+        };
+        let v = run(Order::Keep, true, false).await;
+        assert_eq!((v["text"].as_str().unwrap(), v["before"].as_u64(), v["after"].as_u64()), ("b\nfile 10\nB\nfile 2", Some(6), Some(4)));
+        assert_eq!(run(Order::Keep, true, true).await["text"], "b\nfile 10\nfile 2");
+        assert_eq!(run(Order::Natural, true, true).await["text"], "b\nfile 2\nfile 10");
+        assert_eq!(run(Order::Az, true, true).await["text"], "b\nfile 10\nfile 2");
+        assert_eq!(run(Order::Za, false, false).await["text"], "file 2\nfile 10\nb\nb\nB");
+        assert_eq!(natural("a2b", "a02c"), Ordering::Less);
+        let r = LinesRequest { text: "pear
+Apple
+apple".into(), order: Order::Az, unique: false, trim: false, drop_empty: false, ignore_case: false };
+        assert_eq!(lines(Json(r)).await.0["text"], "Apple
+apple
+pear");
     }
 }

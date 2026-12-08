@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAnswer, useLimits } from '@/lib/api'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT } from '@/tools/word-counter'
+import { TEXT_FILES as ACCEPT } from '@/lib/formats'
 
 // Each case is named in itself, so the list shows what it does.
 const WRITING = [

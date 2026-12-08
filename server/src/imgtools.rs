@@ -14,7 +14,7 @@ use axum::{
 };
 use hayro::{PixmapSettings, RenderCache, RenderSettings, hayro_interpret::InterpreterSettings, hayro_syntax::Pdf, vello_cpu::color::palette::css::TRANSPARENT};
 use image::{
-    DynamicImage, ExtendedColorType, ImageEncoder, Rgba, RgbaImage,
+    DynamicImage, ExtendedColorType, GenericImageView, ImageEncoder, Rgba, RgbaImage,
     codecs::{
         ico::{IcoEncoder, IcoFrame},
         png::PngEncoder,
@@ -28,7 +28,7 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     img,
-    pdf::{blocking, error, upload_error},
+    pdf::{blocking, error, files, upload_error},
     pdfedit::{color, escape, nums, text_width, win_ansi},
 };
 
@@ -456,6 +456,105 @@ fn logo_layer(logo: &DynamicImage, w: u32, h: u32, p: &WatermarkParams) -> RgbaI
     layer
 }
 
+// ---- Combining pictures ----
+
+#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Layout {
+    /// Side by side.
+    #[default]
+    Row,
+    /// One above the other.
+    Column,
+    Grid,
+}
+
+#[derive(Deserialize)]
+pub struct CombineParams {
+    #[serde(default)]
+    layout: Layout,
+    /// Pictures across each row of a grid.
+    #[serde(default = "two")]
+    columns: usize,
+    /// Space between the pictures and around them, in pixels.
+    #[serde(default)]
+    gap: u32,
+    /// Behind and between the pictures, like `#ffffff`. Empty: see-through (white in a JPEG).
+    #[serde(default)]
+    background: String,
+    /// The first picture's format (GIF becomes PNG) when not given.
+    format: Option<img::Format>,
+}
+
+fn two() -> usize {
+    2
+}
+
+/// Most pixels a combined picture may have: bigger ones are scaled down to fit.
+const MAX_COMBINED_PIXELS: f64 = 100e6;
+
+/// POST /api/image/combine?layout=grid&columns=2&gap=16&background=%23ffffff — multipart, one `files` part per picture, in order.
+/// In a row every picture is as tall as the shortest, in a column or grid as wide as the narrowest: none is enlarged.
+pub async fn combine(Query(p): Query<CombineParams>, form: Multipart) -> Response {
+    let files = match files(form, MAX_PHOTOS, &format!("You can combine up to {MAX_PHOTOS} pictures at once.")).await {
+        Ok(files) => files,
+        Err(response) => return response,
+    };
+    if files.len() < 2 {
+        return error(StatusCode::BAD_REQUEST, "Add at least two pictures.");
+    }
+    match blocking(move || combined(&files, &p)).await {
+        Ok((format, bytes)) => ([(header::CONTENT_TYPE, format.image_format().to_mime_type())], bytes).into_response(),
+        Err(response) => response,
+    }
+}
+
+fn combined(files: &[(String, Bytes)], p: &CombineParams) -> Result<(img::Format, Vec<u8>), String> {
+    let mut decoded = Vec::new();
+    for (name, bytes) in files {
+        decoded.push(img::decode(bytes).map_err(|e| format!("{name}: {e}"))?);
+    }
+    let format = p.format.unwrap_or(decoded[0].1);
+    let pics: Vec<DynamicImage> = decoded.into_iter().map(|(_, _, i)| i).collect();
+    let cols = match p.layout {
+        Layout::Row => pics.len(),
+        Layout::Column => 1,
+        Layout::Grid => p.columns.clamp(1, pics.len()),
+    };
+    let short = pics.iter().map(|i| i.height()).min().unwrap_or(1) as f64;
+    let narrow = pics.iter().map(|i| i.width()).min().unwrap_or(1) as f64;
+    // Each picture's size at full scale: rows share a height, columns and grids a width.
+    let sizes: Vec<(f64, f64)> = pics
+        .iter()
+        .map(|i| {
+            let (w, h) = (i.width() as f64, i.height() as f64);
+            if p.layout == Layout::Row { (w * short / h, short) } else { (narrow, h * narrow / w) }
+        })
+        .collect();
+    let gap = p.gap.min(1000) as f64;
+    let rows: Vec<&[(f64, f64)]> = sizes.chunks(cols).collect();
+    let heights: Vec<f64> = rows.iter().map(|r| r.iter().map(|s| s.1).fold(0.0, f64::max)).collect();
+    let width = rows.iter().map(|r| r.iter().map(|s| s.0).sum::<f64>() + gap * (r.len() + 1) as f64).fold(0.0, f64::max);
+    let height = heights.iter().sum::<f64>() + gap * (rows.len() + 1) as f64;
+    let scale = (MAX_COMBINED_PIXELS / (width * height)).sqrt().min(1.0);
+    let px = |v: f64| (v * scale).round().max(1.0) as u32;
+    let mut canvas = RgbaImage::from_pixel(px(width), px(height), hex(&p.background).unwrap_or(Rgba([0, 0, 0, 0])));
+    let mut y = gap;
+    for (r, (row, row_h)) in rows.iter().zip(&heights).enumerate() {
+        let mut x = gap;
+        for (c, &(w, h)) in row.iter().enumerate() {
+            let pic = &pics[r * cols + c];
+            let (pw, ph) = (px(w), px(h));
+            let fitted = if (pw, ph) == pic.dimensions() { pic.to_rgba8() } else { imageops::resize(pic, pw, ph, FilterType::Lanczos3) };
+            // Shorter pictures in a grid row sit in the middle of it.
+            imageops::overlay(&mut canvas, &fitted, px(x) as i64, px(y + (row_h - h) / 2.0) as i64);
+            x += w + gap;
+        }
+        y += row_h + gap;
+    }
+    Ok((format, img::encode(&DynamicImage::ImageRgba8(canvas), format, 90)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -519,5 +618,23 @@ mod tests {
         let out = image::load_from_memory(&out).unwrap().to_luma8();
         let lit = |x0: u32, y0: u32| (x0..x0 + 400).flat_map(|x| (y0..y0 + 300).map(move |y| (x, y))).filter(|&(x, y)| out.get_pixel(x, y)[0] > 128).count();
         assert!(lit(0, 0) > 500 && lit(400, 300) > 500);
+    }
+    #[test]
+    fn combines_in_a_row_a_column_and_a_grid() {
+        let red = encoded(&DynamicImage::ImageRgb8(image::RgbImage::from_pixel(200, 100, image::Rgb([255, 0, 0]))), ImageFormat::Png);
+        let blue = encoded(&DynamicImage::ImageRgb8(image::RgbImage::from_pixel(50, 50, image::Rgb([0, 0, 255]))), ImageFormat::Png);
+        let files = vec![("a.png".to_string(), Bytes::from(red)), ("b.png".to_string(), Bytes::from(blue))];
+        let params = |layout, gap| CombineParams { layout, columns: 2, gap, background: "#ffffff".into(), format: None };
+        let out = |p| image::load_from_memory(&combined(&files, &p).unwrap().1).unwrap().to_rgba8();
+        // Row: the red one shrinks to the blue one's 50 px height.
+        let row = out(params(Layout::Row, 10));
+        assert_eq!(row.dimensions(), (10 + 100 + 10 + 50 + 10, 70));
+        assert_eq!((row.get_pixel(5, 5).0, row.get_pixel(15, 15).0, row.get_pixel(125, 15).0), ([255; 4], [255, 0, 0, 255], [0, 0, 255, 255]));
+        // Column: both 50 px wide.
+        assert_eq!(out(params(Layout::Column, 0)).dimensions(), (50, 25 + 50));
+        // Grid of two columns: one row, the short picture centred in it.
+        let grid = out(params(Layout::Grid, 0));
+        assert_eq!(grid.dimensions(), (100, 50));
+        assert_eq!((grid.get_pixel(25, 2).0, grid.get_pixel(25, 25).0), ([255; 4], [255, 0, 0, 255]));
     }
 }

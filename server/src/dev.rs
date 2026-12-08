@@ -1,13 +1,17 @@
-//! Text and developer helpers: changing case, hashing, and encoding links.
+//! Text and developer helpers: changing case, hashing, encoding links, making UUIDs and trying regular expressions.
+
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
     Json,
     body::Body,
+    extract::Query,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
 use futures_util::StreamExt;
 use md5::Md5;
+use regex::RegexBuilder;
 use percent_encoding::{AsciiSet, CONTROLS, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -217,6 +221,101 @@ pub async fn url(Json(r): Json<UrlRequest>) -> Json<Value> {
     }))
 }
 
+// ---- UUIDs ----
+
+#[derive(Deserialize)]
+pub struct UuidParams {
+    /// 4 (random) or 7 (starts with the time, so they sort in the order they were made).
+    #[serde(default = "four")]
+    version: u8,
+    #[serde(default = "one")]
+    count: usize,
+}
+
+fn four() -> u8 {
+    4
+}
+fn one() -> usize {
+    1
+}
+
+/// GET /api/uuid?version=7&count=10 — `{uuids}`, lowercase with hyphens.
+pub async fn uuid(Query(p): Query<UuidParams>) -> Response {
+    if !matches!(p.version, 4 | 7) {
+        return error(StatusCode::BAD_REQUEST, "Version 4 or 7.");
+    }
+    if !(1..=500).contains(&p.count) {
+        return error(StatusCode::BAD_REQUEST, "Make between 1 and 500 at a time.");
+    }
+    let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let mut ids: Vec<[u8; 16]> = (0..p.count)
+        .map(|_| {
+            let mut b: [u8; 16] = rand::random();
+            if p.version == 7 {
+                b[..6].copy_from_slice(&ms.to_be_bytes()[2..]);
+            }
+            b[6] = b[6] & 0x0f | p.version << 4;
+            b[8] = b[8] & 0x3f | 0x80; // the RFC 9562 variant
+            b
+        })
+        .collect();
+    if p.version == 7 {
+        ids.sort(); // the ones made in the same millisecond, in order too
+    }
+    let text = |b: &[u8; 16]| {
+        let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+        format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+    };
+    Json(json!({ "uuids": ids.iter().map(text).collect::<Vec<_>>() })).into_response()
+}
+
+// ---- Regex tester ----
+
+#[derive(Deserialize)]
+pub struct RegexRequest {
+    pattern: String,
+    text: String,
+    /// Any of `i` (ignore case), `m` (^ and $ at each line), `s` (. matches new lines), `x` (spaces and # comments ignored).
+    #[serde(default)]
+    flags: String,
+    /// Each match replaced with this, `$1` or `${name}` standing for a group.
+    replace: Option<String>,
+}
+
+/// Matches listed at most; the count goes on.
+const MAX_MATCHES: usize = 1000;
+
+/// POST /api/regex — body `{pattern, text, flags, replace}`. `{count, matches: [{start, end, text, groups: [{start, end, text} | null]}],
+/// names, replaced}`. Positions count UTF-16 units, as JavaScript strings do. Rust's regex syntax: no look-around or
+/// back-references, so every search takes time in step with the text, whatever the pattern.
+pub async fn regex(Json(r): Json<RegexRequest>) -> Response {
+    let flag = |c| r.flags.contains(c);
+    let re = match RegexBuilder::new(&r.pattern).case_insensitive(flag('i')).multi_line(flag('m')).dot_matches_new_line(flag('s')).ignore_whitespace(flag('x')).size_limit(2 << 20).build() {
+        Ok(re) => re,
+        Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
+    };
+    let t = r.text.as_str();
+    let mut at = (0, 0); // a byte offset and the UTF-16 offset it's at, moving forward match by match
+    let matches: Vec<Value> = re
+        .captures_iter(t)
+        .take(MAX_MATCHES)
+        .map(|caps| {
+            let m = caps.get_match();
+            at = (m.start(), at.1 + t[at.0..m.start()].encode_utf16().count());
+            let u = |b: usize| at.1 + t[m.start()..b].encode_utf16().count();
+            let groups: Vec<Value> = caps.iter().skip(1).map(|g| g.map_or(Value::Null, |g| json!({ "start": u(g.start()), "end": u(g.end()), "text": g.as_str() }))).collect();
+            json!({ "start": at.1, "end": u(m.end()), "text": m.as_str(), "groups": groups })
+        })
+        .collect();
+    Json(json!({
+        "count": re.find_iter(t).count(),
+        "matches": matches,
+        "names": re.capture_names().skip(1).collect::<Vec<_>>(),
+        "replaced": r.replace.map(|with| re.replace_all(t, with.as_str()).into_owned()),
+    }))
+    .into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +365,33 @@ mod tests {
         assert_eq!(v["parts"], Value::Null);
         let v = url(Json(UrlRequest { text: "red+shoes%21".into() })).await.0;
         assert_eq!((v["decoded"].as_str(), v["decoded_plus"].as_str()), (Some("red+shoes!"), Some("red shoes!")));
+    }
+    async fn body(r: Response) -> Value {
+        serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn makes_uuids_of_either_version() {
+        let v7 = body(uuid(Query(UuidParams { version: 7, count: 50 })).await).await;
+        let list: Vec<&str> = v7["uuids"].as_array().unwrap().iter().map(|u| u.as_str().unwrap()).collect();
+        assert!(list.windows(2).all(|w| w[0] < w[1]) && list.iter().all(|u| u.len() == 36 && &u[14..15] == "7" && "89ab".contains(&u[19..20])));
+        let v4 = body(uuid(Query(UuidParams { version: 4, count: 1 })).await).await;
+        assert_eq!(&v4["uuids"][0].as_str().unwrap()[14..15], "4");
+        assert_eq!(uuid(Query(UuidParams { version: 5, count: 1 })).await.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn finds_matches_and_groups_in_utf16_positions() {
+        let run = |pattern: &str, flags: &str, replace: Option<&str>| {
+            let r = RegexRequest { pattern: pattern.into(), text: "é 12, A 345".into(), flags: flags.into(), replace: replace.map(Into::into) };
+            async move { body(regex(Json(r)).await).await }
+        };
+        let v = run(r"(?<word>\w) (\d+)", "", Some("$2${word}")).await;
+        assert_eq!(v["count"], 2);
+        assert_eq!(v["matches"][0], json!({ "start": 0, "end": 4, "text": "é 12", "groups": [{ "start": 0, "end": 1, "text": "é" }, { "start": 2, "end": 4, "text": "12" }] }));
+        assert_eq!((v["matches"][1]["start"].as_u64(), v["names"].clone(), v["replaced"].as_str()), (Some(6), json!(["word", null]), Some("12é, 345A")));
+        assert_eq!(run("[a-z] ", "", None).await["count"], 0); // é isn't a–z, and A matches only with i
+        assert_eq!(run("[a-z] ", "i", None).await["count"], 1);
+        assert!(run("(", "", None).await["error"].as_str().unwrap().contains("unclosed group"));
     }
 }

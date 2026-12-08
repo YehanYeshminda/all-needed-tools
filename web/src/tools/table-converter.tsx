@@ -7,11 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
+import { TABLES as ACCEPT } from '@/lib/formats'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-
-export const ACCEPT = '.csv,.tsv,.txt,.json,.xlsx,.xls,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'
 
 type Cell = string | number | boolean | null
 type Preview = { kind: 'CSV' | 'TSV' | 'JSON' | 'Excel'; sheets: string[]; delimiter: string | null; columns: number; total_rows: number; rows: Cell[][] }

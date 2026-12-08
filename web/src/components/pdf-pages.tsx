@@ -5,7 +5,7 @@ import { display, Panel } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { upload, useLimits } from '@/lib/api'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT, isPdf } from '@/tools/pdf-merger'
+import { PDFS as ACCEPT, isPdf } from '@/lib/formats'
 
 // What the one-PDF tools (split, to images, organize) share: opening the PDF, picking pages, and the page tiles.
 

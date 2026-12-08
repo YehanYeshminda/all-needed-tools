@@ -12,13 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
+import { IMAGES as ACCEPT, WIDTHS } from '@/lib/formats'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings, type Settings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
 
-export const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif'
-export const WIDTHS = ['3840', '2560', '1920', '1280', '800']
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const PARALLEL = 3 // the server runs 4 compressions at once
 

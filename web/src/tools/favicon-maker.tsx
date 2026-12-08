@@ -12,7 +12,7 @@ import { upload, useLimits } from '@/lib/api'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT } from '@/tools/image-compressor'
+import { IMAGES as ACCEPT } from '@/lib/formats'
 
 type Shape = 'square' | 'rounded' | 'circle'
 

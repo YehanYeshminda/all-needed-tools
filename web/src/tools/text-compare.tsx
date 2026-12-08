@@ -8,7 +8,7 @@ import { Toggle } from '@/components/ui/toggle'
 import { OFFLINE, statusMessage, useLimits } from '@/lib/api'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT } from '@/tools/word-counter'
+import { TEXT_FILES as ACCEPT } from '@/lib/formats'
 
 type Line = { kind: 'same' | 'removed' | 'added'; old: number | null; new: number | null; parts: [string, boolean][] }
 type Comparison = { lines: Line[]; same: number; removed: number; added: number }

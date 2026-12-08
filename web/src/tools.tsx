@@ -1,37 +1,46 @@
-import { AppWindow, Binary, Braces, CalendarRange, CaseSensitive, Clock, Copyright, Crop, Diff, FileDown, FileImage, Files, FileSpreadsheet, FileText, Fingerprint, Globe, ImageDown, Images, KeyRound, Link, MapPinOff, Pipette, QrCode, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
-import type { ComponentType } from 'react'
+import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, MapPinOff, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
+import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
+import { IMAGES, JSON_FILES, PDFS, PHOTOS, TABLES, TEXT_FILES } from '@/lib/formats'
 import { formatBytes } from '@/lib/utils'
-import Base64 from '@/tools/base64'
-import CaseConverter from '@/tools/case-converter'
-import ColorPicker from '@/tools/color-picker'
-import CompressPdf from '@/tools/compress-pdf'
-import DateCalculator from '@/tools/date-calculator'
-import FaviconMaker from '@/tools/favicon-maker'
-import HashGenerator from '@/tools/hash-generator'
-import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
-import ImageCropper from '@/tools/image-cropper'
-import ImageResizer from '@/tools/image-resizer'
-import ImagesToPdf from '@/tools/images-to-pdf'
-import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
-import MetadataRemover, { ACCEPT as PHOTOS } from '@/tools/metadata-remover'
-import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
-import PasswordGenerator from '@/tools/password-generator'
-import PdfOrganizer from '@/tools/pdf-organizer'
-import PdfSplitter from '@/tools/pdf-splitter'
-import PdfStamp from '@/tools/pdf-stamp'
-import PdfToImages from '@/tools/pdf-to-images'
-import PdfToText from '@/tools/pdf-to-text'
-import QrGenerator from '@/tools/qr-generator'
-import QrReader from '@/tools/qr-reader'
-import TableConverter, { ACCEPT as TABLES } from '@/tools/table-converter'
-import TextCompare from '@/tools/text-compare'
-import TimestampConverter from '@/tools/timestamp-converter'
-import TimezoneConverter from '@/tools/timezone-converter'
-import UnitConverter from '@/tools/unit-converter'
-import UrlEncoder from '@/tools/url-encoder'
-import WatermarkImage from '@/tools/watermark-image'
-import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
+
+// Each tool's page is its own download, fetched when it's first opened, so the home page doesn't carry all of them.
+const Base64 = lazy(() => import('@/tools/base64'))
+const CaseConverter = lazy(() => import('@/tools/case-converter'))
+const ColorPicker = lazy(() => import('@/tools/color-picker'))
+const CombineImages = lazy(() => import('@/tools/combine-images'))
+const CompressPdf = lazy(() => import('@/tools/compress-pdf'))
+const DateCalculator = lazy(() => import('@/tools/date-calculator'))
+const ExtractPdfImages = lazy(() => import('@/tools/extract-pdf-images'))
+const FaviconMaker = lazy(() => import('@/tools/favicon-maker'))
+const HashGenerator = lazy(() => import('@/tools/hash-generator'))
+const ImageCompressor = lazy(() => import('@/tools/image-compressor'))
+const ImageCropper = lazy(() => import('@/tools/image-cropper'))
+const ImageResizer = lazy(() => import('@/tools/image-resizer'))
+const ImagesToPdf = lazy(() => import('@/tools/images-to-pdf'))
+const JsonFormatter = lazy(() => import('@/tools/json-formatter'))
+const LockPdf = lazy(() => import('@/tools/lock-pdf'))
+const MetadataRemover = lazy(() => import('@/tools/metadata-remover'))
+const PdfMerger = lazy(() => import('@/tools/pdf-merger'))
+const PasswordGenerator = lazy(() => import('@/tools/password-generator'))
+const PdfOrganizer = lazy(() => import('@/tools/pdf-organizer'))
+const PdfSplitter = lazy(() => import('@/tools/pdf-splitter'))
+const PdfStamp = lazy(() => import('@/tools/pdf-stamp'))
+const PdfToImages = lazy(() => import('@/tools/pdf-to-images'))
+const PdfToText = lazy(() => import('@/tools/pdf-to-text'))
+const QrGenerator = lazy(() => import('@/tools/qr-generator'))
+const QrReader = lazy(() => import('@/tools/qr-reader'))
+const RegexTester = lazy(() => import('@/tools/regex-tester'))
+const SortLines = lazy(() => import('@/tools/sort-lines'))
+const TableConverter = lazy(() => import('@/tools/table-converter'))
+const TextCompare = lazy(() => import('@/tools/text-compare'))
+const TimestampConverter = lazy(() => import('@/tools/timestamp-converter'))
+const TimezoneConverter = lazy(() => import('@/tools/timezone-converter'))
+const UnitConverter = lazy(() => import('@/tools/unit-converter'))
+const UrlEncoder = lazy(() => import('@/tools/url-encoder'))
+const UuidGenerator = lazy(() => import('@/tools/uuid-generator'))
+const WatermarkImage = lazy(() => import('@/tools/watermark-image'))
+const WordCounter = lazy(() => import('@/tools/word-counter'))
 
 export const APP_NAME = 'All Tools'
 
@@ -92,6 +101,18 @@ export const tools: Tool[] = [
     formats: 'JPG PNG WebP GIF',
     limit: (l) => formatBytes(l.image_bytes),
     page: ImageCropper,
+  },
+  {
+    path: '/combine-images',
+    name: 'Combine images',
+    description: 'Put pictures side by side, one above the other, or in a grid, as one picture.',
+    icon: Combine,
+    category: 'Images',
+    keywords: 'combine merge join stitch collage side by side stack grid before after screenshots photos together one image jpg png',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => `${l.watermark_max_photos} pictures, ${formatBytes(l.pdf_total_bytes)}`,
+    page: CombineImages,
   },
   {
     path: '/remove-photo-metadata',
@@ -200,6 +221,18 @@ export const tools: Tool[] = [
     page: PdfToImages,
   },
   {
+    path: '/extract-pdf-images',
+    name: 'Extract images from PDF',
+    description: 'Take every photo, logo and scan out of a PDF as its own file, as sharp as it was put in.',
+    icon: ImageUp,
+    category: 'Documents',
+    keywords: 'pdf extract images pictures photos save get pull out export embedded jpg png original quality',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: ExtractPdfImages,
+  },
+  {
     path: '/organize-pdf',
     name: 'Rotate & organize PDF',
     description: 'Turn pages the right way up, take some out and drag the rest into a new order.',
@@ -234,6 +267,18 @@ export const tools: Tool[] = [
     formats: 'PDF',
     limit: (l) => formatBytes(l.pdf_total_bytes),
     page: CompressPdf,
+  },
+  {
+    path: '/lock-pdf',
+    name: 'Lock & unlock PDF',
+    description: 'Add a password a PDF asks for when it opens, or take it off one you have the password for.',
+    icon: FileLock,
+    category: 'Documents',
+    keywords: 'pdf password protect lock unlock encrypt decrypt secure remove password restrictions aes permissions print copy',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: LockPdf,
   },
   {
     path: '/pdf-page-numbers',
@@ -296,6 +341,18 @@ export const tools: Tool[] = [
     page: CaseConverter,
   },
   {
+    path: '/sort-lines',
+    name: 'Sort & clean lines',
+    description: 'Sort a list A to Z or by number, and drop blank lines, repeats and stray spaces.',
+    icon: ArrowDownAZ,
+    category: 'Text',
+    keywords: 'sort lines alphabetical order a-z z-a natural numeric reverse remove duplicates dedupe unique blank empty lines trim list',
+    accept: TEXT_FILES,
+    formats: 'Text, TXT',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: SortLines,
+  },
+  {
     path: '/json-formatter',
     name: 'JSON formatter',
     description: 'Format, validate and minify JSON, with exact error locations.',
@@ -306,6 +363,17 @@ export const tools: Tool[] = [
     formats: 'JSON',
     limit: (l) => formatBytes(l.text_bytes),
     page: JsonFormatter,
+  },
+  {
+    path: '/regex-tester',
+    name: 'Regex tester',
+    description: 'Try a regular expression on your text, see every match and group, and replace them.',
+    icon: Regex,
+    category: 'Developer',
+    keywords: 'regex regexp regular expression test match find replace pattern groups capture debug',
+    formats: 'Text',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: RegexTester,
   },
   {
     path: '/base64',
@@ -327,6 +395,16 @@ export const tools: Tool[] = [
     keywords: 'password passphrase generator random secure strong diceware eff words pin secret',
     formats: 'Settings only',
     page: PasswordGenerator,
+  },
+  {
+    path: '/uuid-generator',
+    name: 'UUID generator',
+    description: 'Random version 4 UUIDs, or time-ordered version 7 ones for database keys, up to 100 at a time.',
+    icon: IdCard,
+    category: 'Developer',
+    keywords: 'uuid guid generator random unique id identifier v4 v7 ulid database key',
+    formats: 'Settings only',
+    page: UuidGenerator,
   },
   {
     path: '/hash-generator',

@@ -13,7 +13,7 @@ import { upload } from '@/lib/api'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn } from '@/lib/utils'
-import { ACCEPT } from '@/tools/pdf-merger'
+import { PDFS as ACCEPT } from '@/lib/formats'
 
 type Format = 'jpeg' | 'png' | 'webp'
 

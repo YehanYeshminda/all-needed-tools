@@ -7,12 +7,10 @@ import { display, Figure, Head, pad, useFitScreen, workbench } from '@/component
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
+import { PDFS as ACCEPT, isPdf } from '@/lib/formats'
 import { catColor, Flip, gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-
-export const ACCEPT = 'application/pdf,.pdf'
-export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 type Item = { id: string; file: File }
 /** What /api/pdf/info says about a file: its page count and a picture of its first page, or why it can't be read. */

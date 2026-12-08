@@ -8,12 +8,11 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ApiError, upload, useLimits } from '@/lib/api'
+import { JSON_FILES as ACCEPT } from '@/lib/formats'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
-
-export const ACCEPT = '.json,application/json'
 
 type JsonError = { message: string; line?: number; column?: number }
 

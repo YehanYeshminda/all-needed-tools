@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Band, gutter, pad, Strip } from '@/components/editorial'
 import { FileDrop } from '@/components/file-drop'
 import { Home } from '@/components/home'
@@ -52,7 +52,14 @@ export default function App() {
           <div className="flex flex-1">
             <ToolsSidebar />
             <main data-cat={tool?.category} className={page}>
-              {tool ? <tool.page /> : <ToolsIndex />}
+              {/* A tool's page arrives in a moment the first time it's opened; nothing stands in for it meanwhile. */}
+              {tool ? (
+                <Suspense>
+                  <tool.page />
+                </Suspense>
+              ) : (
+                <ToolsIndex />
+              )}
             </main>
           </div>
         </>

@@ -11,7 +11,7 @@ import { isAbort, upload, useLimits } from '@/lib/api'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT, isPdf } from '@/tools/pdf-merger'
+import { PDFS as ACCEPT, isPdf } from '@/lib/formats'
 
 type Level = 'light' | 'balanced' | 'strong'
 

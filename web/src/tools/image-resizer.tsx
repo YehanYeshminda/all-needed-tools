@@ -14,7 +14,7 @@ import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings, type Settings } from '@/lib/settings'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT } from '@/tools/image-compressor'
+import { IMAGES as ACCEPT } from '@/lib/formats'
 
 type Source = { file: File; url: string; w: number; h: number }
 type Out = { url: string; size: number; w: number; h: number; ext: string }

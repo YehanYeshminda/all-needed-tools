@@ -5,10 +5,9 @@ import { Figure, Head, Spec, useFitScreen, workbench } from '@/components/editor
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { OFFLINE, statusMessage, useLimits } from '@/lib/api'
+import { TEXT_FILES as ACCEPT } from '@/lib/formats'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-
-export const ACCEPT = '.txt,.md,text/plain,text/markdown'
 
 type Stats = {
   words: number

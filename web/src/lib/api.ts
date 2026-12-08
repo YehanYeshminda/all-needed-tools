@@ -18,13 +18,15 @@ type UploadOptions = {
   /** 0 to 1 while sending. 1 means everything is sent and the server is working on it. */
   onProgress?: (sent: number) => void
   signal?: AbortSignal
+  headers?: Record<string, string>
 }
 
 /** POST that reports upload progress, which fetch can't. Resolves with the response body: a File when the server names it (Content-Disposition). */
-export function upload(url: string, body: XMLHttpRequestBodyInit, { onProgress, signal }: UploadOptions = {}) {
+export function upload(url: string, body: XMLHttpRequestBodyInit, { onProgress, signal, headers = {} }: UploadOptions = {}) {
   return new Promise<Blob>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v)
     xhr.responseType = 'blob'
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
     xhr.upload.onload = () => onProgress?.(1)

@@ -9,7 +9,7 @@ import { upload } from '@/lib/api'
 import { Flip, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn } from '@/lib/utils'
-import { ACCEPT } from '@/tools/pdf-merger'
+import { PDFS as ACCEPT } from '@/lib/formats'
 
 /** A page of the original (numbered from 1), where it now sits, turned clockwise by `turn` degrees, or taken out. */
 type Item = { n: number; turn: number; removed: boolean }

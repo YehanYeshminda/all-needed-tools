@@ -9,6 +9,7 @@ mod office;
 mod password;
 mod pdf;
 mod pdfedit;
+mod pdfextra;
 mod pdftext;
 mod qr;
 mod slides;
@@ -69,6 +70,9 @@ async fn main() {
         .route("/api/text/diff", post(text::diff))
         .route("/api/password", get(password::handler))
         .route("/api/text/case", post(dev::case))
+        .route("/api/text/lines", post(text::lines))
+        .route("/api/uuid", get(dev::uuid))
+        .route("/api/regex", post(dev::regex))
         .route("/api/url", post(dev::url))
         .route("/api/time", post(time::handler))
         .route("/api/units", post(everyday::units))
@@ -91,6 +95,7 @@ async fn main() {
         .route("/api/image/qr-read", post(imgtools::qr_read).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/palette", post(imgtools::palette).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/favicon", post(imgtools::favicon).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/combine", post(imgtools::combine).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/image/watermark", post(imgtools::watermark).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/merge", post(pdf::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/info", post(pdf::info).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
@@ -101,6 +106,10 @@ async fn main() {
         .route("/api/pdf/compress", post(pdfedit::compress_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/stamp", post(pdfedit::stamp_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/text", post(pdftext::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/lock-state", post(pdfextra::lock_state).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/lock", post(pdfextra::lock_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/unlock", post(pdfextra::unlock_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/extract-images", post(pdfextra::extract_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();

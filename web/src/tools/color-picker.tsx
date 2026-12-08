@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT } from '@/tools/image-compressor'
+import { IMAGES as ACCEPT } from '@/lib/formats'
 
 type Swatch = { hex: string; share: number }
 // Chrome and Edge can pick a colour from anywhere on the screen.

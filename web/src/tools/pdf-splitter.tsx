@@ -12,7 +12,7 @@ import { upload } from '@/lib/api'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn } from '@/lib/utils'
-import { ACCEPT } from '@/tools/pdf-merger'
+import { PDFS as ACCEPT } from '@/lib/formats'
 
 const MAX_FILES = 500 // the server's limit for one split
 

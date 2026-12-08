@@ -11,7 +11,7 @@ import { upload, useLimits } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
-import { ACCEPT, isPdf } from '@/tools/pdf-merger'
+import { PDFS as ACCEPT, isPdf } from '@/lib/formats'
 
 /** Lines broken only to fit the page, joined back into paragraphs; blank lines stay. A hyphen at a line's end joins the word. */
 const unwrap = (text: string) => text.replace(/([^\n])\n(?=[^\n])/g, (_, c: string) => (c === '-' ? '' : `${c} `))

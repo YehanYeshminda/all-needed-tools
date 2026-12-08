@@ -6,11 +6,11 @@ import { Dropzone } from '@/components/dropzone'
 import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
+import { PHOTOS as ACCEPT } from '@/lib/formats'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
-export const ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
 const MAX_PHOTOS = 50
 
 /** What /api/image/metadata found in a photo. */
