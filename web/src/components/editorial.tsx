@@ -46,6 +46,27 @@ export function Band({ kicker, title, description, meta, action, children, class
   )
 }
 
+/**
+ * A tool page's header: one line in its category's colour, so the tool itself starts near the top of the screen.
+ * On phones the description drops to a second line. Children go along its bottom edge (the tool tabs on narrow screens).
+ */
+export function Strip({ kicker, title, description, meta, action, children, className, ...props }: BandProps) {
+  return (
+    <section className={cn('bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))] transition-colors duration-300', className)} {...props}>
+      <div className={cn(gutter, 'flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 py-2.5 md:flex-nowrap')}>
+        <p className={cn(eyebrow, 'hidden shrink-0 sm:block')}>{kicker}</p>
+        <h1 className={cn(display, 'shrink-0 text-xl leading-none tracking-[-0.02em] md:text-2xl')}>{title}</h1>
+        <p className="order-last w-full text-sm text-pretty md:order-none md:w-auto md:min-w-0 md:flex-1 md:basis-0 md:truncate" title={description}>
+          {description}
+        </p>
+        {meta && <span className="hidden shrink-0 font-mono text-xs whitespace-nowrap uppercase lg:block">{meta}</span>}
+        <div className="ml-auto flex shrink-0 items-center">{action}</div>
+      </div>
+      {children}
+    </section>
+  )
+}
+
 /** A labelled block with a hairline under its label. */
 export function Panel({ label, aside, className, children, ...props }: Omit<ComponentProps<'section'>, 'title'> & { label: ReactNode; aside?: ReactNode }) {
   return (
@@ -82,8 +103,9 @@ export function Head({ label, children }: { label: string; children?: ReactNode 
   )
 }
 
-/** A screen-sized tool: exactly a screen tall on wide screens, the work on the left and a 300px column of settings on the right. */
-export const workbench = 'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-7rem))] lg:grid-cols-[minmax(0,1fr)_300px]'
+/** A screen-sized tool: on wide screens it fills the screen below the top bar and the tool's strip (4rem + 3.5rem + 2rem
+ * padding above and below), the work on the left and a 300px column of settings on the right. */
+export const workbench = 'grid scroll-mt-24 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-11.5rem))] lg:grid-cols-[minmax(0,1fr)_300px]'
 
 /** When `active` turns true (the first file or text is in), scrolls the band away so the whole workbench fits the screen. */
 export function useFitScreen(root: RefObject<HTMLElement | null>, active: boolean) {

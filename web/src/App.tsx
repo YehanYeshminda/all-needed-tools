@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Band, gutter, pad } from '@/components/editorial'
+import { Band, gutter, pad, Strip } from '@/components/editorial'
 import { FileDrop } from '@/components/file-drop'
 import { Home } from '@/components/home'
 import { PinButton } from '@/components/pin-button'
@@ -31,24 +31,19 @@ export default function App() {
     <div className="flex min-h-svh flex-col">
       <TopBar />
       {tool || path === '/tools' ? (
-        // The tools section: a band in the tool's colour, then every tool in a sidebar beside the open one.
+        // The tools section: a strip (a tool) or band (the index) in its colour, then every tool in a sidebar beside the open one.
         <>
           {tool ? (
-            <Band
+            <Strip
               data-cat={tool.category}
               kicker={`${toolNumber(tool)} · ${tool.category}`}
               title={tool.name}
               description={tool.description}
               meta={tool.limit && limits && `Up to ${tool.limit(limits)}`}
-              action={
-                <div className="flex shrink-0 items-start gap-5">
-                  <tool.icon aria-hidden strokeWidth={1.75} className="hidden size-14 transition-transform duration-300 ease-out group-hover/band:-rotate-12 group-hover/band:scale-110 sm:block" />
-                  <PinButton tool={tool} className="size-10 border-2 border-current hover:bg-transparent hover:text-current" />
-                </div>
-              }
+              action={<PinButton tool={tool} className="size-8 border-2 border-current hover:bg-transparent hover:text-current" />}
             >
               <ToolTabs />
-            </Band>
+            </Strip>
           ) : (
             <Band kicker={`${pad(tools.length)} tools`} title="All tools" description="Pick a tool, or drop a file anywhere on this page and we'll open it in the one that fits." meta={dropFormats}>
               <ToolTabs />

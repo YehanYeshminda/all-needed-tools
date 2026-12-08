@@ -20,35 +20,38 @@ export function ToolsSidebar() {
     .filter((t) => t !== undefined)
 
   return (
-    <aside className="hidden w-60 shrink-0 border-r-2 border-foreground xl:block">
-      <nav aria-label="Tools" className="sticky top-16 max-h-[calc(100svh-4rem)] space-y-7 overflow-y-auto px-6 py-7">
-        <Link href="/tools" aria-current={path === '/tools' ? 'page' : undefined} className={cn(sideLink, eyebrow, '-mx-2.5 flex justify-between')}>
-          All tools
-          <span>{pad(tools.length)}</span>
-        </Link>
-        {pinned.length > 0 && (
-          <SideGroup label="Pinned">
-            {pinned.map((t) => (
-              <SideTool key={t.path} tool={t} current={path === t.path} />
-            ))}
-          </SideGroup>
-        )}
-        {toolsByCategory.map(({ category, tools }) => (
-          <SideGroup
-            key={category}
-            label={
-              <span data-cat={category} className="flex items-center gap-2.5">
-                <span className="size-3 bg-(--cat)" />
-                {category}
-              </span>
-            }
-          >
-            {tools.map((t) => (
-              <SideTool key={t.path} tool={t} current={path === t.path} />
-            ))}
-          </SideGroup>
-        ))}
-      </nav>
+    // The list never makes the page taller: it scrolls inside whichever is shorter, the page beside it or the screen.
+    <aside className="relative hidden w-60 shrink-0 border-r-2 border-foreground xl:block">
+      <div className="absolute inset-0">
+        <nav aria-label="Tools" className="sticky top-16 max-h-[min(100%,calc(100svh-4rem))] space-y-7 overflow-y-auto px-6 py-7">
+          <Link href="/tools" aria-current={path === '/tools' ? 'page' : undefined} className={cn(sideLink, eyebrow, '-mx-2.5 flex justify-between')}>
+            All tools
+            <span>{pad(tools.length)}</span>
+          </Link>
+          {pinned.length > 0 && (
+            <SideGroup label="Pinned">
+              {pinned.map((t) => (
+                <SideTool key={t.path} tool={t} current={path === t.path} />
+              ))}
+            </SideGroup>
+          )}
+          {toolsByCategory.map(({ category, tools }) => (
+            <SideGroup
+              key={category}
+              label={
+                <span data-cat={category} className="flex items-center gap-2.5">
+                  <span className="size-3 bg-(--cat)" />
+                  {category}
+                </span>
+              }
+            >
+              {tools.map((t) => (
+                <SideTool key={t.path} tool={t} current={path === t.path} />
+              ))}
+            </SideGroup>
+          ))}
+        </nav>
+      </div>
     </aside>
   )
 }
