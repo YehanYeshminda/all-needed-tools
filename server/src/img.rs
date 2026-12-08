@@ -151,7 +151,7 @@ fn edit(input: &[u8], p: &EditParams) -> Result<(Format, Vec<u8>), String> {
 }
 
 /// Runs an image job off the async threads, a few at a time, and sends back the image.
-async fn run(job: impl FnOnce() -> Result<(Format, Vec<u8>), String> + Send + 'static) -> Response {
+pub(crate) async fn run(job: impl FnOnce() -> Result<(Format, Vec<u8>), String> + Send + 'static) -> Response {
     let _permit = JOBS.acquire().await.expect("semaphore is never closed");
     match tokio::task::spawn_blocking(job).await {
         Ok(Ok((format, bytes))) => ([(header::CONTENT_TYPE, format.image_format().to_mime_type())], bytes).into_response(),

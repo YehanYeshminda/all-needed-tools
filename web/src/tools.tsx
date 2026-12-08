@@ -1,11 +1,12 @@
-import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, MapPinOff, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, MapPinOff, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Stamp, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
-import { IMAGES, JSON_FILES, PDFS, PHOTOS, TABLES, TEXT_FILES } from '@/lib/formats'
+import { IMAGES, JSON_FILES, PDFS, PHOTOS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
 import { formatBytes } from '@/lib/utils'
 
 // Each tool's page is its own download, fetched when it's first opened, so the home page doesn't carry all of them.
 const Base64 = lazy(() => import('@/tools/base64'))
+const BlurImage = lazy(() => import('@/tools/blur-image'))
 const CaseConverter = lazy(() => import('@/tools/case-converter'))
 const ColorPicker = lazy(() => import('@/tools/color-picker'))
 const CombineImages = lazy(() => import('@/tools/combine-images'))
@@ -19,10 +20,13 @@ const ImageCropper = lazy(() => import('@/tools/image-cropper'))
 const ImageResizer = lazy(() => import('@/tools/image-resizer'))
 const ImagesToPdf = lazy(() => import('@/tools/images-to-pdf'))
 const JsonFormatter = lazy(() => import('@/tools/json-formatter'))
+const JwtDecoder = lazy(() => import('@/tools/jwt-decoder'))
 const LockPdf = lazy(() => import('@/tools/lock-pdf'))
+const MarkdownPreview = lazy(() => import('@/tools/markdown-preview'))
 const MetadataRemover = lazy(() => import('@/tools/metadata-remover'))
 const PdfMerger = lazy(() => import('@/tools/pdf-merger'))
 const PasswordGenerator = lazy(() => import('@/tools/password-generator'))
+const PercentageCalculator = lazy(() => import('@/tools/percentage-calculator'))
 const PdfOrganizer = lazy(() => import('@/tools/pdf-organizer'))
 const PdfSplitter = lazy(() => import('@/tools/pdf-splitter'))
 const PdfStamp = lazy(() => import('@/tools/pdf-stamp'))
@@ -41,6 +45,7 @@ const UrlEncoder = lazy(() => import('@/tools/url-encoder'))
 const UuidGenerator = lazy(() => import('@/tools/uuid-generator'))
 const WatermarkImage = lazy(() => import('@/tools/watermark-image'))
 const WordCounter = lazy(() => import('@/tools/word-counter'))
+const YamlJson = lazy(() => import('@/tools/yaml-json'))
 
 export const APP_NAME = 'All Tools'
 
@@ -113,6 +118,18 @@ export const tools: Tool[] = [
     formats: 'JPG PNG WebP GIF',
     limit: (l) => `${l.watermark_max_photos} pictures, ${formatBytes(l.pdf_total_bytes)}`,
     page: CombineImages,
+  },
+  {
+    path: '/blur-image',
+    name: 'Blur & hide',
+    description: 'Pixelate, blur or black out faces, names and numbers in a photo or screenshot before you share it.',
+    icon: EyeOff,
+    category: 'Images',
+    keywords: 'blur pixelate censor redact hide black out face name number plate screenshot privacy mosaic obscure cover',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => formatBytes(l.image_bytes),
+    page: BlurImage,
   },
   {
     path: '/remove-photo-metadata',
@@ -353,6 +370,18 @@ export const tools: Tool[] = [
     page: SortLines,
   },
   {
+    path: '/markdown-preview',
+    name: 'Markdown preview',
+    description: 'See Markdown as it will look, with tables and task lists, and copy or save it as HTML.',
+    icon: Pilcrow,
+    category: 'Text',
+    keywords: 'markdown md preview render html convert readme github gfm table viewer editor',
+    accept: TEXT_FILES,
+    formats: 'Text, MD',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: MarkdownPreview,
+  },
+  {
     path: '/json-formatter',
     name: 'JSON formatter',
     description: 'Format, validate and minify JSON, with exact error locations.',
@@ -363,6 +392,28 @@ export const tools: Tool[] = [
     formats: 'JSON',
     limit: (l) => formatBytes(l.text_bytes),
     page: JsonFormatter,
+  },
+  {
+    path: '/yaml-json',
+    name: 'YAML ⇄ JSON',
+    description: 'Paste YAML to get JSON, or JSON to get YAML, with the line of any mistake.',
+    icon: ListTree,
+    category: 'Developer',
+    keywords: 'yaml yml json convert converter config kubernetes docker compose validate',
+    accept: YAML_FILES,
+    formats: 'YAML, JSON',
+    limit: (l) => formatBytes(l.text_bytes),
+    page: YamlJson,
+  },
+  {
+    path: '/jwt-decoder',
+    name: 'JWT decoder',
+    description: 'See what a JSON Web Token holds and when it runs out, and check its signature with the secret.',
+    icon: TicketCheck,
+    category: 'Developer',
+    keywords: 'jwt json web token decode decoder debugger bearer auth claims exp expiry verify signature hs256 oauth',
+    formats: 'Tokens',
+    page: JwtDecoder,
   },
   {
     path: '/regex-tester',
@@ -446,6 +497,16 @@ export const tools: Tool[] = [
     keywords: 'unit convert conversion metric imperial km miles kg lbs pounds celsius fahrenheit cups litres gallons inches cm feet mph mb gb',
     formats: 'Numbers',
     page: UnitConverter,
+  },
+  {
+    path: '/percentage-calculator',
+    name: 'Percentage calculator',
+    description: 'Work out a percent of a number, what percent one is of another, the change between two, or a number plus a percent.',
+    icon: Percent,
+    category: 'Everyday',
+    keywords: 'percent percentage calculator increase decrease change difference discount tip tax markup share ratio',
+    formats: 'Numbers',
+    page: PercentageCalculator,
   },
   {
     path: '/date-calculator',

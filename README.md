@@ -2,11 +2,11 @@
 
 Everyday tools in one web app, with more on the way:
 
-- **Images:** image compressor, resize & convert, crop, rotate & flip, combine images, remove photo metadata, QR code generator, QR code reader, watermark photos, favicon maker, color picker
+- **Images:** image compressor, resize & convert, crop, rotate & flip, combine images, blur & hide, remove photo metadata, QR code generator, QR code reader, watermark photos, favicon maker, color picker
 - **Documents:** merge PDF, split PDF, PDF to images, extract images from PDF, rotate & organize PDF, images to PDF, compress PDF, lock & unlock PDF, page numbers & watermark, PDF to text
-- **Text:** word counter, text compare, case converter, sort & clean lines
-- **Developer:** JSON formatter, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, timestamp converter
-- **Everyday:** unit converter, date calculator, time zone converter, CSV, JSON & Excel
+- **Text:** word counter, text compare, case converter, sort & clean lines, Markdown preview
+- **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, timestamp converter
+- **Everyday:** unit converter, percentage calculator, date calculator, time zone converter, CSV, JSON & Excel
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
@@ -52,12 +52,16 @@ cd server && cargo test
 | `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |
 | `POST /api/document/preview` | Body: a .docx, .xlsx, .xlsb, .xls or .pptx file. `{kind: "document", blocks}` (headings, paragraphs with bold/italic/underline/strikethrough, numbered and bulleted lists, tables, pictures as `data:` URLs), `{kind: "spreadsheet", sheets: [{name, first_row, first_col, rows}]}` (the first 500 rows and 50 columns of up to 20 sheets) or `{kind: "slides", ratio, slides: [{background, shapes}]}` (each slide's text, pictures, tables and filled shapes, placed as percentages of the slide, with what its layout, master and theme give it). Plain data, so nothing in the file runs. |
 | `POST /api/text/lines` | Body: `{text, order, unique, trim, drop_empty, ignore_case}` with `order` `keep`, `az`, `za`, `natural` (numbers by value), `length` or `reverse`. `{text, before, after}`: trimmed, blank lines and repeats dropped (the first kept), then sorted. |
+| `POST /api/markdown` | Body: Markdown. `{html}`, with GitHub tables, task lists, strikethrough and footnotes. Raw HTML comes out as text and links with any scheme but `http`, `https`, `mailto` and `tel` become `#`, so the HTML is safe to show. |
 | `GET /api/uuid?version=7&count=10` | `{uuids}`: version 4 (random) or 7 (time-ordered), 1–500 at a time, lowercase with hyphens. |
 | `POST /api/regex` | Body: `{pattern, text, flags, replace}`, `flags` any of `imsx`. `{count, matches: [{start, end, text, groups}], names, replaced}`, the first 1,000 matches with positions in UTF-16 units (as JavaScript counts them). Rust regex syntax, so no pattern can run away. |
 | `POST /api/text/case` | Body: `{text}`. `{upper, lower, title, sentence, camel, pascal, snake, kebab, constant, dot}`; the code-style cases work line by line. |
 | `POST /api/hash` | Body: text or any file up to 2 GB, hashed as it arrives. `{size, md5, sha1, sha256, sha512, crc32}` in lowercase hex. |
 | `POST /api/url` | Body: `{text}`. `{component, whole, decoded, decoded_plus, parts}`: percent-encoded as a value inside a link or as a whole link, decoded with `+` kept or read as a space, and for a link (encoded or not), `{protocol, username, host, port, path, query: [[name, value]], fragment}`. |
 | `POST /api/time` | Body: `{input, zone}`. Reads Unix time (seconds, ms, µs or ns, by length), `now`, ISO 8601, RFC 2822, or a date and time without an offset as the time in `zone` (IANA). `{read_as, unix, unix_ms, iso, rfc2822, local, local_iso, zone, offset, relative, weekday, week, day_of_year}`. |
+| `POST /api/jwt` | Body: `{token, secret}`. `{header, payload, alg, times: [{claim, at, secs}], expired, early, verified}`. `verified` checks HS256/384/512 signatures with `secret`; null without one or for public-key algorithms. |
+| `POST /api/yaml` | Body: JSON or YAML. `{from, result, documents}`: JSON becomes YAML, YAML becomes JSON (several documents become a list). Text starting with `{` or `[` is read as JSON. Errors carry `line` and `column`. |
+| `POST /api/percent` | Body: `{of, is, change, add}`, each a pair of numbers as text. `{of, is, change, add}`: p% of n, a as a % of b, the % change from a to b, n plus p%; null where there's no answer. |
 | `POST /api/units` | Body: `{kind, unit, value}`. `{kinds: [{id, name}], units: [{id, name, value}]}`: the value in every unit of its kind (length, weight, temperature, volume, area, speed, data, time). |
 | `POST /api/dates/between` | Body: `{from, to, include_end}` as YYYY-MM-DD. `{days, years, months, days_part, weeks, weeks_days, business_days, weekend_days, hours, minutes, from_weekday, to_weekday}`. |
 | `POST /api/dates/add` | Body: `{from, amount, unit}` with `unit` `days`, `weeks`, `months`, `years` or `business_days`; a negative `amount` goes back. `{date, weekday, week, day_of_year, from_today}`. |
@@ -77,6 +81,7 @@ cd server && cargo test
 | `POST /api/image/palette?count=6` | Body: an image. `{colors: [{hex, share}]}`: its main colours, most used first. |
 | `POST /api/image/favicon?padding=0.1&background=%23ffffff&shape=rounded` | Body: a logo. A ZIP of favicon.ico (16, 32, 48), PNGs at 16, 32, 180 (Apple), 192 and 512, and site.webmanifest. `shape` is `square`, `rounded` or `circle`; no `background` keeps it see-through. |
 | `POST /api/image/watermark?text=©%20Ann&place=bottom-right&size=0.3&opacity=0.6&color=%23ffffff` | Multipart: `files` (up to 20 photos) and an optional `logo` to use instead of text. `place` is a corner, an edge, `center` or `tile`; `size` is the mark's share of the photo's width. One photo comes back as an image in its own format, several as a ZIP. |
+| `POST /api/image/blur?boxes=10,20,300,40;0,0,50,50&style=pixelate&strength=30` | Body: the image. Each `x,y,width,height` box (up to 100) is pixelated, blurred or blacked out (`style`); `strength` 1–100 sets the squares' size or the blur. Same format back, without metadata. |
 | `POST /api/image/combine?layout=grid&columns=2&gap=16&background=%23ffffff` | Multipart: `files` (2–20 pictures), in order. `layout` is `row` (all as tall as the shortest), `column` or `grid` (as wide as the narrowest); none is enlarged. No `background` keeps it see-through. Comes back in the first picture's format unless `format` says otherwise. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |

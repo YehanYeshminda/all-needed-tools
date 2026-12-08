@@ -1,4 +1,4 @@
-//! Reading QR codes, making favicons, watermarking photos, and finding an image's main colours.
+//! Reading QR codes, making favicons, watermarking photos, combining pictures, hiding parts of one, and finding an image's main colours.
 
 use std::{
     io::{Cursor, Write},
@@ -555,6 +555,74 @@ fn combined(files: &[(String, Bytes)], p: &CombineParams) -> Result<(img::Format
     Ok((format, img::encode(&DynamicImage::ImageRgba8(canvas), format, 90)?))
 }
 
+// ---- Hide parts of a picture ----
+
+#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Hide {
+    /// Big squares of each part's average colour.
+    #[default]
+    Pixelate,
+    Blur,
+    /// Solid black: the only one nothing can be read back from.
+    Black,
+}
+
+#[derive(Deserialize)]
+pub struct BlurParams {
+    /// `x,y,width,height` in pixels of the upright picture, `;` between boxes.
+    boxes: String,
+    #[serde(default)]
+    style: Hide,
+    /// 1–100: how big the squares, or how strong the blur, as thousandths of the picture's longer side.
+    #[serde(default = "thirty")]
+    strength: u32,
+}
+
+fn thirty() -> u32 {
+    30
+}
+
+/// Most boxes one picture can have.
+const MAX_BOXES: usize = 100;
+
+/// POST /api/image/blur?boxes=10,20,300,40;0,0,50,50&style=pixelate&strength=30 — body is the raw image file. The picture
+/// back in its own format with each box pixelated, blurred or blacked out. Its metadata (EXIF, GPS) doesn't come with it.
+pub async fn blur(Query(p): Query<BlurParams>, body: Bytes) -> Response {
+    img::run(move || hidden(&body, &p)).await
+}
+
+fn hidden(input: &[u8], p: &BlurParams) -> Result<(img::Format, Vec<u8>), String> {
+    let (_, format, img) = img::decode(input)?;
+    let (w, h) = img.dimensions();
+    let mut canvas = img.to_rgba8();
+    let boxes: Vec<&str> = p.boxes.split(';').filter(|b| !b.trim().is_empty()).collect();
+    if boxes.len() > MAX_BOXES {
+        return Err(format!("Up to {MAX_BOXES} boxes at once."));
+    }
+    // A square's side, or the blur's reach, in pixels: the same share of any picture whatever its size.
+    let cell = (w.max(h) as f32 * p.strength.clamp(1, 100) as f32 / 1000.0).max(2.0);
+    for b in boxes {
+        let n: Vec<u32> = b.split(',').map(|v| v.trim().parse()).collect::<Result<_, _>>().map_err(|_| "Each box should be x,y,width,height in pixels.")?;
+        let [x, y, bw, bh] = n[..] else { return Err("Each box should be x,y,width,height in pixels.".into()) };
+        // Kept inside the picture, so a box dragged past an edge still hides what it covers.
+        let (x, y) = (x.min(w - 1), y.min(h - 1));
+        let (bw, bh) = (bw.clamp(1, w - x), bh.clamp(1, h - y));
+        let part = imageops::crop_imm(&canvas, x, y, bw, bh).to_image();
+        let done = match p.style {
+            Hide::Pixelate => {
+                let small = imageops::resize(&part, (bw as f32 / cell).ceil() as u32, (bh as f32 / cell).ceil() as u32, FilterType::Triangle);
+                imageops::resize(&small, bw, bh, FilterType::Nearest)
+            }
+            Hide::Blur => imageops::fast_blur(&part, cell),
+            Hide::Black => RgbaImage::from_pixel(bw, bh, Rgba([0, 0, 0, 255])),
+        };
+        imageops::replace(&mut canvas, &done, x as i64, y as i64);
+    }
+    let out = if img.color().has_alpha() { DynamicImage::ImageRgba8(canvas) } else { DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(canvas).to_rgb8()) };
+    Ok((format, img::encode(&out, format, 92)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,5 +704,28 @@ mod tests {
         let grid = out(params(Layout::Grid, 0));
         assert_eq!(grid.dimensions(), (100, 50));
         assert_eq!((grid.get_pixel(25, 2).0, grid.get_pixel(25, 25).0), ([255; 4], [255, 0, 0, 255]));
+    }
+
+    #[test]
+    fn hides_only_inside_the_boxes() {
+        // Stripes one pixel wide: blurring or pixelating them turns them grey.
+        let stripes = image::RgbImage::from_fn(200, 100, |x, _| if x % 2 == 0 { image::Rgb([0, 0, 0]) } else { image::Rgb([255, 255, 255]) });
+        let photo = encoded(&DynamicImage::ImageRgb8(stripes), ImageFormat::Png);
+        for style in [Hide::Pixelate, Hide::Blur, Hide::Black] {
+            let (format, out) = hidden(&photo, &BlurParams { boxes: "0,0,100,50; 150,90,500,500".into(), style, strength: 50 }).unwrap();
+            let out = image::load_from_memory(&out).unwrap().to_rgb8();
+            assert!(format == img::Format::Png && out.dimensions() == (200, 100));
+            let grey = |x, y| out.get_pixel(x, y)[0].abs_diff(128) < 100;
+            let inside = [(10, 10), (11, 10), (99, 49), (190, 95)];
+            if style == Hide::Black {
+                assert!(inside.iter().all(|&(x, y)| out.get_pixel(x, y).0 == [0, 0, 0]));
+            } else {
+                assert!(inside.iter().all(|&(x, y)| grey(x, y)), "{} not hidden", ["pixelate", "blur", "black"][style as usize]);
+            }
+            // Outside every box: still crisp stripes.
+            assert_eq!((out.get_pixel(120, 10).0, out.get_pixel(121, 10).0), ([0, 0, 0], [255, 255, 255]));
+            assert_eq!(out.get_pixel(10, 60).0, [0, 0, 0]);
+        }
+        assert!(hidden(&photo, &BlurParams { boxes: "1,2,3".into(), style: Hide::Blur, strength: 30 }).is_err());
     }
 }

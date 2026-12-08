@@ -7,6 +7,7 @@ use std::{
 };
 
 use axum::{Json, http::StatusCode};
+use pulldown_cmark::{CowStr, Event, Options, Parser, Tag};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use similar::{Algorithm, ChangeTag, DiffTag, TextDiff, capture_diff_slices_deadline};
@@ -262,6 +263,39 @@ fn natural(a: &str, b: &str) -> Ordering {
     }
 }
 
+// ---- Markdown ----
+
+/// POST /api/markdown — body is Markdown. `{html}`: it as HTML, with GitHub's tables, task lists, ~~strikethrough~~ and
+/// footnotes. HTML typed into the Markdown comes out as text, and links that would run a script lead nowhere, so the page
+/// can show the result as it is.
+pub async fn markdown(body: String) -> Json<Value> {
+    Json(json!({ "html": to_html(&body) }))
+}
+
+fn to_html(md: &str) -> String {
+    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
+    let events = Parser::new_ext(md, options).map(|e| match e {
+        Event::Html(h) | Event::InlineHtml(h) => Event::Text(h),
+        Event::Start(Tag::Link { link_type, dest_url, title, id }) => Event::Start(Tag::Link { link_type, dest_url: safe(dest_url), title, id }),
+        Event::Start(Tag::Image { link_type, dest_url, title, id }) => Event::Start(Tag::Image { link_type, dest_url: safe(dest_url), title, id }),
+        e => e,
+    });
+    let mut html = String::new();
+    pulldown_cmark::html::push_html(&mut html, events);
+    html
+}
+
+/// Links to web pages, email, phone numbers and the same site stay; `javascript:` and every other scheme become `#`.
+fn safe(url: CowStr) -> CowStr {
+    // Browsers skip tabs and line breaks in a link, so "java\tscript:" counts as "javascript:".
+    let clean: String = url.chars().filter(|c| !c.is_ascii_whitespace() && !c.is_control()).collect();
+    let scheme = clean.split(['/', '?', '#']).next().and_then(|s| s.split_once(':')).map(|(s, _)| s.to_ascii_lowercase());
+    match scheme.as_deref() {
+        None | Some("http" | "https" | "mailto" | "tel") => url,
+        _ => "#".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,5 +351,14 @@ apple".into(), order: Order::Az, unique: false, trim: false, drop_empty: false, 
         assert_eq!(lines(Json(r)).await.0["text"], "Apple
 apple
 pear");
+    }
+
+    #[test]
+    fn turns_markdown_into_html_that_runs_nothing() {
+        let html = to_html("# Hi\n\n- [x] done\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n<script>alert(1)</script>\n\n[ok](https://x.com) [bad](JavaScript:alert(1)) [tab](<java\tscript:x>) [here](/page#top) ~~old~~ <img src=x onerror=alert(1)>");
+        assert!(html.contains("<h1>Hi</h1>") && html.contains("<table>") && html.contains("type=\"checkbox\"") && html.contains("<del>old</del>"));
+        assert!(html.contains("&lt;script&gt;") && !html.contains("<script") && !html.contains("<img"));
+        assert!(html.contains("href=\"https://x.com\"") && html.contains("href=\"/page#top\""));
+        assert!(!html.to_lowercase().contains("href=\"java") && html.matches("href=\"#\"").count() == 2, "{html}");
     }
 }

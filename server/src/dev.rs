@@ -1,4 +1,5 @@
-//! Text and developer helpers: changing case, hashing, encoding links, making UUIDs and trying regular expressions.
+//! Text and developer helpers: changing case, hashing, encoding links, making UUIDs, trying regular expressions,
+//! reading JWTs, and turning YAML into JSON and back.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,6 +10,8 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, SecondsFormat};
 use futures_util::StreamExt;
 use md5::Md5;
 use regex::RegexBuilder;
@@ -16,7 +19,7 @@ use percent_encoding::{AsciiSet, CONTROLS, NON_ALPHANUMERIC, percent_decode_str,
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
-use sha2::{Sha256, Sha512};
+use sha2::{Sha256, Sha384, Sha512};
 
 use crate::pdf::error;
 
@@ -316,6 +319,131 @@ pub async fn regex(Json(r): Json<RegexRequest>) -> Response {
     .into_response()
 }
 
+// ---- JWT ----
+
+#[derive(Deserialize)]
+pub struct JwtRequest {
+    token: String,
+    /// For HS256, HS384 and HS512: the shared secret, to check the signature with.
+    #[serde(default)]
+    secret: String,
+}
+
+/// POST /api/jwt — body `{token, secret}`. `{header, payload, alg, times: [{claim, at, secs}], expired, early, verified}`:
+/// the token's two JSON parts, its time claims as RFC 3339 in UTC, whether `exp` has passed and `nbf` is still to come
+/// (null without them), and whether the secret makes its signature (null without a secret, or for a public-key algorithm).
+pub async fn jwt(Json(r): Json<JwtRequest>) -> Response {
+    // Pasted from a request header, or wrapped across lines.
+    let token = r.token.trim();
+    let token: String = token.strip_prefix("Bearer ").unwrap_or(token).split_whitespace().collect();
+    let [head, body, sig] = token.split('.').collect::<Vec<_>>()[..] else {
+        return error(StatusCode::BAD_REQUEST, "A JWT is three parts with dots between them: header.payload.signature");
+    };
+    let part = |p: &str, what: &str| -> Result<Value, String> {
+        let bytes = URL_SAFE_NO_PAD.decode(p.trim_end_matches('=')).map_err(|_| format!("The {what} isn't base64url."))?;
+        serde_json::from_slice(&bytes).map_err(|_| format!("The {what} isn't JSON."))
+    };
+    let (header, payload) = match (part(head, "header"), part(body, "payload")) {
+        (Ok(h), Ok(p)) => (h, p),
+        (Err(e), _) | (_, Err(e)) => return error(StatusCode::BAD_REQUEST, e),
+    };
+    let claim = |name| payload.get(name).and_then(Value::as_f64);
+    let times: Vec<Value> = ["iat", "nbf", "exp", "auth_time"]
+        .into_iter()
+        .filter_map(|name| {
+            let secs = claim(name)?;
+            let at = DateTime::from_timestamp(secs as i64, 0)?.to_rfc3339_opts(SecondsFormat::Secs, true);
+            Some(json!({ "claim": name, "at": at, "secs": secs }))
+        })
+        .collect();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let alg = header.get("alg").and_then(Value::as_str).unwrap_or("").to_string();
+    let signed = format!("{head}.{body}");
+    let key = r.secret.as_bytes();
+    let mac = match alg.as_str() {
+        _ if key.is_empty() => None,
+        "HS256" => Some(hmac::<Sha256>(key, signed.as_bytes(), 64)),
+        "HS384" => Some(hmac::<Sha384>(key, signed.as_bytes(), 128)),
+        "HS512" => Some(hmac::<Sha512>(key, signed.as_bytes(), 128)),
+        _ => None,
+    };
+    let verified = mac.map(|mac| URL_SAFE_NO_PAD.decode(sig.trim_end_matches('=')).is_ok_and(|s| s == mac));
+    Json(json!({
+        "expired": claim("exp").map(|t| t < now),
+        "early": claim("nbf").map(|t| t > now),
+        "header": header,
+        "payload": payload,
+        "alg": alg,
+        "times": times,
+        "verified": verified,
+    }))
+    .into_response()
+}
+
+/// HMAC (RFC 2104) with one of the SHA-2 hashes; `block` is the hash's block size in bytes.
+fn hmac<D: Digest>(key: &[u8], msg: &[u8], block: usize) -> Vec<u8> {
+    let mut k = if key.len() > block { D::digest(key).to_vec() } else { key.to_vec() };
+    k.resize(block, 0);
+    let pad = |b: u8| k.iter().map(|x| x ^ b).collect::<Vec<_>>();
+    let inner = D::new().chain_update(pad(0x36)).chain_update(msg).finalize();
+    D::new().chain_update(pad(0x5c)).chain_update(inner).finalize().to_vec()
+}
+
+// ---- YAML and JSON ----
+
+/// POST /api/yaml — body is JSON or YAML. `{from: "json" | "yaml", result, documents}`: JSON comes back as YAML, YAML as
+/// JSON indented by two spaces; text starting with { or [ is taken as JSON. YAML with several documents (`---` between them) becomes a JSON list of them. An error
+/// has the `line` and `column` it's at.
+pub async fn yaml(body: String) -> Response {
+    if body.trim().is_empty() {
+        return error(StatusCode::BAD_REQUEST, "Paste some JSON or YAML.");
+    }
+    match serde_json::from_str::<Value>(&body) {
+        Ok(v) => {
+            return match serde_yaml_ng::to_string(&to_yaml(&v)) {
+                Ok(y) => Json(json!({ "from": "json", "result": y, "documents": 1 })).into_response(),
+                Err(e) => error(StatusCode::BAD_REQUEST, e.to_string()),
+            };
+        }
+        // Text that starts like JSON was meant as JSON: YAML would take `{"a": 1,}` and hide the mistake.
+        Err(e) if body.trim_start().starts_with(['{', '[']) => {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string(), "line": e.line(), "column": e.column() }))).into_response();
+        }
+        Err(_) => {}
+    }
+    let mut docs = Vec::new();
+    for doc in serde_yaml_ng::Deserializer::from_str(&body) {
+        match Value::deserialize(doc) {
+            Ok(v) => docs.push(v),
+            Err(e) => {
+                let at = e.location();
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string(), "line": at.as_ref().map(|l| l.line()), "column": at.as_ref().map(|l| l.column()) }))).into_response();
+            }
+        }
+    }
+    let documents = docs.len();
+    let out = if documents == 1 { docs.pop().unwrap_or_default() } else { Value::Array(docs) };
+    match serde_json::to_string_pretty(&out) {
+        Ok(result) => Json(json!({ "from": "yaml", "result": result, "documents": documents })).into_response(),
+        Err(e) => error(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
+/// serde_json keeps each number's exact digits (arbitrary_precision), which serde_yaml would write out as a map, so the
+/// value is copied over by hand.
+// ponytail: whole numbers past u64 become floats on the way; a string-preserving YAML writer if that matters.
+fn to_yaml(v: &Value) -> serde_yaml_ng::Value {
+    use serde_yaml_ng::{Number, Value as Y};
+    match v {
+        Value::Null => Y::Null,
+        Value::Bool(b) => Y::Bool(*b),
+        Value::Number(n) => Y::Number(n.as_i64().map(Number::from).or_else(|| n.as_u64().map(Number::from)).unwrap_or_else(|| Number::from(n.as_f64().unwrap_or(f64::NAN)))),
+        Value::String(s) => Y::String(s.clone()),
+        Value::Array(a) => Y::Sequence(a.iter().map(to_yaml).collect()),
+        Value::Object(o) => Y::Mapping(o.iter().map(|(k, v)| (Y::String(k.clone()), to_yaml(v))).collect()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -393,5 +521,52 @@ mod tests {
         assert_eq!(run("[a-z] ", "", None).await["count"], 0); // é isn't a–z, and A matches only with i
         assert_eq!(run("[a-z] ", "i", None).await["count"], 1);
         assert!(run("(", "", None).await["error"].as_str().unwrap().contains("unclosed group"));
+    }
+
+    #[tokio::test]
+    async fn reads_a_jwt_and_checks_its_signature() {
+        const TOKEN: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+        let run = |token: &str, secret: &str| {
+            let r = JwtRequest { token: token.into(), secret: secret.into() };
+            async move { body(jwt(Json(r)).await).await }
+        };
+        let v = run(&format!("Bearer {TOKEN}\n"), "your-256-bit-secret").await;
+        assert_eq!((v["alg"].as_str(), v["payload"]["name"].as_str(), v["verified"].as_bool()), (Some("HS256"), Some("John Doe"), Some(true)));
+        assert_eq!((v["times"][0]["claim"].as_str(), v["times"][0]["at"].as_str()), (Some("iat"), Some("2018-01-18T01:30:22Z")));
+        assert_eq!((v["expired"].clone(), v["early"].clone()), (Value::Null, Value::Null));
+        assert_eq!(run(TOKEN, "wrong").await["verified"], false);
+        assert_eq!(run(TOKEN, "").await["verified"], Value::Null);
+        assert!(run("abc.def", "").await["error"].as_str().unwrap().contains("three parts"));
+        // HS512, with an `exp` long gone.
+        let (head, payload) = (URL_SAFE_NO_PAD.encode(r#"{"alg":"HS512"}"#), URL_SAFE_NO_PAD.encode(r#"{"exp":1000}"#));
+        let sig = URL_SAFE_NO_PAD.encode(hmac::<Sha512>(b"k", format!("{head}.{payload}").as_bytes(), 128));
+        let v = run(&format!("{head}.{payload}.{sig}"), "k").await;
+        assert_eq!((v["verified"].as_bool(), v["expired"].as_bool()), (Some(true), Some(true)));
+    }
+
+    #[test]
+    fn hmac_matches_rfc_4231() {
+        let hex = |b: Vec<u8>| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        assert_eq!(hex(hmac::<Sha256>(b"Jefe", b"what do ya want for nothing?", 64)), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+        assert_eq!(hex(hmac::<Sha384>(&[0xaa; 131], b"Test Using Larger Than Block-Size Key - Hash Key First", 128)), "4ece084485813e9088d2c63a041bc5b44f9ef1012a2b588f3cd11f05033ac4c60c2ef6ab4030fe8296248df163f44952");
+    }
+
+    #[tokio::test]
+    async fn turns_yaml_into_json_and_back() {
+        let run = |text: &str| {
+            let text = text.to_string();
+            async move { body(yaml(text).await).await }
+        };
+        let v = run("name: All Tools\nport: 3000\nratio: 1.5\ntags: [a, b]\nnested:\n  on: true\n  none: ~\n").await;
+        assert_eq!(v["from"], "yaml");
+        let back: Value = serde_json::from_str(v["result"].as_str().unwrap()).unwrap();
+        assert_eq!(back, json!({ "name": "All Tools", "port": 3000, "ratio": 1.5, "tags": ["a", "b"], "nested": { "on": true, "none": null } }));
+        let v = run(r#"{"b": 1, "a": [1.25, "x", null], "c": 12345678901234567890}"#).await;
+        assert_eq!((v["from"].as_str(), v["result"].as_str()), (Some("json"), Some("b: 1\na:\n- 1.25\n- x\n- null\nc: 12345678901234567890\n")));
+        let v = run("a: 1\n---\nb: 2\n").await;
+        assert_eq!((v["documents"].as_u64(), v["result"].as_str()), (Some(2), Some("[\n  {\n    \"a\": 1\n  },\n  {\n    \"b\": 2\n  }\n]")));
+        let v = run("{\"a\": 1,\n}").await;
+        assert_eq!((v["line"].as_u64(), v["column"].as_u64()), (Some(2), Some(1)));
+        assert!(run("a: [1, 2\nb: 3").await["error"].is_string());
     }
 }

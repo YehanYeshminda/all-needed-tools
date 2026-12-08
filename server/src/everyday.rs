@@ -1,4 +1,4 @@
-//! Everyday sums: converting units, counting days between dates, and the time across time zones.
+//! Everyday sums: converting units, percentages, counting days between dates, and the time across time zones.
 
 use axum::{
     Json,
@@ -54,6 +54,33 @@ pub async fn units(Json(r): Json<UnitsRequest>) -> Response {
         })
         .collect();
     Json(json!({ "kinds": KINDS.iter().map(|(id, name, _)| json!({ "id": id, "name": name })).collect::<Vec<_>>(), "units": units })).into_response()
+}
+
+// ---- Percentages ----
+
+#[derive(Deserialize)]
+pub struct PercentRequest {
+    /// What is `of[0]`% of `of[1]`?
+    of: [String; 2],
+    /// `is[0]` is what % of `is[1]`?
+    is: [String; 2],
+    /// By what % did `change[0]` become `change[1]`?
+    change: [String; 2],
+    /// `add[1]` with `add[0]`% added (taken off, when it's negative).
+    add: [String; 2],
+}
+
+/// POST /api/percent — body `{of, is, change, add}`, each a pair of numbers as typed. `{of, is, change, add}`: each answer,
+/// or null where a number is missing or there's no answer (a share of 0, a change from 0).
+pub async fn percent(Json(r): Json<PercentRequest>) -> Json<Value> {
+    let pair = |p: &[String; 2]| Some((number(&p[0])?, number(&p[1])?));
+    let finite = |v: f64| v.is_finite().then_some(v);
+    Json(json!({
+        "of": pair(&r.of).and_then(|(p, n)| finite(p / 100.0 * n)),
+        "is": pair(&r.is).and_then(|(a, b)| finite(a / b * 100.0)),
+        "change": pair(&r.change).and_then(|(a, b)| finite((b - a) / a.abs() * 100.0)),
+        "add": pair(&r.add).and_then(|(p, n)| finite(n * (1.0 + p / 100.0))),
+    }))
 }
 
 /// "1,234.5", "1234,5" and "1 234.5" are all 1234.5.
@@ -319,5 +346,17 @@ mod tests {
         assert_eq!((rows[2]["time"].as_str(), rows[2]["city"].as_str()), (Some("12:30"), Some("Tokyo")));
         assert_eq!(rows[1]["hours"][0], json!(["13:30", -1]));
         assert_eq!(rows[0]["hours"].as_array().unwrap().len(), 24);
+    }
+
+    #[tokio::test]
+    async fn works_out_percentages() {
+        let s = |a: &str, b: &str| [a.to_string(), b.to_string()];
+        let v = percent(Json(PercentRequest { of: s("15", "80"), is: s("12", "48"), change: s("80", "100"), add: s("-20", "1 250,5") })).await.0;
+        let near = |v: &Value, k: &str, want: f64| (v[k].as_f64().unwrap() - want).abs() < 1e-9;
+        assert!(near(&v, "of", 12.0) && near(&v, "is", 25.0) && near(&v, "change", 25.0) && near(&v, "add", 1000.4));
+        let v = percent(Json(PercentRequest { of: s("", "80"), is: s("5", "0"), change: s("0", "3"), add: s("x", "1") })).await.0;
+        assert_eq!(v, json!({ "of": null, "is": null, "change": null, "add": null }));
+        let v = percent(Json(PercentRequest { of: s("1", "1"), is: s("1", "1"), change: s("-50", "-25"), add: s("1", "1") })).await.0;
+        assert!(near(&v, "change", 50.0)); // -50 to -25 is up by half
     }
 }

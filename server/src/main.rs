@@ -27,7 +27,7 @@ use axum::{
 use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
 
-/// Request size limit for the text tools: JSON formatter, QR generator, word counter and text compare.
+/// Request size limit for the tools that take text: JSON formatter, QR generator, word counter, text compare and the rest.
 const BODY_LIMIT: usize = 5 * 1024 * 1024;
 static STARTED: OnceLock<Instant> = OnceLock::new();
 
@@ -73,6 +73,10 @@ async fn main() {
         .route("/api/text/lines", post(text::lines))
         .route("/api/uuid", get(dev::uuid))
         .route("/api/regex", post(dev::regex))
+        .route("/api/jwt", post(dev::jwt))
+        .route("/api/yaml", post(dev::yaml))
+        .route("/api/markdown", post(text::markdown))
+        .route("/api/percent", post(everyday::percent))
         .route("/api/url", post(dev::url))
         .route("/api/time", post(time::handler))
         .route("/api/units", post(everyday::units))
@@ -95,6 +99,7 @@ async fn main() {
         .route("/api/image/qr-read", post(imgtools::qr_read).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/palette", post(imgtools::palette).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/favicon", post(imgtools::favicon).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/blur", post(imgtools::blur).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/combine", post(imgtools::combine).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/image/watermark", post(imgtools::watermark).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/merge", post(pdf::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
