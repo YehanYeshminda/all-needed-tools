@@ -7,6 +7,7 @@ export const PHOTOS = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
 export const PDFS = 'application/pdf,.pdf'
 export const JSON_FILES = '.json,application/json'
 export const TEXT_FILES = '.txt,.md,text/plain,text/markdown'
+export const SVGS = '.svg,image/svg+xml'
 export const YAML_FILES = '.yaml,.yml,.json,application/yaml,text/yaml,application/json'
 export const TABLES = '.csv,.tsv,.txt,.json,.xlsx,.xls,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'
 

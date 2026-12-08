@@ -1,4 +1,4 @@
-//! Making PDFs from pictures, making PDFs smaller, and stamping page numbers and watermarks on them.
+//! Making PDFs from pictures, making PDFs smaller, stamping page numbers and watermarks on them, and signing them.
 
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
@@ -13,7 +13,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use flate2::{Compression, write::ZlibEncoder};
-use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage, imageops::FilterType, metadata::Orientation};
+use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage, imageops::{self, FilterType}, metadata::Orientation};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, content::Content, dictionary};
 use serde::Deserialize;
 
@@ -495,16 +495,7 @@ fn stamp(bytes: &[u8], p: &StampParams) -> Result<Vec<u8>, String> {
         if label.is_empty() && watermark.is_empty() {
             continue;
         }
-        let damaged = || format!("Page {n} is damaged.");
-        let mut page = with_inherited_attributes(&doc, id).map_err(|_| damaged())?;
-        let [x0, y0, x1, y1] = page.get(b"CropBox").ok().and_then(|o| rect(&doc, o)).ok_or_else(damaged)?;
-        // Drawn the way the page shows: turned with it when it's set to display rotated.
-        let (w, h, cm) = match page.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0).rem_euclid(360) {
-            90 => (y1 - y0, x1 - x0, [0.0, 1.0, -1.0, 0.0, x1, y0]),
-            180 => (x1 - x0, y1 - y0, [-1.0, 0.0, 0.0, -1.0, x1, y1]),
-            270 => (y1 - y0, x1 - x0, [0.0, -1.0, 1.0, 0.0, x0, y1]),
-            _ => (x1 - x0, y1 - y0, [1.0, 0.0, 0.0, 1.0, x0, y0]),
-        };
+        let (mut page, w, h, cm) = shown(&doc, n, id)?;
 
         // Closes the q put before the page's own content, so what it left set doesn't carry over.
         let mut ops = format!("Q q {} cm\n", nums(&cm));
@@ -536,21 +527,144 @@ fn stamp(bytes: &[u8], p: &StampParams) -> Result<Vec<u8>, String> {
             resources.set("ExtGState", states);
         }
         page.set("Resources", resources);
-
-        let mut contents: Vec<Object> = match page.get(b"Contents") {
-            Ok(Object::Array(a)) => a.clone(),
-            Ok(Object::Reference(r)) => match doc.get_object(*r) {
-                Ok(Object::Array(a)) => a.clone(),
-                _ => vec![Object::Reference(*r)],
-            },
-            _ => vec![],
-        };
-        contents.insert(0, doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec())).into());
-        contents.push(doc.add_object(Stream::new(Dictionary::new(), ops.into_bytes())).into());
-        page.set("Contents", contents);
-        doc.objects.insert(id, Object::Dictionary(page));
+        draw_over(&mut doc, id, page, ops);
     }
     save(doc)
+}
+
+/// A page with what it inherits, its size as it shows (turned, if it's set to display rotated), and the matrix that
+/// draws in that upright space, from its bottom-left corner.
+fn shown(doc: &Document, n: u32, id: ObjectId) -> Result<(Dictionary, f32, f32, [f32; 6]), String> {
+    let damaged = || format!("Page {n} is damaged.");
+    let page = with_inherited_attributes(doc, id).map_err(|_| damaged())?;
+    let [x0, y0, x1, y1] = page.get(b"CropBox").ok().and_then(|o| rect(doc, o)).ok_or_else(damaged)?;
+    let (w, h, cm) = match page.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0).rem_euclid(360) {
+        90 => (y1 - y0, x1 - x0, [0.0, 1.0, -1.0, 0.0, x1, y0]),
+        180 => (x1 - x0, y1 - y0, [-1.0, 0.0, 0.0, -1.0, x1, y1]),
+        270 => (y1 - y0, x1 - x0, [0.0, -1.0, 1.0, 0.0, x0, y1]),
+        _ => (x1 - x0, y1 - y0, [1.0, 0.0, 0.0, 1.0, x0, y0]),
+    };
+    Ok((page, w, h, cm))
+}
+
+/// Puts `ops` on top of the page's own content, which is wrapped in q … so what it leaves set doesn't carry over
+/// (`ops` starts with the Q that closes it), and stores the page back.
+fn draw_over(doc: &mut Document, id: ObjectId, mut page: Dictionary, ops: String) {
+    let mut contents: Vec<Object> = match page.get(b"Contents") {
+        Ok(Object::Array(a)) => a.clone(),
+        Ok(Object::Reference(r)) => match doc.get_object(*r) {
+            Ok(Object::Array(a)) => a.clone(),
+            _ => vec![Object::Reference(*r)],
+        },
+        _ => vec![],
+    };
+    contents.insert(0, doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec())).into());
+    contents.push(doc.add_object(Stream::new(Dictionary::new(), ops.into_bytes())).into());
+    page.set("Contents", contents);
+    doc.objects.insert(id, Object::Dictionary(page));
+}
+
+// ---- Signing ----
+
+#[derive(Deserialize)]
+pub struct SignParams {
+    /// Pages like `3` or `1-`: the signature goes on each, in the same spot.
+    pages: String,
+    /// The signature's top-left corner and its width, as shares (0–1) of the page as it shows.
+    x: f32,
+    y: f32,
+    width: f32,
+}
+
+/// Name of the signature in each page's resources.
+const SIG: &str = "AllToolsSig";
+
+/// POST /api/pdf/sign?pages=3&x=0.6&y=0.85&width=0.25 — multipart: the PDF, then the signature picture. The signature is
+/// trimmed to its ink and keeps its see-through parts; a picture with no transparency (a photo of paper) has its white
+/// made see-through. Its height follows its shape.
+pub async fn sign_handler(Query(p): Query<SignParams>, form: Multipart) -> Response {
+    let files = match files(form, 2, "Send the PDF and the signature, nothing more.").await {
+        Ok(files) => files,
+        Err(response) => return response,
+    };
+    let [(_, pdf), (_, signature)] = &files[..] else {
+        return error(StatusCode::BAD_REQUEST, "Send the PDF and then the signature.");
+    };
+    let (pdf, signature) = (pdf.clone(), signature.clone());
+    pdf_response(blocking(move || sign(&pdf, &signature, &p)).await)
+}
+
+fn sign(pdf: &[u8], signature: &[u8], p: &SignParams) -> Result<Vec<u8>, String> {
+    let mut doc = load("This file", pdf)?;
+    let pages = doc.get_pages();
+    let chosen = parse_pages(&p.pages, pages.len() as u32)?;
+    let (ratio, image, mask) = ink(signature)?;
+    let mask = doc.add_object(mask);
+    let mut image = image;
+    image.dict.set("SMask", mask);
+    let image = doc.add_object(image);
+    let (x, y, share) = (p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0), p.width.clamp(0.01, 1.0));
+    for n in chosen {
+        let id = pages[&n];
+        let (mut page, w, h, cm) = shown(&doc, n, id)?;
+        let (iw, ih) = (share * w, share * w * ratio);
+        // From the top-left as the page shows to PDF's bottom-left, kept on the page.
+        let (px, py) = ((x * w).min(w - iw).max(0.0), (h - y * h - ih).max(0.0));
+        let ops = format!("Q q {} cm {} cm /{SIG} Do Q\n", nums(&cm), nums(&[iw, 0.0, 0.0, ih, px, py]));
+        let mut resources = owned(&doc, page.get(b"Resources").ok());
+        let mut xobjects = owned(&doc, resources.get(b"XObject").ok());
+        xobjects.set(SIG, image);
+        resources.set("XObject", xobjects);
+        page.set("Resources", resources);
+        draw_over(&mut doc, id, page, ops);
+    }
+    save(doc)
+}
+
+/// POST /api/pdf/signature — body is a picture of a signature. It back as a PNG the way it goes on the page: trimmed to
+/// its ink, the paper taken away. The page shows it from this, to place it at the size it will be.
+pub async fn signature(body: Bytes) -> Response {
+    match blocking(move || inked(&body)).await.and_then(|cut| crate::imgtools::png(&cut).map_err(|e| error(StatusCode::BAD_REQUEST, e))) {
+        Ok(png) => ([(header::CONTENT_TYPE, "image/png")], png).into_response(),
+        Err(response) => response,
+    }
+}
+
+/// The signature trimmed to its ink. A picture without transparency has light pixels made see-through, so paper drops away.
+fn inked(bytes: &[u8]) -> Result<image::RgbaImage, String> {
+    let (_, _, img) = img::decode(bytes).map_err(|e| format!("The signature: {e}"))?;
+    let mut rgba = img.to_rgba8();
+    if !img.color().has_alpha() {
+        for p in rgba.pixels_mut() {
+            let luma = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+            // Ink stays solid, paper (lighter than about 85% grey) goes, with a soft edge between.
+            p[3] = ((215.0 - luma) * 255.0 / 115.0).clamp(0.0, 255.0) as u8;
+        }
+    }
+    let solid = |x: u32, y: u32| rgba.get_pixel(x, y)[3] > 8;
+    let (w, h) = rgba.dimensions();
+    let xs: Vec<u32> = (0..w).filter(|&x| (0..h).any(|y| solid(x, y))).collect();
+    let ys: Vec<u32> = (0..h).filter(|&y| (0..w).any(|x| solid(x, y))).collect();
+    let (Some(&x0), Some(&x1), Some(&y0), Some(&y1)) = (xs.first(), xs.last(), ys.first(), ys.last()) else {
+        return Err("The signature is empty: draw it, or use a picture of it.".into());
+    };
+    Ok(imageops::crop_imm(&rgba, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image())
+}
+
+/// The signature trimmed to its ink: its height ÷ width, its colour as a PDF image, and how see-through each pixel is as
+/// a soft mask for it.
+fn ink(bytes: &[u8]) -> Result<(f32, Stream, Stream), String> {
+    let cut = inked(bytes)?;
+    let (cw, ch) = cut.dimensions();
+    let flate = |raw: Vec<u8>| -> Result<Vec<u8>, String> {
+        let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
+        z.write_all(&raw).map_err(|e| e.to_string())?;
+        z.finish().map_err(|e| e.to_string())
+    };
+    let image = |space: &str, data| Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => cw as i64, "Height" => ch as i64, "ColorSpace" => space, "BitsPerComponent" => 8, "Filter" => "FlateDecode" }, data).with_compression(false);
+    let colour = flate(cut.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect())?;
+    let alpha = flate(cut.pixels().map(|p| p[3]).collect())?;
+    Ok((ch as f32 / cw as f32, image("DeviceRGB", colour), image("DeviceGray", alpha)))
 }
 
 /// A dictionary that may be given directly or by reference, as a copy to change.
@@ -729,5 +843,35 @@ mod tests {
         assert_eq!(pictures[0].dict.get(b"ColorSpace").unwrap().as_name().unwrap(), b"DeviceGray");
         assert_eq!(jpeg_components(&pictures[0].content), Some(1));
         assert!(out.get_pages().into_values().all(|id| !out.get_dictionary(id).unwrap().has(b"Thumb")));
+    }
+
+    #[test]
+    fn signs_where_asked_with_the_paper_taken_away() {
+        // A white "photo" with a dark stroke in its middle: only the stroke should land, at the spot asked for.
+        let mut photo = RgbImage::from_pixel(400, 200, image::Rgb([250, 250, 250]));
+        for x in 100..300 {
+            for y in 90..110 {
+                photo.put_pixel(x, y, image::Rgb([10, 10, 60]));
+            }
+        }
+        let mut sig = Vec::new();
+        DynamicImage::ImageRgb8(photo).write_to(&mut Cursor::new(&mut sig), ImageFormat::Png).unwrap();
+        let (ratio, _, mask) = ink(&sig).unwrap();
+        assert!((ratio - 0.1).abs() < 0.01); // trimmed to the 200 × 20 stroke
+        assert_eq!(mask.dict.get(b"Width").unwrap().as_i64().unwrap(), 200);
+
+        let pdf = pdf(&[(612.0, 792.0, 0), (612.0, 792.0, 90)]);
+        let signed = sign(&pdf, &sig, &SignParams { pages: "2".into(), x: 0.5, y: 0.5, width: 0.25 }).unwrap();
+        let doc = Document::load_mem(&signed).unwrap();
+        let pages = doc.get_pages();
+        let has_sig = |n: u32| {
+            let page = with_inherited_attributes(&doc, pages[&n]).unwrap();
+            let res = owned(&doc, page.get(b"Resources").ok());
+            owned(&doc, res.get(b"XObject").ok()).has(SIG.as_bytes())
+        };
+        assert!(!has_sig(1) && has_sig(2));
+        assert!(sign(&pdf, &sig, &SignParams { pages: "3".into(), x: 0.0, y: 0.0, width: 0.2 }).is_err());
+        let blank = { let mut b = Vec::new(); DynamicImage::ImageRgba8(image::RgbaImage::new(10, 10)).write_to(&mut Cursor::new(&mut b), ImageFormat::Png).unwrap(); b };
+        assert!(ink(&blank).unwrap_err().contains("empty"));
     }
 }

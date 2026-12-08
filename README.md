@@ -2,11 +2,11 @@
 
 Everyday tools in one web app, with more on the way:
 
-- **Images:** image compressor, resize & convert, crop, rotate & flip, combine images, blur & hide, remove photo metadata, QR code generator, QR code reader, watermark photos, favicon maker, color picker
-- **Documents:** merge PDF, split PDF, PDF to images, extract images from PDF, rotate & organize PDF, images to PDF, compress PDF, lock & unlock PDF, page numbers & watermark, PDF to text
-- **Text:** word counter, text compare, case converter, sort & clean lines, Markdown preview
-- **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, timestamp converter
-- **Everyday:** unit converter, percentage calculator, date calculator, time zone converter, CSV, JSON & Excel
+- **Images:** image compressor, resize & convert, crop, rotate & flip, combine images, blur & hide, remove photo metadata, QR code generator, QR code reader, watermark photos, SVG to PNG, favicon maker, color picker
+- **Documents:** merge PDF, split PDF, PDF to images, extract images from PDF, rotate & organize PDF, images to PDF, compress PDF, lock & unlock PDF, sign PDF, page numbers & watermark, PDF to text
+- **Text:** word counter, text compare, case converter, sort & clean lines, lorem ipsum, Markdown preview
+- **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, number bases, timestamp converter
+- **Everyday:** unit converter, percentage calculator, loan calculator, date calculator, time zone converter, CSV, JSON & Excel
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
@@ -62,6 +62,9 @@ cd server && cargo test
 | `POST /api/jwt` | Body: `{token, secret}`. `{header, payload, alg, times: [{claim, at, secs}], expired, early, verified}`. `verified` checks HS256/384/512 signatures with `secret`; null without one or for public-key algorithms. |
 | `POST /api/yaml` | Body: JSON or YAML. `{from, result, documents}`: JSON becomes YAML, YAML becomes JSON (several documents become a list). Text starting with `{` or `[` is read as JSON. Errors carry `line` and `column`. |
 | `POST /api/percent` | Body: `{of, is, change, add}`, each a pair of numbers as text. `{of, is, change, add}`: p% of n, a as a % of b, the % change from a to b, n plus p%; null where there's no answer. |
+| `POST /api/base` | Body: `{value, from, to}`, bases 2–36. `{bin, oct, dec, hex, other, bits}`: the number in bases 2, 8, 10, 16 and `to`. Up to 2¹²⁸ − 1, with a minus, spaces, `_` and 0x/0o/0b allowed. |
+| `POST /api/lorem` | Body: `{count, unit, classic, html}`, `unit` `paragraphs`, `sentences` or `words`. `{text, words}`: placeholder Latin, optionally starting "Lorem ipsum dolor sit amet" and in `<p>` tags. |
+| `POST /api/loan` | Body: `{amount, rate, years, extra}` as text, `rate` yearly in %. `{payment, monthly, interest, total, months, saved_months, years: [{year, principal, interest, balance}]}`, interest charged monthly. |
 | `POST /api/units` | Body: `{kind, unit, value}`. `{kinds: [{id, name}], units: [{id, name, value}]}`: the value in every unit of its kind (length, weight, temperature, volume, area, speed, data, time). |
 | `POST /api/dates/between` | Body: `{from, to, include_end}` as YYYY-MM-DD. `{days, years, months, days_part, weeks, weeks_days, business_days, weekend_days, hours, minutes, from_weekday, to_weekday}`. |
 | `POST /api/dates/add` | Body: `{from, amount, unit}` with `unit` `days`, `weeks`, `months`, `years` or `business_days`; a negative `amount` goes back. `{date, weekday, week, day_of_year, from_today}`. |
@@ -82,6 +85,7 @@ cd server && cargo test
 | `POST /api/image/favicon?padding=0.1&background=%23ffffff&shape=rounded` | Body: a logo. A ZIP of favicon.ico (16, 32, 48), PNGs at 16, 32, 180 (Apple), 192 and 512, and site.webmanifest. `shape` is `square`, `rounded` or `circle`; no `background` keeps it see-through. |
 | `POST /api/image/watermark?text=©%20Ann&place=bottom-right&size=0.3&opacity=0.6&color=%23ffffff` | Multipart: `files` (up to 20 photos) and an optional `logo` to use instead of text. `place` is a corner, an edge, `center` or `tile`; `size` is the mark's share of the photo's width. One photo comes back as an image in its own format, several as a ZIP. |
 | `POST /api/image/blur?boxes=10,20,300,40;0,0,50,50&style=pixelate&strength=30` | Body: the image. Each `x,y,width,height` box (up to 100) is pixelated, blurred or blacked out (`style`); `strength` 1–100 sets the squares' size or the blur. Same format back, without metadata. |
+| `POST /api/image/svg?width=1024&background=%23ffffff&format=png` | Body: an SVG. It drawn as a PNG (default), JPG or WebP at that width (its own size without one). Only embedded `data:` pictures are drawn: it never opens files or links. |
 | `POST /api/image/combine?layout=grid&columns=2&gap=16&background=%23ffffff` | Multipart: `files` (2–20 pictures), in order. `layout` is `row` (all as tall as the shortest), `column` or `grid` (as wide as the narrowest); none is enlarged. No `background` keeps it see-through. Comes back in the first picture's format unless `format` says otherwise. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
@@ -91,6 +95,8 @@ cd server && cargo test
 | `POST /api/pdf/from-images?paper=a4&margin=18` | Multipart form, one `files` part per picture (JPEG, PNG, WebP, GIF), a page each in the order sent. `paper` is `fit` (the picture's size), `a4` or `letter`; `margin` is in points. Upright JPEGs go in unchanged. |
 | `POST /api/pdf/compress?level=balanced` | Body: a PDF. Pictures brought down to 200, 150 or 100 DPI at the size they're drawn (`light`, `balanced` or `strong`) and re-saved as JPEGs, grey ones kept grey; repeated pictures and fonts stored once, thumbnails dropped, the rest packed into object streams. The same file back if it can't be made smaller. |
 | `POST /api/pdf/stamp?numbers=2-&place=bottom-center&label=Page%20{n}%20of%20{total}&watermark=DRAFT` | Body: a PDF. Page numbers on the listed pages (all if empty, none if left out) and/or a watermark on every page, upright on turned pages. Also `start`, `opacity`, `span`, `diagonal`, `color`. |
+| `POST /api/pdf/signature` | Body: a picture of a signature. It as a PNG trimmed to its ink, with white paper made see-through when it has no transparency of its own. |
+| `POST /api/pdf/sign?pages=3&x=0.6&y=0.85&width=0.25` | Multipart: the PDF, then the signature picture. The signature (prepared as above) on each listed page, its top-left corner at `x`, `y` and its width `width`, all as shares of the page as it shows. |
 | `POST /api/pdf/text` | Body: a PDF. `{pages: ["text", …]}`, in reading order with paragraphs kept; `""` for a page with no text (a scan). |
 | `POST /api/pdf/lock-state` | Body: a PDF. `{state}`: `open`, `restricted` (opens without a password but limits printing, copying or editing) or `password`. |
 | `POST /api/pdf/lock?print=true&copy=false&edit=false` | Body: a PDF; the password, percent-encoded, in the `X-Password` header. The PDF locked with AES-256: it asks for that password to open, and allows only what's set to `true`. |

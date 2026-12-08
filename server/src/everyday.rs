@@ -1,4 +1,4 @@
-//! Everyday sums: converting units, percentages, counting days between dates, and the time across time zones.
+//! Everyday sums: converting units, percentages, loan payments, counting days between dates, and the time across time zones.
 
 use axum::{
     Json,
@@ -81,6 +81,57 @@ pub async fn percent(Json(r): Json<PercentRequest>) -> Json<Value> {
         "change": pair(&r.change).and_then(|(a, b)| finite((b - a) / a.abs() * 100.0)),
         "add": pair(&r.add).and_then(|(p, n)| finite(n * (1.0 + p / 100.0))),
     }))
+}
+
+// ---- Loans ----
+
+#[derive(Deserialize)]
+pub struct LoanRequest {
+    amount: String,
+    /// Yearly interest, in percent.
+    rate: String,
+    years: String,
+    /// Paid on top each month, to clear it sooner.
+    #[serde(default)]
+    extra: String,
+}
+
+/// POST /api/loan — body `{amount, rate, years, extra}` as typed. `{payment, monthly, interest, total, months, saved_months,
+/// years: [{year, principal, interest, balance}]}`: the fixed monthly payment, that plus the extra, the interest and
+/// everything paid over the loan, how many months it takes (and how many the extra saves), and each year's split.
+/// Interest is charged monthly at a twelfth of the yearly rate, as most loans and mortgages do.
+pub async fn loan(Json(r): Json<LoanRequest>) -> Response {
+    let (Some(amount), Some(rate), Some(years)) = (number(&r.amount), number(&r.rate), number(&r.years)) else {
+        return error(StatusCode::BAD_REQUEST, "Fill in the amount, the interest rate and the years.");
+    };
+    if amount <= 0.0 || !(0.0..=100.0).contains(&rate) || !(1.0 / 12.0..=100.0).contains(&years) {
+        return error(StatusCode::BAD_REQUEST, "Use an amount above 0, a rate from 0 to 100% and from 1 month to 100 years.");
+    }
+    let n = (years * 12.0).round().max(1.0) as u32;
+    let m = rate / 1200.0;
+    let payment = if m == 0.0 { amount / n as f64 } else { amount * m / (1.0 - (1.0 + m).powi(-(n as i32))) };
+    let extra = number(&r.extra).unwrap_or(0.0).max(0.0);
+    let (mut balance, mut interest, mut months) = (amount, 0.0, 0);
+    let (mut year_principal, mut year_interest, mut rows) = (0.0, 0.0, Vec::new());
+    for k in 1..=n {
+        let charged = balance * m;
+        let paid = (payment + extra - charged).min(balance);
+        balance -= paid;
+        interest += charged;
+        year_principal += paid;
+        year_interest += charged;
+        months = k;
+        // Paid off to the cent: rounding leaves crumbs that would otherwise run another month.
+        let done = balance < 0.005;
+        if k % 12 == 0 || done || k == n {
+            rows.push(json!({ "year": k.div_ceil(12), "principal": year_principal, "interest": year_interest, "balance": if done { 0.0 } else { balance } }));
+            (year_principal, year_interest) = (0.0, 0.0);
+        }
+        if done {
+            break;
+        }
+    }
+    Json(json!({ "payment": payment, "monthly": payment + extra, "interest": interest, "total": amount + interest, "months": months, "saved_months": n - months, "years": rows })).into_response()
 }
 
 /// "1,234.5", "1234,5" and "1 234.5" are all 1234.5.
@@ -358,5 +409,26 @@ mod tests {
         assert_eq!(v, json!({ "of": null, "is": null, "change": null, "add": null }));
         let v = percent(Json(PercentRequest { of: s("1", "1"), is: s("1", "1"), change: s("-50", "-25"), add: s("1", "1") })).await.0;
         assert!(near(&v, "change", 50.0)); // -50 to -25 is up by half
+    }
+
+    #[tokio::test]
+    async fn works_out_a_loan() {
+        let run = |amount: &str, rate: &str, years: &str, extra: &str| {
+            let r = LoanRequest { amount: amount.into(), rate: rate.into(), years: years.into(), extra: extra.into() };
+            async move { body(loan(Json(r)).await).await }
+        };
+        // 200,000 at 6% over 30 years: the textbook 1,199.10 a month.
+        let v = run("200 000", "6", "30", "").await;
+        assert!((v["payment"].as_f64().unwrap() - 1199.10).abs() < 0.01);
+        assert!((v["total"].as_f64().unwrap() - 1199.10 * 360.0).abs() < 5.0);
+        assert_eq!((v["months"].as_u64(), v["years"].as_array().unwrap().len(), v["years"][29]["balance"].as_f64()), (Some(360), 30, Some(0.0)));
+        // An extra 200 a month clears it years sooner, for less interest.
+        let sooner = run("200000", "6", "30", "200").await;
+        assert!(sooner["saved_months"].as_u64().unwrap() > 90 && sooner["interest"].as_f64() < v["interest"].as_f64());
+        // No interest: just the amount split up.
+        let free = run("1200", "0", "1", "").await;
+        assert_eq!((free["payment"].as_f64(), free["interest"].as_f64()), (Some(100.0), Some(0.0)));
+        assert!(run("", "5", "10", "").await["error"].is_string());
+        assert!(run("1000", "5", "0", "").await["error"].is_string());
     }
 }

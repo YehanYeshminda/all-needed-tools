@@ -30,6 +30,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false, features = ["ht
 qrcode = "0.15.0"
 rand = "0.10.4"
 regex = "1"
+resvg = "0.51.0"
 roxmltree = "0.21.2"
 rqrr = "0.10"
 rust_xlsxwriter = "0.105.0"

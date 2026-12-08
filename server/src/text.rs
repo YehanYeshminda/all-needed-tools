@@ -8,6 +8,7 @@ use std::{
 
 use axum::{Json, http::StatusCode};
 use pulldown_cmark::{CowStr, Event, Options, Parser, Tag};
+use rand::{RngExt, seq::IndexedRandom};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use similar::{Algorithm, ChangeTag, DiffTag, TextDiff, capture_diff_slices_deadline};
@@ -296,6 +297,77 @@ fn safe(url: CowStr) -> CowStr {
     }
 }
 
+// ---- Lorem ipsum ----
+
+#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Unit {
+    #[default]
+    Paragraphs,
+    Sentences,
+    Words,
+}
+
+#[derive(Deserialize)]
+pub struct LoremRequest {
+    count: usize,
+    #[serde(default)]
+    unit: Unit,
+    /// Start with the usual "Lorem ipsum dolor sit amet…".
+    #[serde(default)]
+    classic: bool,
+    /// Each paragraph in <p>…</p>.
+    #[serde(default)]
+    html: bool,
+}
+
+const LOREM_START: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.";
+const LATIN: &[&str] = &[
+    "lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit", "sed", "do", "eiusmod", "tempor", "incididunt", "ut", "labore", "et", "dolore", "magna", "aliqua", "enim", "ad", "minim", "veniam", "quis",
+    "nostrud", "exercitation", "ullamco", "laboris", "nisi", "aliquip", "ex", "ea", "commodo", "consequat", "duis", "aute", "irure", "in", "reprehenderit", "voluptate", "velit", "esse", "cillum", "fugiat", "nulla",
+    "pariatur", "excepteur", "sint", "occaecat", "cupidatat", "non", "proident", "sunt", "culpa", "qui", "officia", "deserunt", "mollit", "anim", "id", "est", "laborum", "at", "vero", "eos", "accusamus", "iusto", "odio",
+    "dignissimos", "ducimus", "blanditiis", "praesentium", "voluptatum", "deleniti", "atque", "corrupti", "quos", "dolores", "quas", "molestias", "excepturi", "obcaecati", "cupiditate", "provident", "similique",
+    "mollitia", "animi", "nam", "libero", "tempore", "cum", "soluta", "nobis", "eligendi", "optio", "cumque", "nihil", "impedit", "quo", "minus", "quod", "maxime", "placeat", "facere", "possimus", "omnis", "voluptas",
+    "assumenda", "repellendus", "temporibus", "autem", "quibusdam", "officiis", "debitis", "aut", "rerum", "necessitatibus", "saepe", "eveniet", "voluptates", "repudiandae", "recusandae", "itaque", "earum", "hic",
+    "tenetur", "sapiente", "delectus", "reiciendis", "maiores", "alias", "perferendis", "doloribus", "asperiores", "repellat",
+];
+
+/// POST /api/lorem — body `{count, unit, classic, html}`. `{text, words}`: that many paragraphs (up to 100), sentences
+/// (500) or words (5,000) of placeholder Latin, paragraphs apart by a blank line or in <p> tags.
+pub async fn lorem(Json(r): Json<LoremRequest>) -> Json<Value> {
+    let mut rng = rand::rng();
+    let mut word = || *LATIN.choose(&mut rng).expect("the list isn't empty");
+    let mut sentence = |first: bool| {
+        if first {
+            return LOREM_START.to_string();
+        }
+        let n = rand::rng().random_range(6..=14);
+        let comma = rand::rng().random_bool(0.5).then(|| rand::rng().random_range(3..n - 2));
+        let mut s: String = (0..n).map(|i| if Some(i) == comma { format!("{},", word()) } else { word().to_string() }).collect::<Vec<_>>().join(" ");
+        s[..1].make_ascii_uppercase();
+        s + "."
+    };
+    let paragraphs: Vec<String> = match r.unit {
+        Unit::Paragraphs => (0..r.count.clamp(1, 100)).map(|p| (0..rand::rng().random_range(4..=7)).map(|i| sentence(r.classic && p == 0 && i == 0)).collect::<Vec<_>>().join(" ")).collect(),
+        Unit::Sentences => vec![(0..r.count.clamp(1, 500)).map(|i| sentence(r.classic && i == 0)).collect::<Vec<_>>().join(" ")],
+        Unit::Words => {
+            let start = LOREM_START.trim_end_matches('.').split(' ');
+            let mut words: Vec<String> = if r.classic { start.map(String::from).collect() } else { vec![] };
+            let n = r.count.clamp(1, 5000);
+            words.truncate(n);
+            while words.len() < n {
+                words.push(word().to_string());
+            }
+            let mut s = words.join(" ");
+            s[..1].make_ascii_uppercase();
+            vec![s.trim_end_matches(',').to_string() + "."]
+        }
+    };
+    let words = paragraphs.iter().map(|p| p.split_whitespace().count()).sum::<usize>();
+    let text = if r.html { paragraphs.iter().map(|p| format!("<p>{p}</p>")).collect::<Vec<_>>().join("\n") } else { paragraphs.join("\n\n") };
+    Json(json!({ "text": text, "words": words }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,5 +432,23 @@ pear");
         assert!(html.contains("&lt;script&gt;") && !html.contains("<script") && !html.contains("<img"));
         assert!(html.contains("href=\"https://x.com\"") && html.contains("href=\"/page#top\""));
         assert!(!html.to_lowercase().contains("href=\"java") && html.matches("href=\"#\"").count() == 2, "{html}");
+    }
+
+    #[tokio::test]
+    async fn makes_placeholder_text() {
+        let run = |count, unit, classic, html| async move { lorem(Json(LoremRequest { count, unit, classic, html })).await.0 };
+        let v = run(3, Unit::Paragraphs, true, false).await;
+        let text = v["text"].as_str().unwrap();
+        assert!(text.starts_with("Lorem ipsum dolor sit amet, consectetur") && text.split("\n\n").count() == 3);
+        assert_eq!(v["words"].as_u64().unwrap() as usize, text.split_whitespace().count());
+        let v = run(5, Unit::Words, true, false).await;
+        assert_eq!(v["text"], "Lorem ipsum dolor sit amet.");
+        let v = run(40, Unit::Words, false, false).await;
+        let t = v["text"].as_str().unwrap();
+        assert!(v["words"] == 40 && t.chars().next().unwrap().is_uppercase() && t.ends_with('.'));
+        let v = run(4, Unit::Sentences, false, true).await;
+        let t = v["text"].as_str().unwrap();
+        assert!(t.starts_with("<p>") && t.ends_with("</p>") && t.matches(". ").count() == 3);
+        assert_eq!(run(0, Unit::Paragraphs, false, false).await["text"].as_str().unwrap().split("\n\n").count(), 1);
     }
 }

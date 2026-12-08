@@ -1,7 +1,7 @@
-import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, MapPinOff, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Stamp, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Signature, Stamp, TextQuote, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
-import { IMAGES, JSON_FILES, PDFS, PHOTOS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
+import { IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
 import { formatBytes } from '@/lib/utils'
 
 // Each tool's page is its own download, fetched when it's first opened, so the home page doesn't carry all of them.
@@ -21,9 +21,12 @@ const ImageResizer = lazy(() => import('@/tools/image-resizer'))
 const ImagesToPdf = lazy(() => import('@/tools/images-to-pdf'))
 const JsonFormatter = lazy(() => import('@/tools/json-formatter'))
 const JwtDecoder = lazy(() => import('@/tools/jwt-decoder'))
+const LoanCalculator = lazy(() => import('@/tools/loan-calculator'))
 const LockPdf = lazy(() => import('@/tools/lock-pdf'))
+const LoremIpsum = lazy(() => import('@/tools/lorem-ipsum'))
 const MarkdownPreview = lazy(() => import('@/tools/markdown-preview'))
 const MetadataRemover = lazy(() => import('@/tools/metadata-remover'))
+const NumberBase = lazy(() => import('@/tools/number-base'))
 const PdfMerger = lazy(() => import('@/tools/pdf-merger'))
 const PasswordGenerator = lazy(() => import('@/tools/password-generator'))
 const PercentageCalculator = lazy(() => import('@/tools/percentage-calculator'))
@@ -35,7 +38,9 @@ const PdfToText = lazy(() => import('@/tools/pdf-to-text'))
 const QrGenerator = lazy(() => import('@/tools/qr-generator'))
 const QrReader = lazy(() => import('@/tools/qr-reader'))
 const RegexTester = lazy(() => import('@/tools/regex-tester'))
+const SignPdf = lazy(() => import('@/tools/sign-pdf'))
 const SortLines = lazy(() => import('@/tools/sort-lines'))
+const SvgToPng = lazy(() => import('@/tools/svg-to-png'))
 const TableConverter = lazy(() => import('@/tools/table-converter'))
 const TextCompare = lazy(() => import('@/tools/text-compare'))
 const TimestampConverter = lazy(() => import('@/tools/timestamp-converter'))
@@ -178,6 +183,18 @@ export const tools: Tool[] = [
     page: WatermarkImage,
   },
   {
+    path: '/svg-to-png',
+    name: 'SVG to PNG',
+    description: 'Turn an SVG into a PNG, JPG or WebP picture at any width, see-through or on a colour.',
+    icon: PenTool,
+    category: 'Images',
+    keywords: 'svg to png jpg jpeg webp convert vector rasterize export icon logo picture size scale transparent',
+    accept: SVGS,
+    formats: 'SVG',
+    limit: (l) => formatBytes(l.image_bytes),
+    page: SvgToPng,
+  },
+  {
     path: '/favicon-maker',
     name: 'Favicon maker',
     description: 'Turn a logo into every website icon: favicon.ico, Apple and Android icons, and the HTML to add them.',
@@ -298,6 +315,18 @@ export const tools: Tool[] = [
     page: LockPdf,
   },
   {
+    path: '/sign-pdf',
+    name: 'Sign PDF',
+    description: 'Draw your signature or use a picture of it, and put it on a page of a PDF.',
+    icon: Signature,
+    category: 'Documents',
+    keywords: 'sign pdf signature e-sign esign fill draw initials autograph contract form add signature',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: SignPdf,
+  },
+  {
     path: '/pdf-page-numbers',
     name: 'Page numbers & watermark',
     description: 'Number the pages of a PDF, or stamp a word like DRAFT across every page.',
@@ -368,6 +397,16 @@ export const tools: Tool[] = [
     formats: 'Text, TXT',
     limit: (l) => formatBytes(l.text_bytes),
     page: SortLines,
+  },
+  {
+    path: '/lorem-ipsum',
+    name: 'Lorem ipsum',
+    description: 'Placeholder text by the paragraph, sentence or word, plain or in <p> tags.',
+    icon: TextQuote,
+    category: 'Text',
+    keywords: 'lorem ipsum placeholder dummy filler text generator latin paragraphs mockup design',
+    formats: 'Settings only',
+    page: LoremIpsum,
   },
   {
     path: '/markdown-preview',
@@ -458,6 +497,16 @@ export const tools: Tool[] = [
     page: UuidGenerator,
   },
   {
+    path: '/number-base',
+    name: 'Number bases',
+    description: 'Write a number in binary, octal, decimal, hex or any base up to 36.',
+    icon: Hash,
+    category: 'Developer',
+    keywords: 'binary hex hexadecimal octal decimal base convert converter radix number bits 0x 0b',
+    formats: 'Numbers',
+    page: NumberBase,
+  },
+  {
     path: '/hash-generator',
     name: 'Hash generator',
     description: 'Get the SHA-256, MD5 and other checksums of text or a file, and check a download against the one published.',
@@ -507,6 +556,16 @@ export const tools: Tool[] = [
     keywords: 'percent percentage calculator increase decrease change difference discount tip tax markup share ratio',
     formats: 'Numbers',
     page: PercentageCalculator,
+  },
+  {
+    path: '/loan-calculator',
+    name: 'Loan calculator',
+    description: 'See the monthly payment and total interest on a loan or mortgage, and how much paying extra saves.',
+    icon: HandCoins,
+    category: 'Everyday',
+    keywords: 'loan mortgage calculator monthly payment emi interest amortization schedule car home repayment overpay',
+    formats: 'Numbers',
+    page: LoanCalculator,
   },
   {
     path: '/date-calculator',

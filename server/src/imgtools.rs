@@ -1,8 +1,9 @@
-//! Reading QR codes, making favicons, watermarking photos, combining pictures, hiding parts of one, and finding an image's main colours.
+//! Reading QR codes, making favicons, watermarking photos, combining pictures, hiding parts of one, turning SVGs into
+//! pictures, and finding an image's main colours.
 
 use std::{
     io::{Cursor, Write},
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use axum::{
@@ -22,6 +23,10 @@ use image::{
     imageops::{self, FilterType},
 };
 use lopdf::{Document, Stream, dictionary};
+use resvg::{
+    tiny_skia::{Color, Pixmap, Transform},
+    usvg::{FontdbResolver, ImageHrefResolver, Options, Resolvers, Tree},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -52,7 +57,7 @@ fn zip_of(files: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>, String> {
     Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
-fn png(img: &RgbaImage) -> Result<Vec<u8>, String> {
+pub(crate) fn png(img: &RgbaImage) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     PngEncoder::new(&mut out).write_image(img, img.width(), img.height(), ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
     Ok(out)
@@ -623,6 +628,48 @@ fn hidden(input: &[u8], p: &BlurParams) -> Result<(img::Format, Vec<u8>), String
     Ok((format, img::encode(&out, format, 92)?))
 }
 
+// ---- SVG to a picture ----
+
+#[derive(Deserialize)]
+pub struct SvgParams {
+    /// Width in pixels; the height follows the SVG's shape. Its own size when left out.
+    width: Option<u32>,
+    /// Behind it, like `#ffffff`. See-through when empty (white in a JPEG).
+    #[serde(default)]
+    background: String,
+    /// PNG when left out.
+    format: Option<img::Format>,
+}
+
+/// The computer's fonts, read once, for SVGs with text in them.
+static FONTS: LazyLock<FontdbResolver> = LazyLock::new(FontdbResolver::system);
+
+/// POST /api/image/svg?width=1024&background=%23ffffff&format=png — body is the SVG. The picture, drawn at that width.
+/// Pictures inside the SVG are drawn only when they're embedded (`data:` links): it never opens files or links.
+pub async fn svg(Query(p): Query<SvgParams>, body: Bytes) -> Response {
+    img::run(move || rasterize(&body, &p)).await
+}
+
+fn rasterize(bytes: &[u8], p: &SvgParams) -> Result<(img::Format, Vec<u8>), String> {
+    let resolvers = Resolvers { image_href: ImageHrefResolver { resolve_data: ImageHrefResolver::default_data_resolver(), resolve_string: Box::new(|_, _, _| None) }, font: &*FONTS };
+    let tree = Tree::from_data(bytes, &Options::default(), &resolvers).map_err(|e| format!("This isn't an SVG that can be drawn: {e}."))?;
+    let size = tree.size();
+    let scale = p.width.map_or(1.0, |w| w as f32 / size.width());
+    let (w, h) = ((size.width() * scale).round() as u32, (size.height() * scale).round() as u32);
+    if w == 0 || h == 0 || w > 16383 || h > 16383 || w as f64 * h as f64 > MAX_COMBINED_PIXELS {
+        return Err("That's too big a picture: keep it under 16,383 pixels a side and 100 megapixels.".into());
+    }
+    let mut pixmap = Pixmap::new(w, h).ok_or("That's too big a picture.")?;
+    if let Some(c) = hex(&p.background) {
+        pixmap.fill(Color::from_rgba8(c[0], c[1], c[2], c[3]));
+    }
+    resvg::render(&tree, Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    let rgba = RgbaImage::from_raw(w, h, pixmap.take_demultiplied()).ok_or("Couldn't draw this SVG.")?;
+    let format = p.format.unwrap_or(img::Format::Png);
+    let out = if format == img::Format::Jpeg { DynamicImage::ImageRgb8(img::flatten_on_white(&DynamicImage::ImageRgba8(rgba))) } else { DynamicImage::ImageRgba8(rgba) };
+    Ok((format, img::encode(&out, format, 92)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -727,5 +774,21 @@ mod tests {
             assert_eq!(out.get_pixel(10, 60).0, [0, 0, 0]);
         }
         assert!(hidden(&photo, &BlurParams { boxes: "1,2,3".into(), style: Hide::Blur, strength: 30 }).is_err());
+    }
+
+    #[test]
+    fn draws_an_svg_at_the_width_asked_and_opens_no_files() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect x="50" width="50" height="50" fill="#ff0000"/><image href="C:/Windows/win.ini" width="10" height="10"/></svg>"##;
+        let draw = |width, background: &str, format| {
+            let (_, out) = rasterize(svg, &SvgParams { width, background: background.into(), format }).unwrap();
+            image::load_from_memory(&out).unwrap().to_rgba8()
+        };
+        let big = draw(Some(400), "", None);
+        assert_eq!(big.dimensions(), (400, 200));
+        assert_eq!((big.get_pixel(10, 10)[3], big.get_pixel(300, 100).0), (0, [255, 0, 0, 255])); // see-through, then red
+        assert_eq!(draw(None, "#0000ff", None).get_pixel(10, 10).0, [0, 0, 255, 255]);
+        assert_eq!(draw(None, "", Some(img::Format::Jpeg)).dimensions(), (100, 50));
+        assert!(rasterize(b"not an svg", &SvgParams { width: None, background: String::new(), format: None }).is_err());
+        assert!(rasterize(svg, &SvgParams { width: Some(100_000), background: String::new(), format: None }).is_err());
     }
 }

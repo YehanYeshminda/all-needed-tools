@@ -1,5 +1,5 @@
 //! Text and developer helpers: changing case, hashing, encoding links, making UUIDs, trying regular expressions,
-//! reading JWTs, and turning YAML into JSON and back.
+//! reading JWTs, turning YAML into JSON and back, and writing numbers in other bases.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -444,6 +444,64 @@ fn to_yaml(v: &Value) -> serde_yaml_ng::Value {
     }
 }
 
+// ---- Number bases ----
+
+#[derive(Deserialize)]
+pub struct BaseRequest {
+    value: String,
+    /// 2–36: the base `value` is written in.
+    from: u32,
+    /// 2–36: one more base to write it in, besides 2, 8, 10 and 16.
+    #[serde(default = "thirty_six")]
+    to: u32,
+}
+
+fn thirty_six() -> u32 {
+    36
+}
+
+/// POST /api/base — body `{value, from, to}`. `{bin, oct, dec, hex, other, bits}`: the number in bases 2, 8, 10, 16 and
+/// `to`, and how many bits it takes. Takes a minus, spaces and _ between digits, and 0x, 0o, 0b in front. Up to 2¹²⁸ − 1.
+pub async fn base(Json(r): Json<BaseRequest>) -> Response {
+    if !(2..=36).contains(&r.from) || !(2..=36).contains(&r.to) {
+        return error(StatusCode::BAD_REQUEST, "Bases go from 2 to 36.");
+    }
+    let t: String = r.value.chars().filter(|c| !c.is_whitespace() && *c != '_').collect();
+    let (negative, t) = t.strip_prefix('-').map_or((false, t.as_str()), |t| (true, t));
+    let prefix = match r.from {
+        2 => ["0b", "0B"],
+        8 => ["0o", "0O"],
+        16 => ["0x", "0X"],
+        _ => ["", ""],
+    };
+    let t = prefix.iter().filter(|p| !p.is_empty()).find_map(|p| t.strip_prefix(p)).unwrap_or(t);
+    let n = match u128::from_str_radix(t, r.from) {
+        Ok(n) => n,
+        Err(e) if *e.kind() == std::num::IntErrorKind::PosOverflow => return error(StatusCode::BAD_REQUEST, "That's too big: up to 340282366920938463463374607431768211455 (2¹²⁸ − 1)."),
+        Err(_) if t.is_empty() => return error(StatusCode::BAD_REQUEST, "Type a number."),
+        Err(_) => return error(StatusCode::BAD_REQUEST, format!("That isn't a base-{} number: it only uses {}.", r.from, &DIGITS[..r.from as usize])),
+    };
+    let sign = if negative && n > 0 { "-" } else { "" };
+    let write = |b: u32| format!("{sign}{}", radix(n, b));
+    Json(json!({ "bin": write(2), "oct": write(8), "dec": write(10), "hex": write(16), "other": write(r.to), "bits": (128 - n.leading_zeros()).max(1) })).into_response()
+}
+
+const DIGITS: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/// `n` in base `b` (2–36), capital letters for digits past 9.
+fn radix(mut n: u128, b: u32) -> String {
+    let mut out = Vec::new();
+    loop {
+        out.push(DIGITS.as_bytes()[(n % b as u128) as usize]);
+        n /= b as u128;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -568,5 +626,21 @@ mod tests {
         let v = run("{\"a\": 1,\n}").await;
         assert_eq!((v["line"].as_u64(), v["column"].as_u64()), (Some(2), Some(1)));
         assert!(run("a: [1, 2\nb: 3").await["error"].is_string());
+    }
+
+    #[tokio::test]
+    async fn writes_numbers_in_other_bases() {
+        let run = |value: &str, from, to| {
+            let r = BaseRequest { value: value.into(), from, to };
+            async move { body(base(Json(r)).await).await }
+        };
+        assert_eq!(run("0xFF_FF", 16, 36).await, json!({ "bin": "1111111111111111", "oct": "177777", "dec": "65535", "hex": "FFFF", "other": "1EKF", "bits": 16 }));
+        let v = run("-1010", 2, 3).await;
+        assert_eq!((v["dec"].as_str(), v["other"].as_str()), (Some("-10"), Some("-101")));
+        assert_eq!(run("0", 10, 36).await["bits"], 1);
+        assert_eq!(run("340282366920938463463374607431768211455", 10, 36).await["bits"], 128);
+        assert!(run("340282366920938463463374607431768211456", 10, 36).await["error"].as_str().unwrap().contains("too big"));
+        assert!(run("12", 2, 36).await["error"].as_str().unwrap().contains("01"));
+        assert_eq!(run("1", 1, 36).await["error"], "Bases go from 2 to 36.");
     }
 }
