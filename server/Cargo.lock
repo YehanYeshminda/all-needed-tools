@@ -1691,6 +1691,7 @@ dependencies = [
  "chrono",
  "crc32fast",
  "diceware_wordlists",
+ "flate2",
  "hayro",
  "image",
  "infer",

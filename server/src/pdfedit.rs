@@ -1,0 +1,558 @@
+//! Making PDFs from pictures, making PDFs smaller, and stamping page numbers and watermarks on them.
+
+use std::{
+    collections::HashSet,
+    io::{Cursor, Write},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+use axum::{
+    body::Bytes,
+    extract::{Multipart, Query},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use flate2::{Compression, write::ZlibEncoder};
+use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage, imageops::FilterType, metadata::Orientation};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
+use serde::Deserialize;
+
+use crate::{
+    img,
+    pdf::{blocking, cores, error, files, load, parse_pages, save, with_inherited_attributes},
+};
+
+/// Most pictures one PDF can be made from.
+pub const MAX_IMAGES: usize = 100;
+
+fn pdf_response(result: Result<Vec<u8>, Response>) -> Response {
+    match result {
+        Ok(pdf) => ([(header::CONTENT_TYPE, "application/pdf")], pdf).into_response(),
+        Err(response) => response,
+    }
+}
+
+// ---- Pictures to PDF ----
+
+#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Paper {
+    /// Each page the size of its picture.
+    #[default]
+    Fit,
+    A4,
+    Letter,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+pub struct MakeParams {
+    #[serde(default)]
+    paper: Paper,
+    /// White space around each picture, in points (72 to an inch).
+    #[serde(default)]
+    margin: f32,
+}
+
+/// POST /api/pdf/from-images?paper=a4&margin=36 — multipart form, one `files` part per picture, a page each in the order sent.
+pub async fn from_images(Query(p): Query<MakeParams>, form: Multipart) -> Response {
+    let files = match files(form, MAX_IMAGES, &format!("You can put up to {MAX_IMAGES} pictures in one PDF.")).await {
+        Ok(files) => files,
+        Err(response) => return response,
+    };
+    if files.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "Add at least one picture.");
+    }
+    pdf_response(blocking(move || make(&files, p)).await)
+}
+
+fn make(files: &[(String, Bytes)], p: MakeParams) -> Result<Vec<u8>, String> {
+    let margin = p.margin.clamp(0.0, 144.0);
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let mut kids = Vec::new();
+    for (name, bytes) in files {
+        let (width, height, image) = picture(bytes).map_err(|e| format!("{name}: {e}"))?;
+        // ponytail: every picture is taken as 96 DPI; read the file's own DPI if printed sizes matter.
+        let (w, h) = (width as f32 * 0.75, height as f32 * 0.75);
+        let (pw, ph) = match p.paper {
+            Paper::Fit => (w + 2.0 * margin, h + 2.0 * margin),
+            paper => {
+                let (short, long) = if paper == Paper::A4 { (595.28, 841.89) } else { (612.0, 792.0) };
+                if w > h { (long, short) } else { (short, long) }
+            }
+        };
+        // Shrunk to fit inside the margins, never enlarged (small pictures would blur), and centred.
+        let s = ((pw - 2.0 * margin) / w).min((ph - 2.0 * margin) / h).min(1.0);
+        let (dw, dh) = (w * s, h * s);
+        let content = format!("q {dw:.3} 0 0 {dh:.3} {:.3} {:.3} cm /Im0 Do Q", (pw - dw) / 2.0, (ph - dh) / 2.0);
+        let image_id = doc.add_object(image);
+        let content_id = doc.add_object(Stream::new(Dictionary::new(), content.into_bytes()));
+        kids.push(Object::Reference(doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), pw.into(), ph.into()],
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im0" => image_id } },
+            "Contents" => content_id,
+        })));
+    }
+    let count = kids.len() as i64;
+    doc.objects.insert(pages_id, dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }.into());
+    let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog_id);
+    save(doc)
+}
+
+/// A picture as a PDF image, with its size in pixels. JPEGs that are already upright go in as they are, so they lose
+/// nothing; anything else is decoded, turned upright and stored losslessly.
+fn picture(bytes: &[u8]) -> Result<(u32, u32, Stream), String> {
+    let (format, _, img) = img::decode(bytes)?;
+    let (width, height) = (img.width(), img.height());
+    let image = |space: &str| dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => width as i64, "Height" => height as i64, "ColorSpace" => space, "BitsPerComponent" => 8 };
+    if format == Some(ImageFormat::Jpeg) && upright(bytes) {
+        let space = match jpeg_components(bytes) {
+            Some(1) => Some("DeviceGray"),
+            Some(3) => Some("DeviceRGB"),
+            _ => None, // CMYK: decoded below instead
+        };
+        if let Some(space) = space {
+            let mut dict = image(space);
+            dict.set("Filter", "DCTDecode");
+            return Ok((width, height, Stream::new(dict, bytes.to_vec()).with_compression(false)));
+        }
+    }
+    let rgb = img::flatten_on_white(&img);
+    let (space, raw) = if img.color().has_color() { ("DeviceRGB", rgb.into_raw()) } else { ("DeviceGray", DynamicImage::ImageRgb8(rgb).to_luma8().into_raw()) };
+    // Compressed quickly here: a photo saved as PNG barely compresses, and the default level spends seconds trying.
+    let mut zlib = ZlibEncoder::new(Vec::new(), Compression::fast());
+    zlib.write_all(&raw).map_err(|e| e.to_string())?;
+    let mut dict = image(space);
+    dict.set("Filter", "FlateDecode");
+    Ok((width, height, Stream::new(dict, zlib.finish().map_err(|e| e.to_string())?).with_compression(false)))
+}
+
+/// Whether a picture shows as stored, with no EXIF turn to apply.
+fn upright(bytes: &[u8]) -> bool {
+    let orientation = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok().and_then(|r| r.into_decoder().ok()).and_then(|mut d| d.orientation().ok());
+    orientation == Some(Orientation::NoTransforms)
+}
+
+/// How many colour components a JPEG's frame header says it has: 1 grey, 3 colour, 4 CMYK.
+fn jpeg_components(b: &[u8]) -> Option<u8> {
+    let mut i = 2; // past the start-of-image marker
+    while i + 9 < b.len() {
+        if b[i] != 0xFF {
+            return None;
+        }
+        let marker = b[i + 1];
+        if marker == 0xFF {
+            i += 1; // fill byte
+            continue;
+        }
+        // Start-of-frame markers, apart from the ones that share their range (DHT, JPG, DAC).
+        if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+            return Some(b[i + 9]);
+        }
+        i += 2 + u16::from_be_bytes([b[i + 2], b[i + 3]]) as usize;
+    }
+    None
+}
+
+// ---- Compress ----
+
+#[derive(Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "lowercase")]
+enum Level {
+    Light,
+    #[default]
+    Balanced,
+    Strong,
+}
+
+#[derive(Deserialize)]
+pub struct CompressParams {
+    #[serde(default)]
+    level: Level,
+}
+
+/// POST /api/pdf/compress?level=balanced — body is one PDF. Responds with it made smaller, or as it was if it can't be.
+pub async fn compress_handler(Query(p): Query<CompressParams>, body: Bytes) -> Response {
+    pdf_response(blocking(move || compress(&body, p.level)).await)
+}
+
+fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
+    // ponytail: caps each picture's pixels, not its DPI on the page; read where pictures are drawn if small pictures on big pages blur.
+    let (max_side, quality) = match level {
+        Level::Light => (2400, 80),
+        Level::Balanced => (1600, 68),
+        Level::Strong => (1000, 50),
+    };
+    let mut doc = load("This file", bytes)?;
+    // Soft masks (transparency) stay as they are: JPEG would fringe their edges.
+    let masks: HashSet<ObjectId> = doc.objects.values().filter_map(|o| o.as_stream().ok()?.dict.get(b"SMask").ok()?.as_reference().ok()).collect();
+    let pictures: Vec<(ObjectId, &Stream)> = doc
+        .objects
+        .iter()
+        .filter(|(id, _)| !masks.contains(id))
+        .filter_map(|(&id, o)| Some((id, o.as_stream().ok()?)))
+        .filter(|(_, s)| s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Image"))
+        .collect();
+    // Decoding and re-encoding pictures is the slow part: on every core.
+    let next = AtomicUsize::new(0);
+    let smaller: Vec<(ObjectId, Stream)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..cores().min(pictures.len()))
+            .map(|_| {
+                s.spawn(|| {
+                    let mut done = Vec::new();
+                    while let Some(&(id, stream)) = pictures.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        done.extend(shrink(&doc, stream, max_side, quality).map(|new| (id, new)));
+                    }
+                    done
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
+    });
+    for (id, stream) in smaller {
+        doc.objects.insert(id, Object::Stream(stream));
+    }
+    doc.prune_objects();
+    doc.compress();
+    let mut out = Vec::new();
+    // Object streams pack the many small objects (fonts, page dictionaries) together, compressed.
+    doc.save_modern(&mut out).map_err(|e| e.to_string())?;
+    Ok(if out.len() < bytes.len() { out } else { bytes.to_vec() })
+}
+
+/// The picture as a smaller JPEG, or None to leave it as it is.
+fn shrink(doc: &Document, s: &Stream, max_side: u32, quality: u8) -> Option<Stream> {
+    let d = &s.dict;
+    let int = |key: &[u8]| doc.dereference(d.get(key).ok()?).ok()?.1.as_i64().ok();
+    let (w, h) = (u32::try_from(int(b"Width")?).ok()?, u32::try_from(int(b"Height")?).ok()?);
+    let mask = d.get(b"ImageMask").and_then(Object::as_bool).unwrap_or(false);
+    // Small pictures aren't worth it, and odd ones (inverted, 1-bit, huge) are left alone.
+    if int(b"BitsPerComponent")? != 8 || mask || d.has(b"Decode") || s.content.len() < 20_000 || w as u64 * h as u64 > 60_000_000 {
+        return None;
+    }
+    let components = match doc.dereference(d.get(b"ColorSpace").ok()?).ok()?.1 {
+        Object::Name(n) if n == b"DeviceRGB" => 3,
+        Object::Name(n) if n == b"DeviceGray" => 1,
+        Object::Array(a) if a.first().and_then(|o| o.as_name().ok()) == Some(b"ICCBased") => doc.dereference(a.get(1)?).ok()?.1.as_stream().ok()?.dict.get(b"N").ok()?.as_i64().ok()?,
+        _ => return None, // CMYK, indexed, Lab…
+    };
+    let filters: Vec<&[u8]> = match d.get(b"Filter") {
+        Ok(Object::Name(n)) => vec![n],
+        Ok(Object::Array(a)) => a.iter().filter_map(|o| o.as_name().ok()).collect(),
+        _ => vec![],
+    };
+    let img = match (filters.as_slice(), components) {
+        ([b"DCTDecode"], 1 | 3) if jpeg_components(&s.content)? as i64 == components => image::load_from_memory_with_format(&s.content, ImageFormat::Jpeg).ok()?,
+        ([] | [b"FlateDecode"], 1 | 3) => {
+            let raw = if filters.is_empty() { s.content.clone() } else { s.decompressed_content().ok()? };
+            if components == 3 { DynamicImage::ImageRgb8(RgbImage::from_raw(w, h, raw)?) } else { DynamicImage::ImageLuma8(GrayImage::from_raw(w, h, raw)?) }
+        }
+        _ => return None, // JPEG 2000, JBIG2, fax…
+    };
+    let img = if w.max(h) > max_side { img.resize(max_side, max_side, FilterType::Triangle) } else { img };
+    let jpeg = img::encode(&img, img::Format::Jpeg, quality).ok()?;
+    if jpeg.len() > s.content.len() * 9 / 10 {
+        return None; // not worth the lost quality
+    }
+    let mut dict = d.clone();
+    dict.remove(b"DecodeParms");
+    dict.set("Width", img.width() as i64);
+    dict.set("Height", img.height() as i64);
+    dict.set("ColorSpace", "DeviceRGB");
+    dict.set("BitsPerComponent", 8);
+    dict.set("Filter", "DCTDecode");
+    Some(Stream::new(dict, jpeg).with_compression(false))
+}
+
+// ---- Page numbers and watermark ----
+
+#[derive(Deserialize)]
+pub struct StampParams {
+    /// Pages to number, like `2-` to skip a cover (empty for all). Left out: no page numbers.
+    numbers: Option<String>,
+    /// Where the number goes: `bottom-center`, `top-right` and so on.
+    #[serde(default = "default_place")]
+    place: String,
+    /// The number as it reads, with `{n}` for the number and `{total}` for the last one.
+    #[serde(default = "default_label")]
+    label: String,
+    /// The first numbered page's number.
+    #[serde(default = "one")]
+    start: u32,
+    /// Text across every page, like DRAFT. Empty for none.
+    #[serde(default)]
+    watermark: String,
+    /// 0–1.
+    #[serde(default = "default_opacity")]
+    opacity: f32,
+    /// How much of the page the watermark spans, 0–1: of its diagonal, or of its width when flat.
+    #[serde(default = "default_span")]
+    span: f32,
+    /// Corner to corner, or flat across.
+    #[serde(default = "yes")]
+    diagonal: bool,
+    /// Like `#d03030`.
+    #[serde(default)]
+    color: String,
+}
+
+fn default_place() -> String {
+    "bottom-center".into()
+}
+fn default_label() -> String {
+    "{n}".into()
+}
+fn one() -> u32 {
+    1
+}
+fn default_opacity() -> f32 {
+    0.2
+}
+fn default_span() -> f32 {
+    0.7
+}
+fn yes() -> bool {
+    true
+}
+
+/// POST /api/pdf/stamp?numbers=2-&place=bottom-right&label=Page%20{n}%20of%20{total}&watermark=DRAFT — body is one PDF.
+pub async fn stamp_handler(Query(p): Query<StampParams>, body: Bytes) -> Response {
+    pdf_response(blocking(move || stamp(&body, &p)).await)
+}
+
+/// Names for what's added to each page's resources, unlikely to clash with the page's own.
+const FONT: &str = "AllToolsF";
+const GS: &str = "AllToolsGS";
+const NUMBER_SIZE: f32 = 10.0;
+/// From the page edge to the page number, in points.
+const NUMBER_MARGIN: f32 = 28.0;
+
+fn stamp(bytes: &[u8], p: &StampParams) -> Result<Vec<u8>, String> {
+    let watermark = win_ansi(p.watermark.trim())?;
+    if p.numbers.is_none() && watermark.is_empty() {
+        return Err("Turn on page numbers or type a watermark.".into());
+    }
+    let mut doc = load("This file", bytes)?;
+    let pages = doc.get_pages();
+    let numbered = match p.numbers.as_deref().map(str::trim) {
+        None => vec![],
+        Some("") => parse_pages("1-", pages.len() as u32)?,
+        Some(spec) => parse_pages(spec, pages.len() as u32)?,
+    };
+    let last = p.start + numbered.len().saturating_sub(1) as u32;
+    let font = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" });
+    let [r, g, b] = color(&p.color);
+    let opacity = p.opacity.clamp(0.0, 1.0);
+
+    for (n, id) in pages {
+        let label = match numbered.iter().position(|&m| m == n) {
+            Some(i) => win_ansi(&p.label.replace("{n}", &(p.start + i as u32).to_string()).replace("{total}", &last.to_string()))?,
+            None => vec![],
+        };
+        if label.is_empty() && watermark.is_empty() {
+            continue;
+        }
+        let damaged = || format!("Page {n} is damaged.");
+        let mut page = with_inherited_attributes(&doc, id).map_err(|_| damaged())?;
+        let [x0, y0, x1, y1] = page.get(b"CropBox").ok().and_then(|o| rect(&doc, o)).ok_or_else(damaged)?;
+        // Drawn the way the page shows: turned with it when it's set to display rotated.
+        let (w, h, cm) = match page.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0).rem_euclid(360) {
+            90 => (y1 - y0, x1 - x0, [0.0, 1.0, -1.0, 0.0, x1, y0]),
+            180 => (x1 - x0, y1 - y0, [-1.0, 0.0, 0.0, -1.0, x1, y1]),
+            270 => (y1 - y0, x1 - x0, [0.0, -1.0, 1.0, 0.0, x0, y1]),
+            _ => (x1 - x0, y1 - y0, [1.0, 0.0, 0.0, 1.0, x0, y0]),
+        };
+
+        // Closes the q put before the page's own content, so what it left set doesn't carry over.
+        let mut ops = format!("Q q {} cm\n", nums(&cm));
+        if !watermark.is_empty() {
+            let width = text_width(&watermark);
+            let (angle, length) = if p.diagonal { (h.atan2(w), w.hypot(h)) } else { (0.0, w) };
+            let size = (length * p.span.clamp(0.05, 1.0) / width).min(h * 0.6);
+            let (cos, sin) = (angle.cos(), angle.sin());
+            // Centred on the page: back half the text's length along it, and down half the capitals' height.
+            let (half, up) = (width * size / 2.0, size * 0.36);
+            let (tx, ty) = (w / 2.0 - cos * half + sin * up, h / 2.0 - sin * half - cos * up);
+            ops += &format!("q /{GS} gs {} rg BT /{FONT} {size:.2} Tf {} Tm ({}) Tj ET Q\n", nums(&[r, g, b]), nums(&[cos, sin, -sin, cos, tx, ty]), escape(&watermark));
+        }
+        if !label.is_empty() {
+            let width = text_width(&label) * NUMBER_SIZE;
+            let x = if p.place.ends_with("left") { NUMBER_MARGIN } else if p.place.ends_with("right") { w - NUMBER_MARGIN - width } else { (w - width) / 2.0 };
+            let y = if p.place.starts_with("top") { h - NUMBER_MARGIN - NUMBER_SIZE * 0.72 } else { NUMBER_MARGIN };
+            ops += &format!("BT /{FONT} {NUMBER_SIZE} Tf 0 g {} Td ({}) Tj ET\n", nums(&[x, y]), escape(&label));
+        }
+        ops += "Q\n";
+
+        let mut resources = owned(&doc, page.get(b"Resources").ok());
+        let mut fonts = owned(&doc, resources.get(b"Font").ok());
+        fonts.set(FONT, font);
+        resources.set("Font", fonts);
+        if !watermark.is_empty() {
+            let mut states = owned(&doc, resources.get(b"ExtGState").ok());
+            states.set(GS, dictionary! { "Type" => "ExtGState", "ca" => opacity, "CA" => opacity });
+            resources.set("ExtGState", states);
+        }
+        page.set("Resources", resources);
+
+        let mut contents: Vec<Object> = match page.get(b"Contents") {
+            Ok(Object::Array(a)) => a.clone(),
+            Ok(Object::Reference(r)) => match doc.get_object(*r) {
+                Ok(Object::Array(a)) => a.clone(),
+                _ => vec![Object::Reference(*r)],
+            },
+            _ => vec![],
+        };
+        contents.insert(0, doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec())).into());
+        contents.push(doc.add_object(Stream::new(Dictionary::new(), ops.into_bytes())).into());
+        page.set("Contents", contents);
+        doc.objects.insert(id, Object::Dictionary(page));
+    }
+    save(doc)
+}
+
+/// A dictionary that may be given directly or by reference, as a copy to change.
+fn owned(doc: &Document, o: Option<&Object>) -> Dictionary {
+    o.and_then(|o| doc.dereference(o).ok()).and_then(|(_, o)| o.as_dict().ok()).cloned().unwrap_or_default()
+}
+
+fn rect(doc: &Document, o: &Object) -> Option<[f32; 4]> {
+    let v: Vec<f32> = doc.dereference(o).ok()?.1.as_array().ok()?.iter().filter_map(|o| doc.dereference(o).ok()?.1.as_float().ok()).collect();
+    let [a, b, c, d] = v[..] else { return None };
+    Some([a.min(c), b.min(d), a.max(c), b.max(d)])
+}
+
+fn nums(v: &[f32]) -> String {
+    v.iter().map(|n| format!("{n:.3}")).collect::<Vec<_>>().join(" ")
+}
+
+/// `#rrggbb` as 0–1 values; grey when it isn't one.
+fn color(hex: &str) -> [f32; 3] {
+    let hex = hex.trim_start_matches('#');
+    let part = |i: usize| hex.get(i..i + 2).and_then(|p| u8::from_str_radix(p, 16).ok()).map(|v| v as f32 / 255.0);
+    match (hex.len(), part(0), part(2), part(4)) {
+        (6, Some(r), Some(g), Some(b)) => [r, g, b],
+        _ => [0.5, 0.5, 0.5],
+    }
+}
+
+/// The text in the standard fonts' encoding (Latin letters and common symbols), or what can't be written.
+fn win_ansi(s: &str) -> Result<Vec<u8>, String> {
+    s.chars()
+        .map(|c| match c as u32 {
+            0x20..=0x7E | 0xA0..=0xFF => Ok(c as u8),
+            0x20AC => Ok(0x80),
+            0x2026 => Ok(0x85),
+            0x2018 => Ok(0x91),
+            0x2019 => Ok(0x92),
+            0x201C => Ok(0x93),
+            0x201D => Ok(0x94),
+            0x2022 => Ok(0x95),
+            0x2013 => Ok(0x96),
+            0x2014 => Ok(0x97),
+            _ => Err(format!("\"{c}\" can't be stamped. Use Latin letters, numbers and common symbols.")),
+        })
+        .collect()
+}
+
+/// A PDF string's contents: brackets and backslashes escaped, anything past ASCII as octal.
+fn escape(text: &[u8]) -> String {
+    text.iter()
+        .map(|&b| match b {
+            b'(' | b')' | b'\\' => format!("\\{}", b as char),
+            0x20..=0x7E => (b as char).to_string(),
+            _ => format!("\\{b:03o}"),
+        })
+        .collect()
+}
+
+/// Helvetica's widths of the printable ASCII characters, in thousandths of the font size.
+const HELVETICA: [u16; 95] = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, // space to /
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, // 0–9
+    278, 278, 584, 584, 584, 556, 1015, // : to @
+    667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, // A–Z
+    278, 278, 278, 469, 556, 333, // [ to `
+    556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, // a–z
+    334, 260, 334, 584, // { to ~
+];
+
+/// How wide the text is in Helvetica, as a multiple of the font size.
+// ponytail: letters past ASCII count as an average width; add their real widths if accented labels sit off-centre.
+fn text_width(text: &[u8]) -> f32 {
+    text.iter().map(|&b| *HELVETICA.get((b as usize).wrapping_sub(32)).unwrap_or(&556) as f32).sum::<f32>() / 1000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pdf(pages: &[(f32, f32, i64)]) -> Vec<u8> {
+        let mut doc = Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let kids: Vec<Object> = pages
+            .iter()
+            .map(|&(w, h, rotate)| {
+                let content = doc.add_object(Stream::new(Dictionary::new(), b"0 0 m 10 10 l S".to_vec()));
+                doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages_id, "MediaBox" => vec![0.into(), 0.into(), w.into(), h.into()], "Rotate" => rotate, "Contents" => content }).into()
+            })
+            .collect();
+        let count = kids.len() as i64;
+        doc.objects.insert(pages_id, dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }.into());
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        save(doc).unwrap()
+    }
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8, y as u8, 128])).write_to(&mut Cursor::new(&mut out), ImageFormat::Png).unwrap();
+        out
+    }
+
+    #[test]
+    fn makes_a_page_per_picture() {
+        let jpeg = img::encode(&DynamicImage::ImageRgb8(RgbImage::new(40, 30)), img::Format::Jpeg, 80).unwrap();
+        assert_eq!(jpeg_components(&jpeg), Some(3));
+        let files = vec![("a.png".to_string(), Bytes::from(png(400, 300))), ("b.jpg".to_string(), Bytes::from(jpeg.clone()))];
+        let doc = Document::load_mem(&make(&files, MakeParams { paper: Paper::A4, margin: 36.0 }).unwrap()).unwrap();
+        let pages: Vec<_> = doc.get_pages().into_values().collect();
+        assert_eq!(pages.len(), 2);
+        // Wider than tall: A4 on its side.
+        let media = doc.get_dictionary(pages[0]).unwrap().get(b"MediaBox").unwrap().as_array().unwrap().clone();
+        assert_eq!(media[2].as_float().unwrap().round(), 842.0);
+        // The upright JPEG went in byte for byte.
+        assert!(doc.objects.values().filter_map(|o| o.as_stream().ok()).any(|s| s.content == jpeg));
+    }
+
+    #[test]
+    fn stamps_numbers_and_a_watermark_on_every_kind_of_page() {
+        let input = pdf(&[(612.0, 792.0, 0), (612.0, 792.0, 90), (842.0, 595.0, 270)]);
+        let p = StampParams { numbers: Some("2-".into()), place: "bottom-right".into(), label: "Page {n} of {total}".into(), start: 1, watermark: "DRAFT".into(), opacity: 0.2, span: 0.7, diagonal: true, color: "#ff0000".into() };
+        let doc = Document::load_mem(&stamp(&input, &p).unwrap()).unwrap();
+        let text: Vec<String> = doc.get_pages().into_values().map(|id| String::from_utf8_lossy(&doc.get_page_content(id)).into_owned()).collect();
+        assert!(!text[0].contains("Page") && text[0].contains("(DRAFT)"));
+        assert!(text[1].contains("(Page 1 of 2)") && text[2].contains("(Page 2 of 2)"));
+        assert!(text[1].contains("0.000 1.000 -1.000 0.000 612.000 0.000 cm"));
+        assert_eq!(win_ansi("Brouillon – café").unwrap().len(), 16);
+        assert!(win_ansi("草稿").is_err());
+        assert_eq!(escape(b"(a)\\"), "\\(a\\)\\\\");
+    }
+
+    #[test]
+    fn shrinks_big_pictures_and_keeps_small_files_as_they_are() {
+        let doc = Document::load_mem(&make(&[("a.png".to_string(), Bytes::from(png(3000, 2000)))], MakeParams { paper: Paper::Fit, margin: 0.0 }).unwrap()).unwrap();
+        let mut original = Vec::new();
+        doc.clone().save_to(&mut original).unwrap();
+        let smaller = compress(&original, Level::Balanced).unwrap();
+        assert!(smaller.len() < original.len() / 2, "{} → {}", original.len(), smaller.len());
+        let out = Document::load_mem(&smaller).unwrap();
+        let picture = out.objects.values().filter_map(|o| o.as_stream().ok()).find(|s| s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Image")).unwrap();
+        assert_eq!(picture.dict.get(b"Width").unwrap().as_i64().unwrap(), 1600);
+        // Nothing to gain: the same bytes back.
+        let tiny = pdf(&[(612.0, 792.0, 0)]);
+        assert_eq!(compress(&tiny, Level::Strong).unwrap(), tiny);
+    }
+}

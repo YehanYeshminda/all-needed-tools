@@ -52,12 +52,12 @@ const MAX_PAGE_PIXELS: f32 = 25e6;
 /// And one request draws at most this many pixels in all (about 57 A4 pages at 300 DPI, 230 at 150).
 const MAX_DRAWN_PIXELS: f64 = 5e8;
 
-fn error(status: StatusCode, msg: impl Into<String>) -> Response {
+pub(crate) fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
 }
 
 /// Runs CPU-heavy PDF work off the async threads, a few jobs at a time.
-async fn blocking<T: Send + 'static>(job: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, Response> {
+pub(crate) async fn blocking<T: Send + 'static>(job: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, Response> {
     let _permit = JOBS.acquire().await.expect("semaphore is never closed");
     match tokio::task::spawn_blocking(job).await {
         Ok(Ok(value)) => Ok(value),
@@ -66,7 +66,7 @@ async fn blocking<T: Send + 'static>(job: impl FnOnce() -> Result<T, String> + S
     }
 }
 
-fn load(name: &str, bytes: &[u8]) -> Result<Document, String> {
+pub(crate) fn load(name: &str, bytes: &[u8]) -> Result<Document, String> {
     let locked = || format!("{name} is password-protected. Remove the password and try again.");
     let doc = Document::load_mem(bytes).map_err(|e| match e {
         lopdf::Error::InvalidPassword | lopdf::Error::Decryption(_) => locked(),
@@ -79,7 +79,7 @@ fn load(name: &str, bytes: &[u8]) -> Result<Document, String> {
     Ok(doc)
 }
 
-fn save(mut doc: Document) -> Result<Vec<u8>, String> {
+pub(crate) fn save(mut doc: Document) -> Result<Vec<u8>, String> {
     doc.prune_objects(); // drops what nothing points to any more
     doc.compress();
     let mut pdf = Vec::new();
@@ -88,24 +88,11 @@ fn save(mut doc: Document) -> Result<Vec<u8>, String> {
 }
 
 /// POST /api/pdf/merge — multipart form, one `files` part per PDF, merged in the order sent.
-pub async fn handler(mut form: Multipart) -> Response {
-    let mut files = Vec::new();
-    loop {
-        match form.next_field().await {
-            Ok(Some(field)) => {
-                let name = field.file_name().unwrap_or("document.pdf").to_string();
-                match field.bytes().await {
-                    Ok(bytes) => files.push((name, bytes)),
-                    Err(e) => return upload_error(e),
-                }
-                if files.len() > MAX_FILES {
-                    return error(StatusCode::BAD_REQUEST, format!("You can merge up to {MAX_FILES} files at once."));
-                }
-            }
-            Ok(None) => break,
-            Err(e) => return upload_error(e),
-        }
-    }
+pub async fn handler(form: Multipart) -> Response {
+    let files = match files(form, MAX_FILES, &format!("You can merge up to {MAX_FILES} files at once.")).await {
+        Ok(files) => files,
+        Err(response) => return response,
+    };
     if files.len() < 2 {
         return error(StatusCode::BAD_REQUEST, "Add at least two PDF files to merge.");
     }
@@ -116,7 +103,20 @@ pub async fn handler(mut form: Multipart) -> Response {
     }
 }
 
-fn upload_error(e: axum::extract::multipart::MultipartError) -> Response {
+/// Every file in a multipart form, with its name, up to `max` of them.
+pub(crate) async fn files(mut form: Multipart, max: usize, too_many: &str) -> Result<Vec<(String, Bytes)>, Response> {
+    let mut files = Vec::new();
+    while let Some(field) = form.next_field().await.map_err(upload_error)? {
+        let name = field.file_name().unwrap_or("file").to_string();
+        files.push((name, field.bytes().await.map_err(upload_error)?));
+        if files.len() > max {
+            return Err(error(StatusCode::BAD_REQUEST, too_many));
+        }
+    }
+    Ok(files)
+}
+
+pub(crate) fn upload_error(e: axum::extract::multipart::MultipartError) -> Response {
     if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
         return error(StatusCode::PAYLOAD_TOO_LARGE, "Files are over 50 MB in total. Remove some and try again.");
     }
@@ -209,7 +209,7 @@ fn thumbnails(bytes: Bytes, count: usize, draw: usize) -> Vec<Option<String>> {
     each_page(&bytes, count, &pages, cores(), Some(THUMB_BUDGET), thumbnail)
 }
 
-fn cores() -> usize {
+pub(crate) fn cores() -> usize {
     std::thread::available_parallelism().map_or(4, |n| n.get())
 }
 
@@ -497,7 +497,7 @@ fn organize(bytes: &[u8], order: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Page numbers from a list like `1-3, 5, 9-` (to the end), checked against the page count, sorted and without repeats.
-fn parse_pages(spec: &str, count: u32) -> Result<Vec<u32>, String> {
+pub(crate) fn parse_pages(spec: &str, count: u32) -> Result<Vec<u32>, String> {
     let mut pages = BTreeSet::new();
     for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         let bad = || format!("\"{part}\" isn't a page or range. Use numbers like 1-3, 5 or 9-.");
@@ -544,7 +544,7 @@ fn extract(doc: &Document, keep: &[u32]) -> Result<Vec<u8>, String> {
 }
 
 /// The page dictionary with MediaBox, CropBox, Resources and Rotate resolved through its parents.
-fn with_inherited_attributes(doc: &Document, page_id: ObjectId) -> lopdf::Result<Dictionary> {
+pub(crate) fn with_inherited_attributes(doc: &Document, page_id: ObjectId) -> lopdf::Result<Dictionary> {
     let mut page = doc.get_dictionary(page_id)?.clone();
     let letter = || Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]);
     let media_box = inherited(doc, page_id, b"MediaBox")?.unwrap_or_else(letter);

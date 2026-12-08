@@ -1,18 +1,22 @@
-import { Binary, Braces, Crop, Diff, KeyRound, FileImage, Files, ImageDown, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, WholeWord, type LucideIcon } from 'lucide-react'
+import { Binary, Braces, Crop, Diff, FileDown, FileImage, Files, FileText, ImageDown, Images, KeyRound, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import Base64 from '@/tools/base64'
+import CompressPdf from '@/tools/compress-pdf'
 import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
 import ImageCropper from '@/tools/image-cropper'
 import ImageResizer from '@/tools/image-resizer'
+import ImagesToPdf from '@/tools/images-to-pdf'
 import JsonFormatter, { ACCEPT as JSON_FILES } from '@/tools/json-formatter'
 import MetadataRemover, { ACCEPT as PHOTOS } from '@/tools/metadata-remover'
 import PdfMerger, { ACCEPT as PDFS } from '@/tools/pdf-merger'
 import PasswordGenerator from '@/tools/password-generator'
 import PdfOrganizer from '@/tools/pdf-organizer'
 import PdfSplitter from '@/tools/pdf-splitter'
+import PdfStamp from '@/tools/pdf-stamp'
 import PdfToImages from '@/tools/pdf-to-images'
+import PdfToText from '@/tools/pdf-to-text'
 import QrGenerator from '@/tools/qr-generator'
 import TextCompare from '@/tools/text-compare'
 import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
@@ -146,6 +150,54 @@ export const tools: Tool[] = [
     formats: 'PDF',
     limit: (l) => formatBytes(l.pdf_total_bytes),
     page: PdfOrganizer,
+  },
+  {
+    path: '/images-to-pdf',
+    name: 'Images to PDF',
+    description: 'Turn photos, scans or screenshots into one PDF, a page each, in the order you choose.',
+    icon: Images,
+    category: 'Documents',
+    keywords: 'jpg to pdf jpeg png webp image picture photo scan screenshot convert combine make create a4 letter',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => `${l.pdf_max_images} pictures, ${formatBytes(l.pdf_total_bytes)}`,
+    page: ImagesToPdf,
+  },
+  {
+    path: '/compress-pdf',
+    name: 'Compress PDF',
+    description: 'Make a PDF smaller for email or upload by shrinking the pictures inside it.',
+    icon: FileDown,
+    category: 'Documents',
+    keywords: 'pdf compress shrink reduce smaller size optimize email upload limit mb',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: CompressPdf,
+  },
+  {
+    path: '/pdf-page-numbers',
+    name: 'Page numbers & watermark',
+    description: 'Number the pages of a PDF, or stamp a word like DRAFT across every page.',
+    icon: Stamp,
+    category: 'Documents',
+    keywords: 'pdf page numbers numbering paginate footer header watermark stamp draft confidential copy text overlay',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: PdfStamp,
+  },
+  {
+    path: '/pdf-to-text',
+    name: 'PDF to text',
+    description: 'Pull the text out of a PDF, page by page, to copy or save as a .txt file.',
+    icon: FileText,
+    category: 'Documents',
+    keywords: 'pdf to text txt extract copy words content convert read plain',
+    accept: PDFS,
+    formats: 'PDF',
+    limit: (l) => formatBytes(l.pdf_total_bytes),
+    page: PdfToText,
   },
   {
     path: '/word-counter',

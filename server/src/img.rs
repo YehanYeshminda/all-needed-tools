@@ -181,7 +181,7 @@ fn resize(input: &[u8], p: &ResizeParams) -> Result<(Format, Vec<u8>), String> {
 }
 
 /// The image upright, its file type, and the format to write when none is asked for (GIF becomes PNG).
-fn decode(input: &[u8]) -> Result<(Option<ImageFormat>, Format, DynamicImage), String> {
+pub(crate) fn decode(input: &[u8]) -> Result<(Option<ImageFormat>, Format, DynamicImage), String> {
     const UNSUPPORTED: &str = "Unsupported or corrupt image. Use JPEG, PNG, WebP or GIF.";
     let mut reader = ImageReader::new(Cursor::new(input)).with_guessed_format().map_err(|_| UNSUPPORTED)?;
     let in_format = reader.format();
@@ -252,7 +252,7 @@ fn encode_jpeg(img: &DynamicImage, quality: f32) -> Result<Vec<u8>, String> {
 }
 
 /// JPEG has no transparency; blend onto white so transparent areas don't turn black.
-fn flatten_on_white(img: &DynamicImage) -> RgbImage {
+pub(crate) fn flatten_on_white(img: &DynamicImage) -> RgbImage {
     if !img.color().has_alpha() {
         return img.to_rgb8();
     }

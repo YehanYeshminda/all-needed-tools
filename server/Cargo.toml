@@ -11,6 +11,7 @@ cfb = "0.17"
 chrono = { version = "0.4.45", default-features = false, features = ["alloc"] }
 crc32fast = "1.5.6"
 diceware_wordlists = "1.2.3"
+flate2 = "1.1.11"
 hayro = "0.9.0"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 infer = "0.22.0"

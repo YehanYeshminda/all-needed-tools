@@ -5,6 +5,8 @@ mod meta;
 mod office;
 mod password;
 mod pdf;
+mod pdfedit;
+mod pdftext;
 mod qr;
 mod slides;
 mod text;
@@ -39,6 +41,7 @@ async fn config() -> Json<Value> {
             "image_bytes": img::MAX_UPLOAD_BYTES,
             "pdf_total_bytes": pdf::MAX_TOTAL_BYTES,
             "pdf_max_files": pdf::MAX_FILES,
+            "pdf_max_images": pdfedit::MAX_IMAGES,
         }
     }))
 }
@@ -72,6 +75,10 @@ async fn main() {
         .route("/api/pdf/split", post(pdf::split_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/images", post(pdf::images_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/organize", post(pdf::organize_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/from-images", post(pdfedit::from_images).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/compress", post(pdfedit::compress_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/stamp", post(pdfedit::stamp_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/pdf/text", post(pdftext::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();

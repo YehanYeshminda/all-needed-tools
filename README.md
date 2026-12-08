@@ -3,7 +3,7 @@
 Everyday tools in one web app, with more on the way:
 
 - **Images:** image compressor, resize & convert, crop, rotate & flip, remove photo metadata, QR code generator
-- **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF
+- **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF, images to PDF, compress PDF, page numbers & watermark, PDF to text
 - **Text:** word counter, text compare
 - **Developer:** JSON formatter, Base64 encoder, password generator
 
@@ -64,6 +64,10 @@ cd server && cargo test
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |
 | `POST /api/pdf/images?pages=1-3&format=jpeg&dpi=150&quality=85&name=report` | Body: a PDF. Each page as a JPEG, PNG or WebP at 36–600 DPI (all pages if `pages` is left out); one comes back as an image, several as a ZIP. |
 | `POST /api/pdf/organize?order=3,1:90,2` | Body: a PDF. A PDF of just the listed pages, in that order, each turned clockwise by its `:degrees`. |
+| `POST /api/pdf/from-images?paper=a4&margin=18` | Multipart form, one `files` part per picture (JPEG, PNG, WebP, GIF), a page each in the order sent. `paper` is `fit` (the picture's size), `a4` or `letter`; `margin` is in points. Upright JPEGs go in unchanged. |
+| `POST /api/pdf/compress?level=balanced` | Body: a PDF. Pictures in it re-saved as smaller JPEGs (`light`, `balanced` or `strong`) and the rest packed into object streams. The same file back if it can't be made smaller. |
+| `POST /api/pdf/stamp?numbers=2-&place=bottom-center&label=Page%20{n}%20of%20{total}&watermark=DRAFT` | Body: a PDF. Page numbers on the listed pages (all if empty, none if left out) and/or a watermark on every page, upright on turned pages. Also `start`, `opacity`, `span`, `diagonal`, `color`. |
+| `POST /api/pdf/text` | Body: a PDF. `{pages: ["text", …]}`, in reading order with paragraphs kept; `""` for a page with no text (a scan). |
 
 Errors come back as `{"error": "..."}`.
 
