@@ -103,7 +103,7 @@ export function ToolTabs() {
   }, [path])
 
   return (
-    <nav ref={strip} aria-label="Tools" className="flex overflow-x-auto px-2 md:px-6 xl:hidden">
+    <nav ref={strip} aria-label="Tools" className="scrollbar-ink flex overflow-x-auto px-2 md:px-6 xl:hidden">
       {[{ path: '/tools', name: 'All tools' }, ...tools].map((t) => (
         <Link
           key={t.path}

@@ -257,7 +257,7 @@ export default function ImageCompressor() {
 
       {batch && (
         <section aria-label="Images" className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <ol onKeyDown={step} className="flex gap-3 overflow-x-auto px-1 pt-3 pb-2">
+          <ol onKeyDown={step} className="scrollbar-ink flex gap-3 overflow-x-auto px-1 pt-3 pb-2">
             {items.map((item, i) => (
               <Tile
                 key={item.id}

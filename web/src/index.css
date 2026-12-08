@@ -128,6 +128,19 @@
 }
 .reduce-motion :is(.animate-ping, .stripes) { animation: none; }
 
+/* A sideways strip's scrollbar as a 4px bar in the strip's own ink, over a faint track as long as the strip: easy to
+   see on any category colour, square like the rest. (Chrome and Safari use the ::-webkit- parts; Firefox only has
+   the thin standard one, which Chrome would otherwise prefer.) */
+@utility scrollbar-ink {
+  &::-webkit-scrollbar { height: 4px; }
+  &::-webkit-scrollbar-track { background: color-mix(in oklab, currentColor 22%, transparent); }
+  &::-webkit-scrollbar-thumb { background: currentColor; }
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: currentColor color-mix(in oklab, currentColor 22%, transparent);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -246,7 +246,7 @@ function Sheets({ sheets, more }: { sheets: Sheet[]; more: boolean }) {
         )}
         {(sheet.more_rows || sheet.more_cols) && <p className="sticky left-0 p-2 font-mono text-xs text-muted-foreground uppercase">Showing the first 500 rows and 50 columns. Download the file for the rest.</p>}
       </div>
-      <div role="tablist" aria-label="Sheets" className="flex shrink-0 overflow-x-auto border-t-2 border-foreground">
+      <div role="tablist" aria-label="Sheets" className="scrollbar-ink flex shrink-0 overflow-x-auto border-t-2 border-foreground">
         {sheets.map((s, k) => (
           <button
             key={s.name}
