@@ -1,6 +1,6 @@
 import { Upload } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
-import { gsap, reducedMotion, useGSAP } from '@/lib/gsap'
+import { gsap, useGSAP } from '@/lib/gsap'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -20,14 +20,6 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
     const files = [...(list ?? [])]
     if (files.length) onFiles(multiple ? files : files.slice(0, 1))
   }
-
-  // Idle: the upload icon floats gently. Skipped for people who prefer reduced motion.
-  useGSAP(
-    () => {
-      if (!reducedMotion()) gsap.to('[data-anim="float"]', { y: -5, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
-    },
-    { scope: root },
-  )
 
   // Dragging files over: the icon jumps up and grows, the rings ripple out.
   useGSAP(
@@ -63,7 +55,7 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
         over && 'bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))] hover:bg-[var(--cat,var(--foreground))]',
       )}
     >
-      <div data-anim="float" className="relative">
+      <div className="relative">
         <span data-anim="ring" className="invisible absolute -inset-3 border-2 border-current/40" />
         <span data-anim="ring" className="invisible absolute -inset-6 border-2 border-current/20" />
         <div data-anim="icon" className="relative flex size-12 items-center justify-center border-2 border-foreground bg-background text-foreground">

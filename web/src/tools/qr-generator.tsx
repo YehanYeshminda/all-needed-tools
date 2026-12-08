@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { OFFLINE, statusMessage } from '@/lib/api'
-import { gsap, reducedMotion, stamp, useGSAP } from '@/lib/gsap'
+import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { getSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 
@@ -81,13 +81,6 @@ export default function QrGenerator() {
     },
     { dependencies: [qr?.url], scope: preview },
   )
-  // Empty state: the placeholder icon floats.
-  useGSAP(
-    () => {
-      if (!reducedMotion()) gsap.to('[data-anim="float"]', { y: -6, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
-    },
-    { dependencies: [!!qr], scope: preview, revertOnUpdate: true },
-  )
 
   return (
     // Exactly a screen tall on wide screens: the code as big as it fits on the left, what goes in it on the right.
@@ -101,7 +94,7 @@ export default function QrGenerator() {
               <img src={qr.url} alt="Your QR code" className="size-full object-contain [image-rendering:pixelated]" />
             ) : (
               <div className="flex flex-col items-center gap-2 p-6 text-center text-sm text-neutral-500">
-                <QrCode data-anim="float" className="size-10" />
+                <QrCode className="size-10" />
                 {error ? <span className="text-destructive">{error}</span> : 'Your QR code will appear here'}
               </div>
             )}
