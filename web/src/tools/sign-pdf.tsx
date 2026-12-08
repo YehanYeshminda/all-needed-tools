@@ -25,7 +25,7 @@ export default function SignPdf() {
   const limits = useLimits()
   const { doc, setDoc, reading, error, open } = useOpenPdf('signed')
   const [shown, setShown] = useState(0) // the page in view, from 0
-  const [sharp, setSharp] = useState<{ page: number; url: string } | null>(null) // that page drawn large enough to read
+  const [sharp, setSharp] = useState<{ file: File; page: number; url: string } | null>(null) // that page drawn large enough to read
   const [mode, setMode] = useState<Mode>('draw')
   const [ink, setInk] = useState<keyof typeof INKS>('#111111')
   const [drawn, setDrawn] = useState(false)
@@ -51,7 +51,7 @@ export default function SignPdf() {
     if (!doc) return
     const ctrl = new AbortController()
     upload(`/api/pdf/images?${new URLSearchParams({ pages: String(page + 1), format: 'webp', dpi: '110', quality: '80' })}`, doc.file, { signal: ctrl.signal })
-      .then((blob) => setSharp({ page, url: URL.createObjectURL(blob) }))
+      .then((blob) => setSharp({ file: doc.file, page, url: URL.createObjectURL(blob) }))
       .catch(() => {}) // the small picture stays
     return () => ctrl.abort()
   }, [doc, page])
@@ -133,7 +133,8 @@ export default function SignPdf() {
   const h = sig ? (spot.w * sig.ratio * pw) / ph : 0 // the signature's height, as a share of the page's
   const where = { x: clamp(spot.x, 0, 1 - spot.w), y: clamp(spot.y, 0, 1 - h) }
   const busy = sent !== null
-  const picture = sharp?.page === page ? sharp.url : doc.thumbs[page]
+  // Only this PDF's page: another PDF opened since keeps its small picture until its own is drawn.
+  const picture = sharp?.file === doc.file && sharp.page === page ? sharp.url : doc.thumbs[page]
 
   // Dragging the signature moves it; its corner sizes it. Both stay on the page.
   function grab(how: 'move' | 'size', e: PointerEvent) {

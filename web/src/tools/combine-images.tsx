@@ -75,7 +75,7 @@ export default function CombineImages() {
 
   // Combined again a moment after anything changes.
   useEffect(() => {
-    if (items.length < 2 || tooBig) return setResult(null)
+    if (items.length < 2 || tooBig) return (setResult(null), setError(''))
     const ctrl = new AbortController()
     const timer = setTimeout(async () => {
       const form = new FormData()
@@ -89,6 +89,7 @@ export default function CombineImages() {
         const img = new Image()
         img.src = url
         await img.decode()
+        if (ctrl.signal.aborted) return URL.revokeObjectURL(url) // the pictures changed meanwhile
         setResult({ url, blob, w: img.naturalWidth, h: img.naturalHeight })
         setError('')
       } catch (e) {

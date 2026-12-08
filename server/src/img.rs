@@ -343,6 +343,9 @@ fn few_colors(img: &DynamicImage, cap: usize) -> bool {
 }
 
 fn encode_webp(img: &DynamicImage, quality: f32) -> Result<Vec<u8>, String> {
+    if img.width() > MAX_SIDE || img.height() > MAX_SIDE {
+        return Err(format!("WebP pictures can be at most {MAX_SIDE} pixels a side, and this one is {} × {}. Make it smaller, or pick another format.", img.width(), img.height()));
+    }
     let (rgba, rgb);
     let encoder = if img.color().has_alpha() {
         rgba = img.to_rgba8();

@@ -18,7 +18,8 @@ type Source = { file: File; url: string; w: number; h: number }
 /** A part to hide, in pixels of the picture. */
 type Box = { id: string; x: number; y: number; w: number; h: number }
 type Style = 'pixelate' | 'blur' | 'black'
-type Result = { url: string; blob: Blob }
+/** `key` is the boxes and settings it was made with. */
+type Result = { url: string; blob: Blob; key: string }
 
 const STYLE_HINT: Record<Style, string> = {
   pixelate: 'Big squares of colour. Pixelated text can sometimes be guessed back: use black for passwords and card numbers.',
@@ -69,6 +70,7 @@ export default function BlurImage() {
 
   // The boxes as the server takes them; hidden again a moment after they stop changing (not while one is being dragged).
   const spec = boxes.map((b) => [b.x, b.y, b.w, b.h].map((v) => Math.max(Math.round(v), 0)).join(',')).join(';')
+  const key = [spec, style, strength].join('|')
   useEffect(() => {
     if (!src || !spec) return setResult(null)
     if (dragging) return
@@ -77,7 +79,7 @@ export default function BlurImage() {
       setSent(0)
       try {
         const blob = await upload(`/api/image/blur?${new URLSearchParams({ boxes: spec, style, strength: String(strength) })}`, src.file, { signal: ctrl.signal, onProgress: setSent })
-        setResult({ url: URL.createObjectURL(blob), blob })
+        setResult({ url: URL.createObjectURL(blob), blob, key })
         setError('')
       } catch (e) {
         if (!isAbort(e)) setError((e as Error).message)
@@ -247,7 +249,8 @@ export default function BlurImage() {
         </section>
 
         <section className="space-y-3">
-          <Button data-anim="download" className="w-full" disabled={!result || busy} onClick={save}>
+          {/* Only the picture made from the boxes as they are now: one from before a box moved could leave a face showing. */}
+          <Button data-anim="download" className="w-full" disabled={!result || busy || result.key !== key} onClick={save}>
             <Download />
             Download picture
           </Button>

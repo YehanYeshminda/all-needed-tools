@@ -58,12 +58,14 @@ export default function PdfStamp() {
 
   const count = doc.pages.length
   const page = Math.min(shown, count - 1)
-  const first = Math.max(1, Math.floor(Number(start)) || 1)
+  const first = Math.min(Math.max(1, Math.floor(Number(start)) || 1), 999_999)
   const numbered = numbers ? (skipFirst ? (count > 1 ? parsePages('2-', count) : []) : parsePages('1-', count)) : []
   const pages = typeof numbered === 'string' ? [] : numbered
   const last = first + pages.length - 1
   const text = watermark.trim()
   const nothing = !pages.length && !text
+  // The PDF's built-in Helvetica has Latin letters and common symbols only: say so before the upload, not after.
+  const odd = [...text].find((c) => !/[\x20-\x7e\xa0-\xff€…‘’“”•–—]/.test(c))
   const stem = doc.file.name.replace(/\.pdf$/i, '')
 
   const run = contextSafe(async () => {
@@ -175,7 +177,8 @@ export default function PdfStamp() {
 
         <section className="space-y-3">
           <Head label="Watermark" />
-          <Input aria-label="Watermark text" placeholder="e.g. DRAFT or CONFIDENTIAL" value={watermark} maxLength={60} onChange={(e) => setWatermark(e.target.value)} />
+          <Input aria-label="Watermark text" placeholder="e.g. DRAFT or CONFIDENTIAL" value={watermark} maxLength={60} aria-invalid={!!odd} onChange={(e) => setWatermark(e.target.value)} />
+          {odd && <p role="alert" className="text-xs text-destructive">“{odd}” can’t be used: Latin letters, numbers and common symbols only.</p>}
           {text && (
             <div className="space-y-3">
               <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Colour">
@@ -207,7 +210,7 @@ export default function PdfStamp() {
         </section>
 
         <section className="space-y-3">
-          <Button data-anim="download" className="w-full" disabled={nothing || sent !== null} onClick={run}>
+          <Button data-anim="download" className="w-full" disabled={nothing || !!odd || sent !== null} onClick={run}>
             <Download />
             {sent !== null ? 'Stamping…' : 'Download PDF'}
           </Button>

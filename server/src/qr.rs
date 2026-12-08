@@ -3,7 +3,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use image::{ImageFormat, Luma};
+use image::{GrayImage, ImageFormat, Luma, imageops};
 use qrcode::{EcLevel, QrCode, render::svg, types::QrError};
 use serde::Deserialize;
 use serde_json::json;
@@ -66,7 +66,11 @@ fn generate(req: &QrRequest) -> Result<(&'static str, Vec<u8>), String> {
     Ok(match req.format {
         Format::Svg => ("image/svg+xml", code.render::<svg::Color>().min_dimensions(size, size).build().into_bytes()),
         Format::Png => {
-            let img = code.render::<Luma<u8>>().min_dimensions(size, size).build();
+            // Exactly the size asked for: the code as big as whole-pixel squares allow, in the middle of a white square.
+            let code = code.render::<Luma<u8>>().max_dimensions(size, size).build();
+            let side = size.max(code.width());
+            let mut img = GrayImage::from_pixel(side, side, Luma([255]));
+            imageops::overlay(&mut img, &code, ((side - code.width()) / 2) as i64, ((side - code.height()) / 2) as i64);
             let mut out = std::io::Cursor::new(Vec::new());
             img.write_to(&mut out, ImageFormat::Png).map_err(|e| e.to_string())?;
             ("image/png", out.into_inner())
@@ -91,7 +95,7 @@ mod tests {
         let (mime, png) = generate(&req("https://example.com", Format::Png)).unwrap();
         assert_eq!(mime, "image/png");
         let img = image::load_from_memory(&png).unwrap();
-        assert!(img.width() >= 300 && img.width() == img.height());
+        assert_eq!((img.width(), img.height()), (300, 300));
 
         assert!(generate(&req("", Format::Png)).is_err());
         assert!(generate(&req(&"x".repeat(5000), Format::Svg)).unwrap_err().contains("too long"));

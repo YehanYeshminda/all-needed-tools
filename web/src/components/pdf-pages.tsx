@@ -47,6 +47,7 @@ export function useOpenPdf(what: string, onOpen?: (doc: Doc) => void) {
   const [doc, setDoc] = useState<Doc | null>(null)
   const [reading, setReading] = useState<{ file: File; sent: number } | null>(null)
   const [error, setError] = useState('')
+  const reads = useRef(0) // only the latest PDF counts, if two are opened quickly
 
   async function open(files: File[]) {
     const file = files.find(isPdf)
@@ -55,17 +56,21 @@ export function useOpenPdf(what: string, onOpen?: (doc: Doc) => void) {
     if (files.length > 1) toast('This works on one PDF at a time, so the first one is open.')
     setReading({ file, sent: 0 })
     setError('')
+    const n = ++reads.current
     try {
-      const blob = await upload('/api/pdf/info', file, { onProgress: (sent) => setReading({ file, sent }) })
+      const blob = await upload('/api/pdf/info', file, { onProgress: (sent) => n === reads.current && setReading({ file, sent }) })
       const next = { file, ...(JSON.parse(await blob.text()) as Omit<Doc, 'file'>) }
+      if (n !== reads.current) return
+      if (!next.pages.length) throw new Error(`${file.name} has no pages.`)
       setDoc(next)
       onOpen?.(next)
     } catch (e) {
+      if (n !== reads.current) return
       // With a PDF already open, it stays open.
       if (doc) toast.error((e as Error).message)
       else setError((e as Error).message)
     } finally {
-      setReading(null)
+      if (n === reads.current) setReading(null)
     }
   }
   return { doc, setDoc, reading, error, open }

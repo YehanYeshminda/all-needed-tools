@@ -39,6 +39,7 @@ export default function QrReader() {
   useFitScreen(root, !!found)
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture.url) }, [picture])
 
+  const reads = useRef(0) // only the latest picture's answer counts, if two are opened quickly
   async function open(files: File[]) {
     const file = files.find((f) => accepts(ACCEPT, f))
     if (!file) return toast.error('Open a picture: JPG, PNG, WebP or GIF.')
@@ -47,12 +48,14 @@ export default function QrReader() {
     setFound(null)
     setError('')
     setSent(0)
+    const n = ++reads.current
     try {
-      setFound(JSON.parse(await (await upload('/api/image/qr-read', file, { onProgress: setSent })).text()))
+      const answer = JSON.parse(await (await upload('/api/image/qr-read', file, { onProgress: (s) => n === reads.current && setSent(s) })).text())
+      if (n === reads.current) setFound(answer)
     } catch (e) {
-      setError((e as Error).message)
+      if (n === reads.current) setError((e as Error).message)
     } finally {
-      setSent(null)
+      if (n === reads.current) setSent(null)
     }
   }
   useIncomingFiles(open)

@@ -81,6 +81,8 @@ fn words(line: &str) -> Vec<String> {
 
 /// Each word capitalized, apart from short joining words in the middle of a line (a, of, the…).
 fn title(text: &str) -> String {
+    // Shouted text (not a small letter in it) is lowered first; otherwise a word with capitals inside (NASA, iPhone) keeps them.
+    let shouting = !text.chars().any(char::is_lowercase);
     const SMALL: [&str; 18] = ["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to", "up", "via", "vs"];
     text.lines()
         .map(|line| {
@@ -96,7 +98,15 @@ fn title(text: &str) -> String {
                     }
                     let small = !first && Some(i) != last && SMALL.contains(&s.to_lowercase().as_str());
                     first = false;
-                    if small { s.to_lowercase() } else { capitalized(s) }
+                    if small {
+                        s.to_lowercase()
+                    } else if shouting {
+                        capitalized(s)
+                    } else if s.chars().skip(1).any(char::is_uppercase) {
+                        s.to_string()
+                    } else {
+                        capitalized_keep(s)
+                    }
                 })
                 .collect::<String>()
         })
@@ -287,11 +297,18 @@ pub struct RegexRequest {
 
 /// Matches listed at most; the count goes on.
 const MAX_MATCHES: usize = 1000;
+/// Longest the replaced text may come to: an empty pattern and a long replacement would otherwise multiply the text.
+const MAX_REPLACED: usize = 20 * 1024 * 1024;
 
 /// POST /api/regex — body `{pattern, text, flags, replace}`. `{count, matches: [{start, end, text, groups: [{start, end, text} | null]}],
 /// names, replaced}`. Positions count UTF-16 units, as JavaScript strings do. Rust's regex syntax: no look-around or
 /// back-references, so every search takes time in step with the text, whatever the pattern.
 pub async fn regex(Json(r): Json<RegexRequest>) -> Response {
+    // Linear, but a few MB of text still takes a moment: off the async threads.
+    tokio::task::spawn_blocking(move || search(r)).await.unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't run this pattern."))
+}
+
+fn search(r: RegexRequest) -> Response {
     let flag = |c| r.flags.contains(c);
     let re = match RegexBuilder::new(&r.pattern).case_insensitive(flag('i')).multi_line(flag('m')).dot_matches_new_line(flag('s')).ignore_whitespace(flag('x')).size_limit(2 << 20).build() {
         Ok(re) => re,
@@ -310,13 +327,38 @@ pub async fn regex(Json(r): Json<RegexRequest>) -> Response {
             json!({ "start": at.1, "end": u(m.end()), "text": m.as_str(), "groups": groups })
         })
         .collect();
+    let replaced = match r.replace.map(|with| replaced(&re, t, &with)).transpose() {
+        Ok(replaced) => replaced,
+        Err(e) => return error(StatusCode::BAD_REQUEST, e),
+    };
     Json(json!({
         "count": re.find_iter(t).count(),
         "matches": matches,
         "names": re.capture_names().skip(1).collect::<Vec<_>>(),
-        "replaced": r.replace.map(|with| re.replace_all(t, with.as_str()).into_owned()),
+        "replaced": replaced,
     }))
     .into_response()
+}
+
+/// Like `replace_all`, but it stops before the text grows past `MAX_REPLACED`.
+fn replaced(re: &regex::Regex, t: &str, with: &str) -> Result<String, String> {
+    // Each `$` can bring in a group, and a group is part of its match: at most the match again.
+    let refs = with.matches('$').count();
+    let (mut out, mut last) = (String::new(), 0);
+    for caps in re.captures_iter(t) {
+        let m = caps.get_match();
+        if out.len() + (m.start() - last) + with.len() + refs * m.len() > MAX_REPLACED {
+            return Err("The replaced text would be over 20 MB. Use a narrower pattern or a shorter replacement.".into());
+        }
+        out.push_str(&t[last..m.start()]);
+        caps.expand(with, &mut out);
+        last = m.end();
+    }
+    out.push_str(&t[last..]);
+    if out.len() > MAX_REPLACED {
+        return Err("The replaced text would be over 20 MB. Use a narrower pattern or a shorter replacement.".into());
+    }
+    Ok(out)
 }
 
 // ---- JWT ----
@@ -395,6 +437,7 @@ fn hmac<D: Digest>(key: &[u8], msg: &[u8], block: usize) -> Vec<u8> {
 /// JSON indented by two spaces; text starting with { or [ is taken as JSON. YAML with several documents (`---` between them) becomes a JSON list of them. An error
 /// has the `line` and `column` it's at.
 pub async fn yaml(body: String) -> Response {
+    let body = body.strip_prefix('\u{feff}').unwrap_or(&body).to_string(); // a byte-order mark, from Windows Notepad
     if body.trim().is_empty() {
         return error(StatusCode::BAD_REQUEST, "Paste some JSON or YAML.");
     }
@@ -417,7 +460,12 @@ pub async fn yaml(body: String) -> Response {
             Ok(v) => docs.push(v),
             Err(e) => {
                 let at = e.location();
-                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string(), "line": at.as_ref().map(|l| l.line()), "column": at.as_ref().map(|l| l.column()) }))).into_response();
+                // serde_yaml's guard against anchors that multiply ("billion laughs"), in words.
+                let msg = match e.to_string() {
+                    m if m.contains("repetition limit") => "This YAML repeats its anchors (*name) too many times to write out.".to_string(),
+                    m => m,
+                };
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": msg, "line": at.as_ref().map(|l| l.line()), "column": at.as_ref().map(|l| l.column()) }))).into_response();
             }
         }
     }
@@ -514,6 +562,8 @@ mod tests {
     async fn changes_case_every_way() {
         let c = cases("the lord of the rings: return of the king").await;
         assert_eq!(c["title"], "The Lord of the Rings: Return of the King");
+        assert_eq!(cases("the NASA team and the iPhone").await["title"], "The NASA Team and the iPhone");
+        assert_eq!(cases("HELLO THERE WORLD").await["title"], "Hello There World");
         assert_eq!(c["snake"], "the_lord_of_the_rings_return_of_the_king");
         let c = cases("parseHTTPResponse body_text\nsecond line").await;
         assert_eq!(c["camel"], "parseHttpResponseBodyText\nsecondLine");
@@ -579,6 +629,10 @@ mod tests {
         assert_eq!(run("[a-z] ", "", None).await["count"], 0); // é isn't a–z, and A matches only with i
         assert_eq!(run("[a-z] ", "i", None).await["count"], 1);
         assert!(run("(", "", None).await["error"].as_str().unwrap().contains("unclosed group"));
+        // Empty matches are replaced the way replace_all does; a replacement that would balloon is refused.
+        let re = regex::Regex::new("").unwrap();
+        assert_eq!(replaced(&re, "é 12", "-").unwrap(), re.replace_all("é 12", "-"));
+        assert!(replaced(&re, &"a".repeat(30_000), &"x".repeat(1000)).unwrap_err().contains("20 MB"));
     }
 
     #[tokio::test]

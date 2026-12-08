@@ -87,7 +87,7 @@ export default function DateCalculator() {
             <ToggleGroupItem value="plus" aria-label="Add" className="w-10 font-mono text-lg">+</ToggleGroupItem>
             <ToggleGroupItem value="minus" aria-label="Take away" className="w-10 font-mono text-lg">−</ToggleGroupItem>
           </ToggleGroup>
-          <Input aria-label="How many" inputMode="numeric" className="font-mono" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} />
+          <Input aria-label="How many" inputMode="numeric" className="font-mono" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} />
         </div>
         <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="grid w-full grid-cols-3" value={unit} onValueChange={(v) => v && setUnit(v as Unit)} aria-label="Of what">
           <ToggleGroupItem value="days">Days</ToggleGroupItem>

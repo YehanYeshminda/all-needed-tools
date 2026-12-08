@@ -171,9 +171,12 @@ pub struct BetweenRequest {
 /// POST /api/dates/between — body `{from, to, include_end}` as YYYY-MM-DD. How far apart they are:
 /// `{days, years, months, days_part, weeks, weeks_days, business_days, weekend_days, hours, minutes, from_weekday, to_weekday}`.
 /// `days` is negative when `to` is earlier; the rest describe the gap either way.
-pub async fn between(Json(r): Json<BetweenRequest>) -> Json<Value> {
+pub async fn between(Json(r): Json<BetweenRequest>) -> Response {
     let (start, end) = if r.to >= r.from { (r.from, r.to) } else { (r.to, r.from) };
-    let end_excl = if r.include_end { end + Duration::days(1) } else { end };
+    // The calendar's very last day has no day after it to count to.
+    let Some(end_excl) = (if r.include_end { end.succ_opt() } else { Some(end) }) else {
+        return error(StatusCode::BAD_REQUEST, "That date is too far from today for a calendar.");
+    };
     let days = (end_excl - start).num_days();
     // Whole months first, then the days left over, the way people count ages.
     let mut months = (end_excl.year() - start.year()) * 12 + end_excl.month() as i32 - start.month() as i32;
@@ -199,6 +202,7 @@ pub async fn between(Json(r): Json<BetweenRequest>) -> Json<Value> {
         "from_weekday": r.from.format("%A").to_string(),
         "to_weekday": r.to.format("%A").to_string(),
     }))
+    .into_response()
 }
 
 #[derive(Deserialize)]
@@ -362,14 +366,17 @@ mod tests {
 
     #[tokio::test]
     async fn counts_days_between() {
-        let v = between(Json(BetweenRequest { from: date("2024-01-31"), to: date("2025-03-15"), include_end: false })).await.0;
+        let v = body(between(Json(BetweenRequest { from: date("2024-01-31"), to: date("2025-03-15"), include_end: false })).await).await;
         assert_eq!((v["years"].as_u64(), v["months"].as_u64(), v["days_part"].as_i64()), (Some(1), Some(1), Some(15)));
         assert_eq!(v["days"], 409);
         // Monday to Friday of the same week.
-        let v = between(Json(BetweenRequest { from: date("2026-12-07"), to: date("2026-12-11"), include_end: true })).await.0;
+        let v = body(between(Json(BetweenRequest { from: date("2026-12-07"), to: date("2026-12-11"), include_end: true })).await).await;
         assert_eq!((v["days"].as_i64(), v["business_days"].as_i64(), v["weekend_days"].as_i64()), (Some(5), Some(5), Some(0)));
-        let v = between(Json(BetweenRequest { from: date("2026-12-11"), to: date("2026-12-07"), include_end: false })).await.0;
+        let v = body(between(Json(BetweenRequest { from: date("2026-12-11"), to: date("2026-12-07"), include_end: false })).await).await;
         assert_eq!(v["days"], -4);
+        // The calendar's last day, counted to the end: an answer, not a crash.
+        let v = body(between(Json(BetweenRequest { from: date("2026-12-07"), to: NaiveDate::MAX, include_end: true })).await).await;
+        assert!(v["error"].is_string());
     }
 
     #[tokio::test]

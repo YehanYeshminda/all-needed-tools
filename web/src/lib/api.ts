@@ -3,7 +3,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 export const OFFLINE = "Couldn't reach the server. Try again."
 
 /** The message for an error response with no JSON `error` (a proxy in front of a stopped server answers 502–504). */
-export const statusMessage = (status: number) => (status >= 502 && status <= 504 ? OFFLINE : `Server error ${status}`)
+export const statusMessage = (status: number) =>
+  status >= 502 && status <= 504 ? OFFLINE : status === 413 ? 'That’s more than the server takes at once. Try less text or a smaller file.' : `Server error ${status}`
 
 /** A request the server answered with an error. `body` is its JSON (`error`, plus extras like `line`). */
 export class ApiError extends Error {
@@ -56,6 +57,8 @@ export function useAnswer<T>(url: string, body: string | null, delay = 150) {
       try {
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ctrl.signal })
         const json = await res.json().catch(() => null)
+        // Stopped while the answer was arriving: a newer question is on its way, so this half-read one doesn't count.
+        if (ctrl.signal.aborted) return
         if (!res.ok) throw new Error(json?.error ?? statusMessage(res.status))
         setState({ data: json, error: '' })
       } catch (e) {

@@ -541,7 +541,8 @@ fn combined(files: &[(String, Bytes)], p: &CombineParams) -> Result<(img::Format
     let heights: Vec<f64> = rows.iter().map(|r| r.iter().map(|s| s.1).fold(0.0, f64::max)).collect();
     let width = rows.iter().map(|r| r.iter().map(|s| s.0).sum::<f64>() + gap * (r.len() + 1) as f64).fold(0.0, f64::max);
     let height = heights.iter().sum::<f64>() + gap * (rows.len() + 1) as f64;
-    let scale = (MAX_COMBINED_PIXELS / (width * height)).sqrt().min(1.0);
+    // Also kept under WebP's 16,383 pixels a side: twenty photos in a row would be far wider.
+    let scale = (MAX_COMBINED_PIXELS / (width * height)).sqrt().min(16383.0 / width.max(height)).min(1.0);
     let px = |v: f64| (v * scale).round().max(1.0) as u32;
     let mut canvas = RgbaImage::from_pixel(px(width), px(height), hex(&p.background).unwrap_or(Rgba([0, 0, 0, 0])));
     let mut y = gap;

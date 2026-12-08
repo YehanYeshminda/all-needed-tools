@@ -293,10 +293,11 @@ export default function ImageCompressor() {
           <Figure
             on={saved > 0}
             className={saved > 0 ? 'bg-[#19c37d] text-[#111]' : undefined}
-            value={!has ? '—' : saved > 0 ? <CountUp value={saved} format={(v) => `−${Math.round(v)}%`} /> : '0%'}
+            value={!has ? '—' : saved > 0 ? <CountUp value={saved} format={(v) => `−${Math.round(v)}%`} /> : saved < 0 ? `+${-saved}%` : '0%'}
             label={
               <>
-                {!has ? (working ? 'Working…' : 'No result') : saved > 0 ? 'Saved' : 'Already optimal'}
+                {/* A change of format can make a file bigger (a photo as PNG): say so instead of "optimal". */}
+                {!has ? (working ? 'Working…' : 'No result') : saved > 0 ? 'Saved' : saved < 0 ? 'Bigger' : 'Already optimal'}
                 {batch && has && (
                   <>
                     <br />
@@ -517,7 +518,7 @@ function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) 
           <span className={cn(chip, 'bg-destructive text-white')}>Failed</span>
         ) : result ? (
           <span data-anim="saved" className={cn(chip, 'origin-bottom-left', saved > 0 ? savedColor : 'bg-foreground text-background')}>
-            {saved > 0 ? `−${saved}%` : 'Optimal'}
+            {saved > 0 ? `−${saved}%` : saved < 0 ? `+${-saved}%` : 'Optimal'}
           </span>
         ) : null}
       </button>

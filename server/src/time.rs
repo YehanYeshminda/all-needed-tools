@@ -35,7 +35,8 @@ pub async fn handler(Json(r): Json<TimeRequest>) -> Response {
         "unix": at.timestamp(),
         "unix_ms": at.timestamp_millis(),
         "iso": at.to_rfc3339_opts(format, true),
-        "rfc2822": at.to_rfc2822(),
+        // RFC 2822 has room for years 0 to 9999 only (chrono panics outside them).
+        "rfc2822": (0..=9999).contains(&at.year()).then(|| at.to_rfc2822()),
         "local": local.format("%Y-%m-%d %H:%M:%S").to_string(),
         "local_iso": local.to_rfc3339_opts(format, false),
         "zone": zone.name(),
@@ -126,6 +127,14 @@ mod tests {
         assert!(read("2026-03-08 02:30", "America/New_York".parse().unwrap()).is_some());
         assert!(read("next tuesday", Tz::UTC).is_none());
         assert!(read("99999999999999999999", Tz::UTC).is_none());
+    }
+
+    #[tokio::test]
+    async fn answers_for_years_before_0_too() {
+        let res = handler(Json(TimeRequest { input: "-99999999999".into(), zone: "UTC".into() })).await;
+        let body = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!((v["unix"].as_i64(), v["rfc2822"].clone()), (Some(-99_999_999_999), serde_json::Value::Null));
     }
 
     #[test]

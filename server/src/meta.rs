@@ -150,6 +150,8 @@ fn png(input: &[u8]) -> Result<Cleaned, String> {
             b"iTXt" if data.starts_with(b"XML:com.adobe.xmp\0") => Some("XMP"),
             b"tEXt" | b"zTXt" | b"iTXt" => Some("Text"),
             b"tIME" => Some("Date"),
+            // Content credentials (C2PA): who made or edited it, with what. In a JPEG they're an app block, removed above.
+            b"caBX" => Some("Credentials"),
             _ => None,
         };
         if kind == b"IDAT" && !seen_idat {
@@ -192,6 +194,9 @@ fn webp(input: &[u8]) -> Result<Cleaned, String> {
             }
             b"XMP " => {
                 found.insert("XMP");
+            }
+            b"C2PA" => {
+                found.insert("Credentials");
             }
             _ => chunks.extend_from_slice(&input[i..end]),
         }

@@ -158,13 +158,11 @@ fn typed(field: &str) -> Value {
     let digits = t.strip_prefix('-').unwrap_or(t);
     let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
     let plain = !int.is_empty() && int.bytes().all(|b| b.is_ascii_digit()) && frac.bytes().all(|b| b.is_ascii_digit()) && (int == "0" || !int.starts_with('0')) && !(digits.contains('.') && frac.is_empty());
-    if plain && int.len() + frac.len() <= 15 {
-        if let Ok(n) = t.parse::<i64>() {
-            return n.into();
-        }
-        if let Some(n) = t.parse::<f64>().ok().and_then(serde_json::Number::from_f64) {
-            return Value::Number(n);
-        }
+    // Kept digit for digit (serde_json's arbitrary_precision), so a price of 2.50 doesn't come out as 2.5.
+    if plain && int.len() + frac.len() <= 15
+        && let Ok(n) = t.parse::<serde_json::Number>()
+    {
+        return Value::Number(n);
     }
     Value::String(field.to_string())
 }
@@ -397,7 +395,7 @@ mod tests {
         assert_eq!(t.rows[1], vec![json!("Ann"), json!(31), json!("02134"), json!(true)]);
         assert_eq!(t.rows[2], vec![json!("Bo, Jr."), Value::Null, json!(10001), json!(false)]);
         let t = read(b"a,b\n\"x, y\",2.50\n4111111111111111,-0.5\n", 0).unwrap();
-        assert_eq!(t.rows[1], vec![json!("x, y"), json!(2.5)]);
+        assert_eq!((&t.rows[1][0], text(&t.rows[1][1]).as_str()), (&json!("x, y"), "2.50"));
         assert_eq!(t.rows[2], vec![json!("4111111111111111"), json!(-0.5)]);
         assert_eq!(read(b"a\tb\n1\t2\n", 0).unwrap().kind, "TSV");
     }

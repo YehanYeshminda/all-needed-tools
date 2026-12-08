@@ -122,7 +122,8 @@ export default function ImageCropper() {
   }
   // A quarter turn carries the crop round with the picture; so does a flip.
   function turn(by: 90 | -90) {
-    setSpin((r) => r + by)
+    // The picture is turned, then mirrored: in a mirror a turn goes the other way, so it's undone here to turn the way asked.
+    setSpin((r) => r + (flipH !== flipV ? -by : by))
     setBox((b) => (by === 90 ? { x: H - (b.y + b.h), y: b.x, w: b.h, h: b.w } : { x: b.y, y: W - (b.x + b.w), w: b.h, h: b.w }))
     if (ratioName !== 'free' && ratioName !== '1:1') setTall((t) => !t)
   }

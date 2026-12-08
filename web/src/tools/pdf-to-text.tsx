@@ -27,20 +27,24 @@ export default function PdfToText() {
   const root = useRef<HTMLDivElement>(null)
   useFitScreen(root, !!pages)
 
+  const reads = useRef(0) // only the latest PDF's text counts, if two are opened quickly
   async function open(files: File[]) {
     const pdf = files.find(isPdf)
     if (!pdf) return toast.error('Only PDF files can be read.')
     if (limits && pdf.size > limits.pdf_total_bytes) return toast.error(`That file is ${formatBytes(pdf.size)}. The limit is ${formatBytes(limits.pdf_total_bytes)}.`)
     setFile(pdf)
+    setPages(null) // the last PDF's text isn't this one's
     setReading(0)
     setError('')
+    const n = ++reads.current
     try {
-      const blob = await upload('/api/pdf/text', pdf, { onProgress: setReading })
-      setPages((JSON.parse(await blob.text()) as { pages: string[] }).pages)
+      const blob = await upload('/api/pdf/text', pdf, { onProgress: (s) => n === reads.current && setReading(s) })
+      const text = (JSON.parse(await blob.text()) as { pages: string[] }).pages
+      if (n === reads.current) setPages(text)
     } catch (e) {
-      setError((e as Error).message)
+      if (n === reads.current) setError((e as Error).message)
     } finally {
-      setReading(null)
+      if (n === reads.current) setReading(null)
     }
   }
   useIncomingFiles(open)

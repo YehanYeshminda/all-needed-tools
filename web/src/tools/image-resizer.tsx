@@ -59,6 +59,7 @@ export default function ImageResizer() {
       return toast.error(`${file.name} couldn't be opened as an image.`)
     }
     setSrc({ file, url, w: img.naturalWidth, h: img.naturalHeight })
+    setJob({ key: '', working: false, sent: 0 }) // the last image's result isn't this one's
     setWidth(String(img.naturalWidth))
     setHeight(String(img.naturalHeight))
   }

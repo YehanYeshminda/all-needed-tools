@@ -59,6 +59,7 @@ export default function ColorPicker() {
   useFitScreen(root, !!picture)
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture.url) }, [picture])
 
+  const reads = useRef(0) // only the latest picture's colours count, if two are opened quickly
   async function open(files: File[]) {
     const file = files.find((f) => accepts(ACCEPT, f))
     if (!file) return toast.error('Open a picture: JPG, PNG, WebP or GIF.')
@@ -66,14 +67,16 @@ export default function ColorPicker() {
     setPicture({ file, url: URL.createObjectURL(file) })
     setPalette(null)
     setSent(0)
+    const n = ++reads.current
     try {
-      const { colors } = JSON.parse(await (await upload('/api/image/palette?count=8', file, { onProgress: setSent })).text()) as { colors: Swatch[] }
+      const { colors } = JSON.parse(await (await upload('/api/image/palette?count=8', file, { onProgress: (s) => n === reads.current && setSent(s) })).text()) as { colors: Swatch[] }
+      if (n !== reads.current) return
       setPalette(colors)
       if (colors[0]) setColor(colors[0].hex)
     } catch (e) {
-      toast.error((e as Error).message)
+      if (n === reads.current) toast.error((e as Error).message)
     } finally {
-      setSent(null)
+      if (n === reads.current) setSent(null)
     }
   }
   useIncomingFiles(open)

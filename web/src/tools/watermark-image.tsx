@@ -105,7 +105,9 @@ export default function WatermarkImage() {
   const total = photos.reduce((s, p) => s + p.file.size, 0)
   const tooBig = !!limits && total > limits.pdf_total_bytes
   const words = text.trim()
-  const ready = mode === 'logo' ? !!logo : !!words
+  // The server draws text in Helvetica, which has Latin letters and common symbols only: say so before the upload, not after.
+  const odd = mode === 'text' ? [...words].find((c) => !/[\x20-\x7e\xa0-\xff€…‘’“”•–—]/.test(c)) : undefined
+  const ready = mode === 'logo' ? !!logo : !!words && !odd
   const where = tile ? 'tile' : place
 
   const run = contextSafe(async () => {
@@ -218,7 +220,8 @@ export default function WatermarkImage() {
           </ToggleGroup>
           {mode === 'text' ? (
             <div className="space-y-2">
-              <Input aria-label="Watermark text" value={text} maxLength={80} onChange={(e) => setText(e.target.value)} placeholder="© Your name" />
+              <Input aria-label="Watermark text" value={text} maxLength={80} aria-invalid={!!odd} onChange={(e) => setText(e.target.value)} placeholder="© Your name" />
+              {odd && <p role="alert" className="text-xs text-destructive">“{odd}” can’t be used: Latin letters, numbers and common symbols only. For other writing, use a logo.</p>}
               <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Colour">
                 {Object.entries(INKS).map(([value, name]) => (
                   <button key={value} type="button" role="radio" aria-checked={ink === value} aria-label={name} title={name} onClick={() => setInk(value as keyof typeof INKS)} className={cn('size-7 border-2 border-foreground/30', ink === value && 'border-foreground ring-2 ring-foreground ring-offset-2 ring-offset-background')} style={{ background: value }} />

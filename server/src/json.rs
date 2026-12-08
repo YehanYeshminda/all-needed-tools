@@ -24,7 +24,8 @@ pub async fn handler(
 /// Key order and number precision are kept exactly as written
 /// (serde_json `preserve_order` + `arbitrary_precision` features).
 fn format_json(input: &str, indent: usize) -> Result<String, serde_json::Error> {
-    let value: Value = serde_json::from_str(input)?;
+    // Files saved by Windows Notepad start with a byte-order mark, which JSON doesn't allow.
+    let value: Value = serde_json::from_str(input.strip_prefix('\u{feff}').unwrap_or(input))?;
     if indent == 0 {
         return serde_json::to_string(&value);
     }
@@ -46,5 +47,6 @@ mod tests {
         assert_eq!(format_json("[12345678901234567890123, 1.10]", 0).unwrap(), "[12345678901234567890123,1.10]");
         let e = format_json("{\n  \"a\": 1,\n}", 2).unwrap_err();
         assert_eq!((e.line(), e.column()), (3, 1));
+        assert_eq!(format_json("\u{feff}[1]", 0).unwrap(), "[1]");
     }
 }

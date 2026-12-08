@@ -11,7 +11,7 @@ type Moment = {
   unix: number
   unix_ms: number
   iso: string
-  rfc2822: string
+  rfc2822: string | null // years 0 to 9999 only
   local: string
   local_iso: string
   zone: string
@@ -55,7 +55,7 @@ export default function TimestampConverter() {
         ['ISO 8601, UTC', data.iso],
         [`Your time, ${data.zone}`, `${data.local} (UTC${data.offset})`],
         ['ISO 8601, your time', data.local_iso],
-        ['Email and HTTP (RFC 2822)', data.rfc2822],
+        ['Email and HTTP (RFC 2822)', data.rfc2822 ?? 'Only for years 0 to 9999'],
         ['Day', `${data.weekday}, week ${data.week}, day ${data.day_of_year} of the year`],
       ]
     : []

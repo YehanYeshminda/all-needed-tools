@@ -22,6 +22,9 @@ use std::{sync::OnceLock, time::Instant};
 use axum::{
     Json, Router,
     extract::DefaultBodyLimit,
+    http::{HeaderValue, Uri, header},
+    middleware::map_response,
+    response::Response,
     routing::{get, post},
 };
 use serde_json::{Value, json};
@@ -53,6 +56,15 @@ async fn config() -> Json<Value> {
             "watermark_max_photos": imgtools::MAX_PHOTOS,
         }
     }))
+}
+
+/// Built files have a hash in their names, so browsers can keep them for good. Everything else, the page itself above all, is
+/// checked on each visit: a page cached from before an update would ask for built files that are gone.
+async fn cache(uri: Uri, mut res: Response) -> Response {
+    let html = res.headers().get(header::CONTENT_TYPE).is_some_and(|t| t.as_bytes().starts_with(b"text/html"));
+    let rule = if uri.path().starts_with("/assets/") && !html { "public, max-age=31536000, immutable" } else { "no-cache" };
+    res.headers_mut().entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static(rule));
+    res
 }
 
 #[tokio::main]
@@ -121,7 +133,8 @@ async fn main() {
         .route("/api/pdf/lock", post(pdfextra::lock_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/unlock", post(pdfextra::unlock_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/extract-images", post(pdfextra::extract_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
-        .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))));
+        .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))))
+        .layer(map_response(cache));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
     println!("listening on http://localhost:{port}");

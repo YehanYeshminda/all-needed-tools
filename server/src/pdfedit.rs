@@ -482,14 +482,14 @@ fn stamp(bytes: &[u8], p: &StampParams) -> Result<Vec<u8>, String> {
         Some("") => parse_pages("1-", pages.len() as u32)?,
         Some(spec) => parse_pages(spec, pages.len() as u32)?,
     };
-    let last = p.start + numbered.len().saturating_sub(1) as u32;
+    let last = p.start.saturating_add(numbered.len().saturating_sub(1) as u32);
     let font = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" });
     let [r, g, b] = color(&p.color);
     let opacity = p.opacity.clamp(0.0, 1.0);
 
     for (n, id) in pages {
         let label = match numbered.iter().position(|&m| m == n) {
-            Some(i) => win_ansi(&p.label.replace("{n}", &(p.start + i as u32).to_string()).replace("{total}", &last.to_string()))?,
+            Some(i) => win_ansi(&p.label.replace("{n}", &p.start.saturating_add(i as u32).to_string()).replace("{total}", &last.to_string()))?,
             None => vec![],
         };
         if label.is_empty() && watermark.is_empty() {

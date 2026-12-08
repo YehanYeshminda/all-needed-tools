@@ -15,7 +15,9 @@ import { PDFS as ACCEPT } from '@/lib/formats'
 type Item = { n: number; turn: number; removed: boolean }
 
 const fresh = (doc: Doc): Item[] => doc.pages.map((_, i) => ({ n: i + 1, turn: 0, removed: false }))
-const turned = (turn: number, by: number) => (turn + by + 360) % 360
+// Kept as turned so far (−90 after one turn left), so a page always spins the short way; `norm` gives 0, 90, 180 or 270.
+const turned = (turn: number, by: number) => turn + by
+const norm = (turn: number) => ((turn % 360) + 360) % 360
 
 export default function PdfOrganizer() {
   const [items, setItems] = useState<Item[]>([])
@@ -60,7 +62,7 @@ export default function PdfOrganizer() {
     if (!doc) return
     setSent(0)
     try {
-      const order = items.filter((it) => !it.removed).map((it) => (it.turn ? `${it.n}:${it.turn}` : `${it.n}`))
+      const order = items.filter((it) => !it.removed).map((it) => (norm(it.turn) ? `${it.n}:${norm(it.turn)}` : `${it.n}`))
       const blob = await upload(`/api/pdf/organize?${new URLSearchParams({ order: order.join(',') })}`, doc.file, { onProgress: setSent })
       const url = URL.createObjectURL(blob)
       Object.assign(document.createElement('a'), { href: url, download: `${doc.file.name.replace(/\.pdf$/i, '')}-organized.pdf` }).click()
@@ -77,8 +79,8 @@ export default function PdfOrganizer() {
 
   const kept = items.filter((it) => !it.removed)
   const removed = items.length - kept.length
-  const turnedCount = kept.filter((it) => it.turn).length
-  const changed = items.some((it, i) => it.n !== i + 1 || it.turn || it.removed)
+  const turnedCount = kept.filter((it) => norm(it.turn)).length
+  const changed = items.some((it, i) => it.n !== i + 1 || norm(it.turn) || it.removed)
   const busy = sent !== null
 
   return (
@@ -110,7 +112,7 @@ export default function PdfOrganizer() {
               }}
               className={cn('cursor-grab transition-[opacity,box-shadow] active:cursor-grabbing', dragIndex === i && 'opacity-40', overIndex === i && dragIndex !== null && dragIndex !== i && (dragIndex < i ? 'shadow-[6px_0_0_var(--cat)]' : 'shadow-[-6px_0_0_var(--cat)]'))}
             >
-              <Page n={it.n} size={doc.pages[it.n - 1]} thumb={doc.thumbs[it.n - 1]} fill={it.removed ? 'off' : 'none'} turn={it.turn} note={it.removed ? 'Removed' : it.turn ? `Turned ${it.turn}°` : undefined} />
+              <Page n={it.n} size={doc.pages[it.n - 1]} thumb={doc.thumbs[it.n - 1]} fill={it.removed ? 'off' : 'none'} turn={it.turn} note={it.removed ? 'Removed' : norm(it.turn) ? `Turned ${norm(it.turn)}°` : undefined} />
               <div className="mt-1 flex justify-center">
                 <Button variant="ghost" size="icon-xs" aria-label={`Move page ${it.n} earlier`} disabled={i === 0} onClick={() => move(i, i - 1)}>
                   <ArrowLeft />

@@ -41,6 +41,8 @@ export default function SvgToPng() {
     if (!svg) return toast.error('Choose an .svg file.')
     if (limits && svg.size > limits.image_bytes) return toast.error(`That file is ${formatBytes(svg.size)}. The limit is ${formatBytes(limits.image_bytes)}.`)
     setFile(svg)
+    setResult(null) // the last SVG's picture isn't this one's
+    setError('')
   }
   useIncomingFiles(open)
   const drop = useDropTarget(open)
@@ -60,6 +62,7 @@ export default function SvgToPng() {
         const img = new Image()
         img.src = url
         await img.decode()
+        if (ctrl.signal.aborted) return URL.revokeObjectURL(url) // the settings changed meanwhile
         setResult({ url, blob, w: img.naturalWidth, h: img.naturalHeight })
         setError('')
       } catch (e) {
