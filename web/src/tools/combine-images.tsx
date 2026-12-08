@@ -140,7 +140,7 @@ export default function CombineImages() {
         </div>
 
         <Head label={`Pictures · ${pad(items.length)}`}>Drag to reorder</Head>
-        <ol className="flex shrink-0 gap-3 overflow-x-auto pb-1">
+        <ol className="scrollbar-ink flex shrink-0 gap-3 overflow-x-auto pb-2">
           {items.map(({ id, file, url }, i) => (
             <li
               key={id}
@@ -155,15 +155,13 @@ export default function CombineImages() {
               onDragEnd={() => setDragIndex(null)}
               className={cn('w-28 shrink-0 space-y-1', dragIndex === i && 'opacity-40')}
             >
-              <div className="relative flex h-20 cursor-grab items-center justify-center overflow-hidden border-2 border-foreground bg-muted active:cursor-grabbing">
+              <div title={file.name} className="relative flex h-20 cursor-grab items-center justify-center overflow-hidden border-2 border-foreground bg-muted active:cursor-grabbing">
                 <img src={url} alt="" draggable={false} className="max-h-full max-w-full object-contain" />
                 <span className={cn(display, 'absolute top-0 left-0 bg-foreground px-1 text-base leading-tight text-background tabular-nums')}>{pad(i + 1)}</span>
               </div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="min-w-0 truncate text-xs" title={file.name}>
-                  {file.name}
-                </span>
-                <span className="flex shrink-0">
+              {/* The tile is too narrow for a name worth reading: it's the tooltip and in each button's label. */}
+              <div className="flex justify-center">
+                <span className="flex">
                   <Button variant="ghost" size="icon-xs" aria-label={`Move ${file.name} earlier`} disabled={i === 0} onClick={() => move(i, i - 1)}>
                     <ArrowLeft />
                   </Button>

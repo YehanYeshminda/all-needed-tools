@@ -65,7 +65,7 @@ export default function RegexTester() {
             <span aria-hidden className="pr-3 text-muted-foreground">/{flags}</span>
           </label>
           {error && (
-            <pre role="alert" className="overflow-x-auto font-mono text-xs whitespace-pre text-destructive">
+            <pre role="alert" className="scrollbar-ink overflow-x-auto font-mono text-xs whitespace-pre text-destructive">
               {error}
             </pre>
           )}
@@ -117,11 +117,12 @@ export default function RegexTester() {
             <FieldDescription className="text-xs">Each match becomes this. $1 stands for the first group, ${'{name}'} for a named one; empty deletes the matches.</FieldDescription>
           </Field>
         </section>
-        <section className="flex min-h-0 flex-col gap-3">
+        {/* On wide screens the list takes what the column has left and scrolls there, never less than a few matches' worth. */}
+        <section className="flex flex-col gap-3 lg:min-h-72 lg:flex-1">
           <Head label="Found">{answer && answer.count > answer.matches.length && `First ${answer.matches.length.toLocaleString()} listed`}</Head>
           <Figure on={!!answer?.count} value={answer ? answer.count.toLocaleString() : '—'} label={answer?.count === 1 ? 'Match' : 'Matches'} />
           {answer && answer.matches.length > 0 && (
-            <ol className="max-h-[60svh] divide-y overflow-y-auto border-b font-mono text-xs lg:max-h-none lg:overflow-visible">
+            <ol className="max-h-[60svh] divide-y overflow-y-auto border-b font-mono text-xs lg:max-h-none lg:min-h-0 lg:flex-1">
               {answer.matches.slice(0, 200).map((m, i) => (
                 <li key={i} className="space-y-0.5 py-1.5">
                   <div className="flex gap-2">
