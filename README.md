@@ -2,7 +2,7 @@
 
 Everyday tools in one web app, with more on the way:
 
-- **Images:** image compressor, resize & convert, crop, rotate & flip, remove photo metadata, QR code generator
+- **Images:** image compressor, resize & convert, crop, rotate & flip, remove photo metadata, QR code generator, QR code reader, watermark photos, favicon maker, color picker
 - **Documents:** merge PDF, split PDF, PDF to images, rotate & organize PDF, images to PDF, compress PDF, page numbers & watermark, PDF to text
 - **Text:** word counter, text compare
 - **Developer:** JSON formatter, Base64 encoder, password generator
@@ -59,6 +59,10 @@ cd server && cargo test
 | `POST /api/image/edit?rotate=90&flip_h=true&crop=0,200,600,600&format=jpeg` | Body: the image file. Turns clockwise, then mirrors (`flip_h`, `flip_v`), then crops to `x,y,width,height` of the turned image. |
 | `POST /api/image/metadata` | Body: a JPEG, PNG or WebP. `{found, fields, location, exif_fields, size, cleaned_size}`: the metadata it carries (camera, date, GPS position as `[lat, lon]`). |
 | `POST /api/image/strip` | Body: a JPEG, PNG or WebP. The same picture, bytes untouched, without EXIF, XMP, IPTC, comments or text chunks; keeps the colour profile and orientation. |
+| `POST /api/image/qr-read` | Body: an image. `{width, height, codes: [{text, corners: [[x, y] ×4]}]}` for each QR code found. |
+| `POST /api/image/palette?count=6` | Body: an image. `{colors: [{hex, share}]}`: its main colours, most used first. |
+| `POST /api/image/favicon?padding=0.1&background=%23ffffff&shape=rounded` | Body: a logo. A ZIP of favicon.ico (16, 32, 48), PNGs at 16, 32, 180 (Apple), 192 and 512, and site.webmanifest. `shape` is `square`, `rounded` or `circle`; no `background` keeps it see-through. |
+| `POST /api/image/watermark?text=©%20Ann&place=bottom-right&size=0.3&opacity=0.6&color=%23ffffff` | Multipart: `files` (up to 20 photos) and an optional `logo` to use instead of text. `place` is a corner, an edge, `center` or `tile`; `size` is the mark's share of the photo's width. One photo comes back as an image in its own format, several as a ZIP. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |

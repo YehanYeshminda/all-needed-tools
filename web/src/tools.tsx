@@ -1,9 +1,11 @@
-import { Binary, Braces, Crop, Diff, FileDown, FileImage, Files, FileText, ImageDown, Images, KeyRound, MapPinOff, QrCode, RotateCwSquare, Scaling, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, Binary, Braces, Copyright, Crop, Diff, FileDown, FileImage, Files, FileText, ImageDown, Images, KeyRound, MapPinOff, Pipette, QrCode, RotateCwSquare, Scaling, ScanQrCode, Scissors, Stamp, WholeWord, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import Base64 from '@/tools/base64'
+import ColorPicker from '@/tools/color-picker'
 import CompressPdf from '@/tools/compress-pdf'
+import FaviconMaker from '@/tools/favicon-maker'
 import ImageCompressor, { ACCEPT as IMAGES } from '@/tools/image-compressor'
 import ImageCropper from '@/tools/image-cropper'
 import ImageResizer from '@/tools/image-resizer'
@@ -18,7 +20,9 @@ import PdfStamp from '@/tools/pdf-stamp'
 import PdfToImages from '@/tools/pdf-to-images'
 import PdfToText from '@/tools/pdf-to-text'
 import QrGenerator from '@/tools/qr-generator'
+import QrReader from '@/tools/qr-reader'
 import TextCompare from '@/tools/text-compare'
+import WatermarkImage from '@/tools/watermark-image'
 import WordCounter, { ACCEPT as TEXT_FILES } from '@/tools/word-counter'
 
 export const APP_NAME = 'All Tools'
@@ -102,6 +106,54 @@ export const tools: Tool[] = [
     keywords: 'qr barcode link url',
     formats: 'Text, links',
     page: QrGenerator,
+  },
+  {
+    path: '/qr-code-reader',
+    name: 'QR code reader',
+    description: 'Read the link, Wi-Fi password or text in a QR code from a photo or screenshot.',
+    icon: ScanQrCode,
+    category: 'Images',
+    keywords: 'qr scan scanner read decode reader barcode screenshot photo wifi password link camera',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => formatBytes(l.image_bytes),
+    page: QrReader,
+  },
+  {
+    path: '/watermark-image',
+    name: 'Watermark photos',
+    description: 'Put your name, a © line or your logo on photos, in a corner or repeated all over.',
+    icon: Copyright,
+    category: 'Images',
+    keywords: 'watermark copyright logo text stamp photo image protect brand overlay batch tile sign name',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => `${l.watermark_max_photos} photos, ${formatBytes(l.pdf_total_bytes)}`,
+    page: WatermarkImage,
+  },
+  {
+    path: '/favicon-maker',
+    name: 'Favicon maker',
+    description: 'Turn a logo into every website icon: favicon.ico, Apple and Android icons, and the HTML to add them.',
+    icon: AppWindow,
+    category: 'Images',
+    keywords: 'favicon icon ico website browser tab apple touch icon android manifest logo png generator',
+    accept: IMAGES,
+    formats: 'PNG JPG WebP GIF',
+    limit: (l) => formatBytes(l.image_bytes),
+    page: FaviconMaker,
+  },
+  {
+    path: '/color-picker',
+    name: 'Color picker',
+    description: 'Pick colours from a picture or the screen, see its main colours, and copy them as HEX, RGB, HSL or CMYK.',
+    icon: Pipette,
+    category: 'Images',
+    keywords: 'color colour picker eyedropper hex rgb hsl cmyk palette convert code image contrast pick',
+    accept: IMAGES,
+    formats: 'JPG PNG WebP GIF',
+    limit: (l) => formatBytes(l.image_bytes),
+    page: ColorPicker,
   },
   {
     path: '/merge-pdf',

@@ -424,12 +424,12 @@ fn rect(doc: &Document, o: &Object) -> Option<[f32; 4]> {
     Some([a.min(c), b.min(d), a.max(c), b.max(d)])
 }
 
-fn nums(v: &[f32]) -> String {
+pub(crate) fn nums(v: &[f32]) -> String {
     v.iter().map(|n| format!("{n:.3}")).collect::<Vec<_>>().join(" ")
 }
 
 /// `#rrggbb` as 0–1 values; grey when it isn't one.
-fn color(hex: &str) -> [f32; 3] {
+pub(crate) fn color(hex: &str) -> [f32; 3] {
     let hex = hex.trim_start_matches('#');
     let part = |i: usize| hex.get(i..i + 2).and_then(|p| u8::from_str_radix(p, 16).ok()).map(|v| v as f32 / 255.0);
     match (hex.len(), part(0), part(2), part(4)) {
@@ -439,7 +439,7 @@ fn color(hex: &str) -> [f32; 3] {
 }
 
 /// The text in the standard fonts' encoding (Latin letters and common symbols), or what can't be written.
-fn win_ansi(s: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn win_ansi(s: &str) -> Result<Vec<u8>, String> {
     s.chars()
         .map(|c| match c as u32 {
             0x20..=0x7E | 0xA0..=0xFF => Ok(c as u8),
@@ -458,7 +458,7 @@ fn win_ansi(s: &str) -> Result<Vec<u8>, String> {
 }
 
 /// A PDF string's contents: brackets and backslashes escaped, anything past ASCII as octal.
-fn escape(text: &[u8]) -> String {
+pub(crate) fn escape(text: &[u8]) -> String {
     text.iter()
         .map(|&b| match b {
             b'(' | b')' | b'\\' => format!("\\{}", b as char),
@@ -481,7 +481,7 @@ const HELVETICA: [u16; 95] = [
 
 /// How wide the text is in Helvetica, as a multiple of the font size.
 // ponytail: letters past ASCII count as an average width; add their real widths if accented labels sit off-centre.
-fn text_width(text: &[u8]) -> f32 {
+pub(crate) fn text_width(text: &[u8]) -> f32 {
     text.iter().map(|&b| *HELVETICA.get((b as usize).wrapping_sub(32)).unwrap_or(&556) as f32).sum::<f32>() / 1000.0
 }
 

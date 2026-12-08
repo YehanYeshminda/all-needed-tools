@@ -206,7 +206,7 @@ pub(crate) fn decode(input: &[u8]) -> Result<(Option<ImageFormat>, Format, Dynam
 pub(crate) fn encode(img: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, String> {
     let quality = quality.clamp(1, 100) as f32;
     match format {
-        Format::Jpeg => encode_jpeg(img, quality),
+        Format::Jpeg => encode_jpeg(img, quality, false),
         Format::Png => encode_png(img),
         Format::Webp => Ok(encode_webp(img, quality)),
     }
@@ -241,9 +241,20 @@ fn decode_err(e: ImageError) -> String {
 }
 
 /// mozjpeg with its default max-compression profile (progressive + trellis quantization).
-fn encode_jpeg(img: &DynamicImage, quality: f32) -> Result<Vec<u8>, String> {
+/// Like `encode`, but JPEGs skip mozjpeg's slow search for the smallest file: a little bigger, many times quicker.
+pub(crate) fn encode_quick(img: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, String> {
+    match format {
+        Format::Jpeg => encode_jpeg(img, quality.clamp(1, 100) as f32, true),
+        _ => encode(img, format, quality),
+    }
+}
+
+fn encode_jpeg(img: &DynamicImage, quality: f32, quick: bool) -> Result<Vec<u8>, String> {
     let rgb = flatten_on_white(img);
     let mut c = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
+    if quick {
+        c.set_fastest_defaults();
+    }
     c.set_size(rgb.width() as usize, rgb.height() as usize);
     c.set_quality(quality);
     let mut c = c.start_compress(Vec::new()).map_err(|e| e.to_string())?;

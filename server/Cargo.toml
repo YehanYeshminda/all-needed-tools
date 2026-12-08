@@ -13,7 +13,7 @@ crc32fast = "1.5.6"
 diceware_wordlists = "1.2.3"
 flate2 = "1.1.11"
 hayro = "0.9.0"
-image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
 infer = "0.22.0"
 kamadak-exif = "0.6.2"
 lopdf = "0.48.0"
@@ -23,6 +23,7 @@ oxipng = { version = "10.2.1", default-features = false, features = ["parallel"]
 qrcode = "0.15.0"
 rand = "0.10.4"
 roxmltree = "0.21.2"
+rqrr = "0.10"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "arbitrary_precision"] }
 similar = "3.2.1"

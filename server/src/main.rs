@@ -1,5 +1,6 @@
 mod b64;
 mod img;
+mod imgtools;
 mod json;
 mod meta;
 mod office;
@@ -42,6 +43,7 @@ async fn config() -> Json<Value> {
             "pdf_total_bytes": pdf::MAX_TOTAL_BYTES,
             "pdf_max_files": pdf::MAX_FILES,
             "pdf_max_images": pdfedit::MAX_IMAGES,
+            "watermark_max_photos": imgtools::MAX_PHOTOS,
         }
     }))
 }
@@ -70,6 +72,10 @@ async fn main() {
         .route("/api/image/edit", post(img::edit_handler).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/metadata", post(meta::inspect).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
         .route("/api/image/strip", post(meta::strip).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/qr-read", post(imgtools::qr_read).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/palette", post(imgtools::palette).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/favicon", post(imgtools::favicon).layer(DefaultBodyLimit::max(img::MAX_UPLOAD_BYTES)))
+        .route("/api/image/watermark", post(imgtools::watermark).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/merge", post(pdf::handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/info", post(pdf::info).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/split", post(pdf::split_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
