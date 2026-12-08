@@ -43,7 +43,7 @@ export function Home() {
             <HeroSearch />
             <div className="flex flex-wrap items-center justify-between gap-4">
               <DropCue />
-              <Button asChild className="group h-12 gap-3 px-6 text-sm font-extrabold font-stretch-112% uppercase">
+              <Button asChild className="group h-12 w-full gap-3 px-6 text-sm font-extrabold font-stretch-112% uppercase sm:w-auto">
                 <Link href="/tools">
                   All {tools.length} tools
                   <ArrowRight className="size-5 transition-transform duration-200 group-hover:translate-x-1" />
@@ -141,7 +141,7 @@ function HeroSearch() {
           }}
           onKeyDown={(e) => e.key === 'Escape' && setSearch('')}
           placeholder="What do you want to do? Compress a PDF, convert a CSV…"
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent text-base text-ellipsis outline-none placeholder:text-muted-foreground"
         />
         <span className="hidden font-mono text-xs text-muted-foreground uppercase sm:inline">{MOD} K</span>
       </label>
@@ -181,17 +181,17 @@ function DropCue() {
   )
 }
 
-/** Your pinned tools, then the ones you used last; nothing on a first visit. */
+/** Your pinned tools, then the ones you used last; nothing on a first visit. Two even columns on phones, a row of chips above. */
 function YourTools() {
   const { pinned, recent } = useSettings()
   const mine = [...new Set([...pinned, ...recent])].map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined).slice(0, 6)
   if (!mine.length) return null
   return (
-    <nav aria-label="Your tools" className="mt-8 flex flex-wrap items-center gap-2 border-t-2 border-foreground pt-5">
-      <span className={cn(eyebrow, 'mr-3')}>Your tools</span>
+    <nav aria-label="Your tools" className="mt-8 grid grid-cols-2 gap-2 border-t-2 border-foreground pt-5 sm:flex sm:flex-wrap sm:items-center">
+      <span className={cn(eyebrow, 'col-span-2 mb-1 sm:mr-3 sm:mb-0')}>Your tools</span>
       {mine.map((t) => (
-        <Link key={t.path} href={t.path} data-cat={t.category} className="flex items-center gap-2.5 border-2 border-foreground py-1 pr-3.5 pl-1 text-sm font-bold outline-none hover:bg-muted focus-visible:bg-muted">
-          <span className="flex size-7 items-center justify-center bg-(--cat) text-(--cat-fg)">
+        <Link key={t.path} href={t.path} data-cat={t.category} className="flex items-center gap-2.5 border-2 border-foreground py-1 pr-3.5 pl-1 text-sm leading-tight font-bold outline-none hover:bg-muted focus-visible:bg-muted">
+          <span className="flex size-7 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg)">
             <t.icon aria-hidden className="size-4" />
           </span>
           {t.name}
