@@ -1,9 +1,7 @@
-import { defaultFilter } from 'cmdk'
+import { Command as CommandPrimitive, defaultFilter } from 'cmdk'
 import { LayoutList, Search, Settings } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Popover } from 'radix-ui'
-import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
@@ -52,19 +50,35 @@ export function ToolItem({ tool: t, group, onSelect }: { tool: Tool; group: stri
   )
 }
 
-/** The top bar's search: a dropdown under its button, also opened with Ctrl/⌘ K. */
+/**
+ * The top bar's search: a button that, clicked or on Ctrl/⌘ K, grows leftwards into a search bar laid over the top bar,
+ * with the results right below it at the same width. Escape or clicking elsewhere shrinks it back.
+ */
 export function SearchCommand() {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
-  // Each time it opens, it starts from an empty search.
-  const show = (next: boolean) => {
-    setOpen(next)
+  const [width, setWidth] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  // Up to 40rem wide, stopping 1rem short of the screen's left edge.
+  const show = () => {
+    setWidth(Math.min(640, box.current!.getBoundingClientRect().right - 16))
+    setOpen(true)
+  }
+  // Each time it closes, the search empties.
+  const close = () => {
+    setOpen(false)
     setSearch('')
+  }
+  const hide = () => {
+    close()
+    input.current?.blur()
   }
   const recent = useSettings().recent.map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined)
   const go = (path: string) => {
-    show(false)
+    hide()
     navigate(path)
   }
   const item = (t: Tool, group: string) => <ToolItem key={t.path} tool={t} group={group} onSelect={() => go(t.path)} />
@@ -87,17 +101,17 @@ export function SearchCommand() {
     setSelected(results(s)[0]?.value ?? '')
   }
 
-  // While the home page's own search box is on screen, this button steps aside (closing if open) and Ctrl/⌘ K goes to that box.
+  // While the home page's own search box is on screen, this one steps aside and Ctrl/⌘ K goes to that box.
   const heroShown = useSyncExternalStore(subscribeHero, () => heroOnScreen)
-  if (heroShown && open) setOpen(false)
+  if (heroShown && open) close()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         if (heroShown) return document.querySelector<HTMLInputElement>('[data-hero-search]')?.focus()
-        setOpen((o) => !o)
-        setSearch('')
+        if (document.activeElement === input.current) input.current?.blur()
+        else input.current?.focus()
       }
     }
     addEventListener('keydown', onKey)
@@ -105,47 +119,56 @@ export function SearchCommand() {
   }, [heroShown])
 
   return (
-    <Popover.Root open={open} onOpenChange={show}>
-      <Popover.Trigger asChild>
-        <Button variant="outline" aria-label="Search tools" className={cn('size-9 border-2 px-0 font-semibold data-[state=open]:bg-muted md:w-auto md:gap-4 md:px-3.5', heroShown && 'hidden')}>
-          <span className="flex items-center gap-2">
-            <Search />
-            <span className="hidden md:inline">Search</span>
-          </span>
-          <span className="hidden font-mono text-xs text-muted-foreground uppercase md:inline">{MOD} K</span>
-        </Button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        {/* Opening focuses the search field (the first focusable thing inside); Escape or a click outside closes it. */}
-        <Popover.Content
-          align="end"
-          sideOffset={8}
-          collisionPadding={16}
-          aria-label="Search tools"
-          className="z-50 w-[min(28rem,calc(100vw-2rem))] border-2 border-foreground bg-popover shadow-[6px_6px_0_var(--foreground)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1"
+    // The footprint in the bar stays button-sized; the open bar is laid over the top bar from its right edge.
+    <div ref={box} className={cn('relative size-9 md:w-44', heroShown && 'hidden')}>
+      <CommandPrimitive
+        label="Search tools"
+        shouldFilter={false}
+        value={selected}
+        onValueChange={setSelected}
+        // Clicking a result moves focus to cmdk's root, still inside, so only leaving it altogether closes.
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && close()}
+        style={open ? { width } : undefined}
+        className="absolute top-0 right-0 z-40 w-full transition-[width] duration-300 ease-out in-[.reduce-motion]:transition-none"
+      >
+        <label
+          className={cn(
+            'flex h-9 items-center border-2 border-foreground bg-background text-sm',
+            open ? 'gap-2.5 px-3' : 'cursor-pointer gap-0 px-2 hover:bg-muted md:gap-2.5 md:px-3',
+          )}
         >
-          <Command label="Search tools" shouldFilter={false} value={selected} onValueChange={setSelected}>
-            <CommandInput placeholder="What do you want to do?" value={search} onValueChange={type} />
-            <CommandList>
-              <CommandEmpty>No tools match that yet.</CommandEmpty>
-              {search ? (
-                // While typing, one list with the best match first.
-                results(search).map((r) => r.node)
-              ) : (
-                <>
-                  {recent.length > 0 && <CommandGroup heading="Recent">{recent.slice(0, 3).map((t) => item(t, 'recent'))}</CommandGroup>}
-                  {toolsByCategory.map(({ category, tools }) => (
-                    <CommandGroup key={category} heading={category}>
-                      {tools.map((t) => item(t, category))}
-                    </CommandGroup>
-                  ))}
-                  <CommandGroup heading="App">{app.map(appItem)}</CommandGroup>
-                </>
-              )}
-            </CommandList>
-          </Command>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+          <Search aria-hidden className="size-4 shrink-0" />
+          <CommandPrimitive.Input
+            ref={input}
+            value={search}
+            onValueChange={type}
+            onFocus={show}
+            onKeyDown={(e) => e.key === 'Escape' && hide()}
+            placeholder={open ? 'What do you want to do?' : 'Search'}
+            className={cn('min-w-0 flex-1 bg-transparent outline-none', open ? 'placeholder:text-muted-foreground' : 'cursor-pointer font-semibold placeholder:text-foreground')}
+          />
+          <kbd className="hidden font-mono text-xs text-muted-foreground uppercase md:inline">{open ? 'Esc' : `${MOD} K`}</kbd>
+        </label>
+        {open && (
+          <CommandList className="absolute inset-x-0 top-full mt-2 max-h-[min(30rem,calc(100svh-6rem))] border-2 border-foreground bg-popover p-1 text-popover-foreground shadow-[6px_6px_0_var(--foreground)]">
+            <CommandEmpty>No tools match that yet.</CommandEmpty>
+            {search ? (
+              // While typing, one list with the best match first.
+              results(search).map((r) => r.node)
+            ) : (
+              <>
+                {recent.length > 0 && <CommandGroup heading="Recent">{recent.slice(0, 3).map((t) => item(t, 'recent'))}</CommandGroup>}
+                {toolsByCategory.map(({ category, tools }) => (
+                  <CommandGroup key={category} heading={category}>
+                    {tools.map((t) => item(t, category))}
+                  </CommandGroup>
+                ))}
+                <CommandGroup heading="App">{app.map(appItem)}</CommandGroup>
+              </>
+            )}
+          </CommandList>
+        )}
+      </CommandPrimitive>
+    </div>
   )
 }

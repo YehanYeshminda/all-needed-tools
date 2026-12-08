@@ -36,7 +36,7 @@ export function Band({ kicker, title, description, meta, action, children, class
           <SqueezeText key={title} lines={[title]} label={title} className={cn(display, 'text-[clamp(2rem,5vw,4.5rem)] leading-[0.9] tracking-[-0.03em] text-balance')} />
           <p className="max-w-3xl text-pretty md:text-[1.05rem]">
             {description}
-            {meta && <span className="ml-2 font-mono text-xs whitespace-nowrap uppercase">{meta}</span>}
+            {meta && <span className="ml-2 font-mono text-xs uppercase">{meta}</span>}
           </p>
         </div>
         {action}
