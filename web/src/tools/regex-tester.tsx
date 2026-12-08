@@ -20,14 +20,14 @@ const FLAGS = [
   ['x', 'Spaces ignored'],
 ] as const
 
-/** The text with each match marked, every other one lighter so two side by side stay apart. */
+/** The text with each match marked, every other one in ink so two side by side stay apart. */
 function marked(text: string, matches: Answer['matches']) {
   const out: ReactNode[] = []
   let at = 0
   matches.forEach((m, i) => {
     // Skips empty matches, and ones from a moment ago that no longer line up with the text being typed.
     if (m.end <= m.start || m.start < at || text.slice(m.start, m.end) !== m.text) return
-    out.push(text.slice(at, m.start), <mark key={i} className={cn('text-(--cat-fg)', i % 2 ? 'bg-(--cat)/55' : 'bg-(--cat)')}>{m.text}</mark>)
+    out.push(text.slice(at, m.start), <mark key={i} className={i % 2 ? 'bg-foreground text-background' : 'bg-(--cat) text-(--cat-fg)'}>{m.text}</mark>)
     at = m.end
   })
   out.push(text.slice(at))
@@ -70,7 +70,7 @@ export default function RegexTester() {
             </pre>
           )}
         </div>
-        <div className="grid h-[min(80svh,40rem)] min-h-0 flex-1 grid-cols-1 grid-rows-2 gap-5 lg:h-auto">
+        <div className="grid h-[min(80svh,40rem)] min-h-0 grid-cols-1 grid-rows-2 gap-5 lg:h-auto lg:flex-1">
           <div className="flex min-h-0 flex-col gap-3">
             <Head label="Test text" />
             <Textarea aria-label="Test text" spellCheck={false} placeholder="Paste text to search, like a log, a list of emails or some code." className="field-sizing-fixed min-h-0 flex-1 resize-none font-mono text-sm leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} />
@@ -121,7 +121,7 @@ export default function RegexTester() {
           <Head label="Found">{answer && answer.count > answer.matches.length && `First ${answer.matches.length.toLocaleString()} listed`}</Head>
           <Figure on={!!answer?.count} value={answer ? answer.count.toLocaleString() : '—'} label={answer?.count === 1 ? 'Match' : 'Matches'} />
           {answer && answer.matches.length > 0 && (
-            <ol className="divide-y border-b font-mono text-xs">
+            <ol className="max-h-[60svh] divide-y overflow-y-auto border-b font-mono text-xs lg:max-h-none lg:overflow-visible">
               {answer.matches.slice(0, 200).map((m, i) => (
                 <li key={i} className="space-y-0.5 py-1.5">
                   <div className="flex gap-2">

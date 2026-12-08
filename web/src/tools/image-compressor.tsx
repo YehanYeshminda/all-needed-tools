@@ -385,7 +385,7 @@ export default function ImageCompressor() {
 
 // The Add and Start over tiles at the end of the strip.
 const stripAction =
-  'flex size-20 cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-foreground/50 text-center text-xs font-semibold leading-tight outline-none transition-colors hover:border-foreground hover:bg-muted focus-visible:border-foreground focus-visible:bg-muted focus-within:border-foreground focus-within:bg-muted'
+  'relative flex size-20 cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-foreground/50 text-center text-xs font-semibold leading-tight outline-none transition-colors hover:border-foreground hover:bg-muted focus-visible:border-foreground focus-visible:bg-muted focus-within:border-foreground focus-within:bg-muted'
 
 // A green poster chip, like the Developer category block.
 const savedColor = 'bg-[#19c37d] font-bold text-[#111]'

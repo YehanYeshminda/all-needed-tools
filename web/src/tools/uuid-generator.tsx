@@ -76,12 +76,13 @@ export default function UuidGenerator() {
             {error}
           </p>
         )}
-        <ol className="min-h-0 flex-1 divide-y overflow-y-auto border-y-2 border-foreground">
+        <ol className="max-h-[60svh] min-h-0 flex-1 divide-y overflow-y-auto border-y-2 border-foreground lg:max-h-none">
           {shown.map((u, i) => (
             <li key={i}>
-              <button type="button" onClick={() => copy(i)} className="flex w-full items-center gap-4 px-1 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted">
-                <span className="w-8 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{pad(i + 1)}</span>
-                <span className="min-w-0 flex-1 font-mono text-sm break-all md:text-base">{u}</span>
+              <button type="button" onClick={() => copy(i)} className="flex w-full items-center gap-3 px-1 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted sm:gap-4">
+                {/* On phones the number gives its room to the UUID, so each fits on one line. */}
+                <span className="hidden w-8 shrink-0 font-mono text-xs text-muted-foreground tabular-nums sm:inline">{pad(i + 1)}</span>
+                <span className="min-w-0 flex-1 font-mono text-[0.8125rem] break-all sm:text-sm md:text-base">{u}</span>
                 <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5" aria-label="Copy">
                   {copyIcon(i)}
                 </span>

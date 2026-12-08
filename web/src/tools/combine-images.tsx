@@ -179,7 +179,7 @@ export default function CombineImages() {
           ))}
           {items.length < max && (
             <li className="w-28 shrink-0">
-              <label className="flex h-20 cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-foreground/50 text-xs font-semibold transition-colors hover:border-foreground hover:bg-muted focus-within:border-foreground focus-within:bg-muted">
+              <label className="relative flex h-20 cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-foreground/50 text-xs font-semibold transition-colors hover:border-foreground hover:bg-muted focus-within:border-foreground focus-within:bg-muted">
                 <Plus className="size-5" />
                 Add pictures
                 {addInput}

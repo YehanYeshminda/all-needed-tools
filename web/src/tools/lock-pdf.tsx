@@ -169,7 +169,7 @@ export default function LockPdf() {
               {busy ? (locking ? 'Locking…' : 'Unlocking…') : locking ? 'Lock and download' : 'Unlock and download'}
             </Button>
             {busy && <UploadProgress sent={sent} working={locking ? 'Locking…' : 'Unlocking…'} />}
-            {done && !busy && <p className="font-mono text-xs text-muted-foreground">Saved {done}</p>}
+            {done && !busy && <p className="font-mono text-xs break-all text-muted-foreground">Saved {done}</p>}
           </section>
         )}
 
