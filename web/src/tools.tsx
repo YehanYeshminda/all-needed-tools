@@ -1,4 +1,4 @@
-import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, LockKeyhole, MonitorSmartphone, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, LockKeyhole, MonitorSmartphone, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, Webhook, WholeWord, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
@@ -51,6 +51,7 @@ const TimezoneConverter = lazy(() => import('@/tools/timezone-converter'))
 const UnitConverter = lazy(() => import('@/tools/unit-converter'))
 const UrlEncoder = lazy(() => import('@/tools/url-encoder'))
 const UuidGenerator = lazy(() => import('@/tools/uuid-generator'))
+const WebhookInspector = lazy(() => import('@/tools/webhook-inspector'))
 const WatermarkImage = lazy(() => import('@/tools/watermark-image'))
 const WordCounter = lazy(() => import('@/tools/word-counter'))
 const YamlJson = lazy(() => import('@/tools/yaml-json'))
@@ -539,6 +540,16 @@ export const tools: Tool[] = [
     keywords: 'unix timestamp epoch time date convert seconds milliseconds iso 8601 utc rfc 2822 now',
     formats: 'Numbers, dates',
     page: TimestampConverter,
+  },
+  {
+    path: '/webhook-inspector',
+    name: 'Webhook inspector',
+    description: 'Get a URL that catches webhooks and see each request live: method, path, headers and body.',
+    icon: Webhook,
+    category: 'Developer',
+    keywords: 'webhook inspector request bin catcher endpoint test debug http post callback stripe github slack payload headers live url',
+    formats: 'HTTP requests',
+    page: WebhookInspector,
   },
   {
     path: '/unit-converter',

@@ -1,6 +1,7 @@
 mod b64;
 mod dev;
 mod everyday;
+mod hooks;
 mod img;
 mod imgtools;
 mod json;
@@ -13,6 +14,7 @@ mod pdfextra;
 mod pdftext;
 mod qr;
 mod share;
+mod supabase;
 mod slides;
 mod table;
 mod text;
@@ -26,7 +28,7 @@ use axum::{
     http::{HeaderValue, Uri, header},
     middleware::map_response,
     response::Response,
-    routing::{get, post},
+    routing::{any, delete, get, post},
 };
 use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
@@ -58,7 +60,7 @@ async fn config() -> Json<Value> {
             "share_bytes": share::MAX_BYTES,
         },
         // For the browser's live Clipboard; null leaves it off.
-        "realtime": share::realtime(),
+        "realtime": supabase::realtime(),
     }))
 }
 
@@ -75,7 +77,7 @@ async fn cache(uri: Uri, mut res: Response) -> Response {
 async fn main() {
     STARTED.get_or_init(Instant::now);
     dotenvy::dotenv().ok(); // SUPABASE_URL and SUPABASE_SECRET_KEY for sharing, if they're in a .env file
-    tokio::spawn(share::sweep_forever());
+    tokio::spawn(supabase::sweep_forever());
     let dist = std::env::var("STATIC_DIR").unwrap_or_else(|_| "../web/dist".into());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
 
@@ -142,6 +144,11 @@ async fn main() {
         .route("/api/share", post(share::create).layer(DefaultBodyLimit::max(share::MAX_BYTES)))
         .route("/api/share/{id}", get(share::info))
         .route("/api/share/{id}/open", post(share::open))
+        .route("/api/hooks", post(hooks::create))
+        .route("/api/hooks/{id}", get(hooks::list))
+        .route("/api/hooks/{id}/requests", delete(hooks::clear))
+        .route("/h/{id}", any(hooks::capture).layer(DefaultBodyLimit::max(hooks::MAX_BODY)))
+        .route("/h/{id}/{*rest}", any(hooks::capture).layer(DefaultBodyLimit::max(hooks::MAX_BODY)))
         .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))))
         .layer(map_response(cache));
 

@@ -5,12 +5,12 @@ Everyday tools in one web app, with more on the way:
 - **Images:** image compressor, resize & convert, crop, rotate & flip, combine images, blur & hide, remove photo metadata, QR code generator, QR code reader, watermark photos, SVG to PNG, favicon maker, color picker
 - **Documents:** merge PDF, split PDF, PDF to images, extract images from PDF, rotate & organize PDF, images to PDF, compress PDF, lock & unlock PDF, sign PDF, page numbers & watermark, PDF to text
 - **Text:** word counter, text compare, case converter, sort & clean lines, lorem ipsum, Markdown preview
-- **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, number bases, timestamp converter
+- **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, webhook inspector, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, number bases, timestamp converter
 - **Everyday:** unit converter, percentage calculator, loan calculator, date calculator, time zone converter, CSV, JSON & Excel
 - **Share:** send files, one-time secret, clipboard
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored, except what you choose to share (below).
-- **Sharing:** [Supabase](https://supabase.com) keeps shared files and secrets (the `shares` table and private `shares` bucket, from [`supabase/migrations`](supabase/migrations)) until their last opening or expiry, swept hourly. The browser encrypts them first (AES-256-GCM) and the key lives only in the link after `#`, so neither the server nor Supabase can read them. The Clipboard's rooms are Supabase Realtime channels the browser joins with the publishable key; messages are encrypted with the room key from the link the same way, and nothing is stored.
+- **Sharing:** [Supabase](https://supabase.com) keeps shared files and secrets (the `shares` table and private `shares` bucket, from [`supabase/migrations`](supabase/migrations)) until their last opening or expiry, swept hourly. The browser encrypts them first (AES-256-GCM) and the key lives only in the link after `#`, so neither the server nor Supabase can read them. The Clipboard's rooms are Supabase Realtime channels the browser joins with the publishable key; messages are encrypted with the room key from the link the same way, and nothing is stored. The webhook inspector keeps the requests sent to `/h/{id}` in Supabase (the newest 50 per URL, for 7 days) and pings a Realtime channel so an open inspector shows each one at once.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
 
 ## Run it locally
@@ -93,6 +93,10 @@ cd server && cargo test
 | `POST /api/share?kind=file&views=5&hours=24` | Body: bytes encrypted in the browser (`kind` `file` or `secret`, `views` 1–100, `hours` 1, 24 or 168). `{id, expires_at}`. 503 when `SUPABASE_URL` and `SUPABASE_SECRET_KEY` aren't set. |
 | `GET /api/share/{id}` | `{kind, size, views_left, expires_at}`, without using up an opening (so chat-app link previews don't). |
 | `POST /api/share/{id}/open` | Uses up one opening: the encrypted bytes, with `X-Views-Left`. The last one deletes the share. |
+| `POST /api/hooks` | A webhook URL for 7 days: `{id, token, expires_at}`. Send requests to `/h/{id}`; read them with the token. |
+| `ANY /h/{id}` and `/h/{id}/…` | Records the request (method, path, query, headers, first 256 KB of a body up to 1 MB) and answers `{"ok": true}`, with CORS open to every site. 404 for an unknown or expired URL. |
+| `GET /api/hooks/{id}` | With `X-Token`: `{expires_at, requests}`, the newest 50 first, bodies as text or Base64 (`body_base64`). |
+| `DELETE /api/hooks/{id}/requests` | With `X-Token`: forgets them all. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |

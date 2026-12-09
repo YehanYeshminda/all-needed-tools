@@ -1,4 +1,4 @@
-import { RealtimeClient } from '@supabase/realtime-js'
+import type { RealtimeClient } from '@supabase/realtime-js'
 import { Check, Copy, Download, FileUp, RefreshCw, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useLimits } from '@/lib/api'
 import { useDropTarget } from '@/lib/incoming-files'
+import { realtimeClient } from '@/lib/realtime'
 import { b64url, decrypt, encrypt, fromB64url, newKey, openShare, saveFile, share } from '@/lib/share'
 import { cn, formatBytes } from '@/lib/utils'
 
@@ -85,12 +86,14 @@ export default function Clipboard() {
   useEffect(() => {
     let client: RealtimeClient | undefined
     let gone = false
-    fetch('/api/config')
-      .then((r) => r.json())
-      .then(({ realtime }: { realtime: { url: string; key: string } | null }) => {
-        if (gone) return
-        if (!realtime) return setStatus('off')
-        client = new RealtimeClient(`${realtime.url.replace(/^http/, 'ws')}/realtime/v1`, { params: { apikey: realtime.key } })
+    realtimeClient()
+      .then((c) => {
+        if (gone) {
+          c?.disconnect()
+          return
+        }
+        if (!c) return setStatus('off')
+        client = c
         const ch = client.channel(`clipboard:${room.id}`, { config: { broadcast: { self: false }, presence: { key: crypto.randomUUID() } } })
         const send = async (item: Item) => ch.send({ type: 'broadcast', event: 'item', payload: { data: b64url(await encrypt(room.key, new TextEncoder().encode(JSON.stringify(item)))) } })
         ch.on('broadcast', { event: 'item' }, async ({ payload }) => {
