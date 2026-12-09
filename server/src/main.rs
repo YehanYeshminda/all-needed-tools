@@ -5,6 +5,7 @@ mod hooks;
 mod img;
 mod imgtools;
 mod json;
+mod links;
 mod meta;
 mod office;
 mod password;
@@ -28,7 +29,7 @@ use axum::{
     http::{HeaderValue, Uri, header},
     middleware::map_response,
     response::Response,
-    routing::{any, delete, get, post, put},
+    routing::{any, delete, get, patch, post, put},
 };
 use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
@@ -148,6 +149,10 @@ async fn main() {
         .route("/api/hooks/{id}", get(hooks::list))
         .route("/api/hooks/{id}/requests", delete(hooks::clear))
         .route("/api/hooks/{id}/response", put(hooks::set_response))
+        .route("/api/links", post(links::create))
+        .route("/api/links/mine", post(links::mine))
+        .route("/api/links/{id}", patch(links::update).delete(links::remove))
+        .route("/go/{id}", get(links::go))
         .route("/h/{id}", any(hooks::capture).layer(DefaultBodyLimit::max(hooks::MAX_BODY)))
         .route("/h/{id}/{*rest}", any(hooks::capture).layer(DefaultBodyLimit::max(hooks::MAX_BODY)))
         .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))))

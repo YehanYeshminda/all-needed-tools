@@ -1,4 +1,4 @@
-import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, LockKeyhole, MonitorSmartphone, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, Webhook, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, Link2, ListTree, LockKeyhole, MonitorSmartphone, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, Webhook, WholeWord, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
@@ -57,6 +57,7 @@ const QrGenerator = lazyPage(() => import('@/tools/qr-generator'))
 const QrReader = lazyPage(() => import('@/tools/qr-reader'))
 const RegexTester = lazyPage(() => import('@/tools/regex-tester'))
 const SendFiles = lazyPage(() => import('@/tools/send-files'))
+const ShortLinks = lazyPage(() => import('@/tools/short-links'))
 const SignPdf = lazyPage(() => import('@/tools/sign-pdf'))
 const SortLines = lazyPage(() => import('@/tools/sort-lines'))
 const SvgToPng = lazyPage(() => import('@/tools/svg-to-png'))
@@ -660,6 +661,16 @@ export const tools: Tool[] = [
     formats: 'Text, any file',
     limit: (l) => `${formatBytes(l.share_bytes)} a file`,
     page: Clipboard,
+  },
+  {
+    path: '/short-links',
+    name: 'Short links & QR',
+    description: 'Make a short link with a QR code, see how often it’s opened, and change where it goes any time, even after the code is printed.',
+    icon: Link2,
+    category: 'Share',
+    keywords: 'short link url shortener shorten tiny bitly redirect qr code dynamic editable change destination clicks count analytics track custom slug vanity',
+    formats: 'Web addresses',
+    page: ShortLinks,
   },
 ]
 

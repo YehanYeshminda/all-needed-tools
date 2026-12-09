@@ -7,10 +7,10 @@ Everyday tools in one web app, with more on the way:
 - **Text:** word counter, text compare, case converter, sort & clean lines, lorem ipsum, Markdown preview
 - **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, webhook inspector & mock API, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, number bases, timestamp converter
 - **Everyday:** unit converter, percentage calculator, loan calculator, date calculator, time zone converter, CSV, JSON & Excel
-- **Share:** send files, one-time secret, clipboard
+- **Share:** send files, one-time secret, clipboard, short links & QR
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored, except what you choose to share (below).
-- **Sharing:** [Supabase](https://supabase.com) keeps shared files and secrets (the `shares` table and private `shares` bucket, from [`supabase/migrations`](supabase/migrations)) until their last opening or expiry, swept hourly. The browser encrypts them first (AES-256-GCM) and the key lives only in the link after `#`, so neither the server nor Supabase can read them. The Clipboard's rooms are Supabase Realtime channels the browser joins with the publishable key; messages are encrypted with the room key from the link the same way, and nothing is stored. The webhook inspector keeps the requests sent to `/h/{id}` in Supabase (the newest 50 per URL, for 7 days) and pings a Realtime channel so an open inspector shows each one at once.
+- **Sharing:** [Supabase](https://supabase.com) keeps shared files and secrets (the `shares` table and private `shares` bucket, from [`supabase/migrations`](supabase/migrations)) until their last opening or expiry, swept hourly. The browser encrypts them first (AES-256-GCM) and the key lives only in the link after `#`, so neither the server nor Supabase can read them. The Clipboard's rooms are Supabase Realtime channels the browser joins with the publishable key; messages are encrypted with the room key from the link the same way, and nothing is stored. The webhook inspector keeps the requests sent to `/h/{id}` in Supabase (the newest 50 per URL, for 7 days) and pings a Realtime channel so an open inspector shows each one at once. Short links (`/go/{id}`) and their daily click counts live there too.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
 
 ## Run it locally
@@ -98,6 +98,10 @@ cd server && cargo test
 | `GET /api/hooks/{id}` | With `X-Token`: `{expires_at, requests}`, the newest 50 first, bodies as text or Base64 (`body_base64`). |
 | `DELETE /api/hooks/{id}/requests` | With `X-Token`: forgets them all. |
 | `PUT /api/hooks/{id}/response` | With `X-Token`. Body: `{status, type, body, delay_ms}` (status 200–599, body up to 64 KB, delay up to 10 s): what the URL answers from now on, which makes it a mock API. `GET /api/hooks/{id}` returns it as `response`. |
+| `POST /api/links` | Body: `{target, slug?}`, an http(s) address and an optional ending (3–40 lowercase letters, digits, hyphens). `{id, token}`: the link is `/go/{id}` (7 random characters without an ending); the token edits it. 409 if the ending is taken. |
+| `POST /api/links/mine` | Body: `{links: [{id, token}]}`, up to 200. `{links: [{id, target, clicks, created_at, disabled, days}]}` for those whose token fits; `days` is the clicks on each of the last 30 days (UTC), oldest first. |
+| `PATCH /api/links/{id}` | With `X-Token`. Body: `{target}`: where it goes from now on, clicks kept. `DELETE` removes it. |
+| `GET /go/{id}` | 302 to the link's target (never cached, so a new target counts at once), counting the click; 404 page if there's none. Set `disabled` on a row in Supabase to stop an abused link. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |

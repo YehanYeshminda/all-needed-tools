@@ -15,9 +15,8 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
-use crate::supabase::{Error, err, new_id, supabase, upstream, valid_id};
+use crate::supabase::{Error, err, hash, new_id, supabase, upstream, valid_id};
 
 /// Largest body taken; the first STORED_BODY bytes of it are kept.
 pub const MAX_BODY: usize = 1024 * 1024;
@@ -27,10 +26,6 @@ const KEEP: i64 = 50;
 /// New requests are turned away once stored bodies reach this, well under the free plan's 500 MB database.
 const TOTAL_CAP: i64 = 200 * 1024 * 1024;
 const GONE: &str = "This webhook URL has expired, or it doesn't exist.";
-
-fn hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
-}
 
 /// POST /api/hooks: a new URL for 7 days. `{id, token, expires_at}`; send requests to /h/{id}, read them with the token.
 pub async fn create() -> Result<Json<Value>, Error> {
