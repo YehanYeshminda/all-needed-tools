@@ -1,6 +1,6 @@
 import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Send, Sun, type LucideIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
 import { find, MOD, setHeroShown, ToolItem, usePreloadSelected } from '@/components/search-command'
@@ -14,7 +14,7 @@ import { gsap, useGSAP } from '@/lib/gsap'
 import { Link, navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { APP_NAME, tools, toolsByCategory } from '@/tools'
+import { APP_NAME, tools, toolsByCategory, type Tool } from '@/tools'
 
 const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces, Everyday: Sun, Share: Send }
 
@@ -52,17 +52,16 @@ export function Home() {
             </div>
           </div>
         </div>
+        <Mosaic />
         <YourTools />
       </section>
 
-      {/* Five blocks with no empty slots: one column on phones, 2 + 2 + 1 (full width) on tablets, 3 + 2 on laptops (a
-          6-column grid), all five in a row from 1536px. */}
-      <div className="grid grid-cols-1 border-t-2 border-foreground md:grid-cols-2 lg:grid-cols-6 2xl:grid-cols-5">
+      {/* Six blocks with no empty slots: one column on phones, two on tablets, three from laptops up. */}
+      <div className="grid grid-cols-1 border-t-2 border-foreground md:grid-cols-2 lg:grid-cols-3">
         {toolsByCategory.map(({ category, tools }, i) => {
           const Icon = categoryIcon[category]
-          const span = cn(i === toolsByCategory.length - 1 && 'md:col-span-2', i < 3 ? 'lg:col-span-2' : 'lg:col-span-3', '2xl:col-span-1')
           return (
-            <section key={category} data-cat={category} className={cn('group/block flex min-h-[27rem] flex-col gap-6 bg-(--cat) px-5 pt-7 pb-8 text-(--cat-fg) md:px-9', span)}>
+            <section key={category} data-cat={category} className="group/block flex min-h-[27rem] flex-col gap-6 bg-(--cat) px-5 pt-7 pb-8 text-(--cat-fg) md:px-9">
               <div className="flex items-start justify-between">
                 {/* On hover the number squeezes along Archivo's width axis and the icon tips over. */}
                 <span className={cn(display, 'text-7xl leading-[0.8] transition-[font-stretch] duration-300 group-hover/block:font-stretch-62%')}>{pad(i + 1)}</span>
@@ -76,10 +75,13 @@ export function Home() {
                         page); a long name wraps rather than lose its end. */}
                     <Link href={t.path} title={t.description} className="group flex flex-col gap-0.5 py-3 outline-none focus-visible:underline">
                       <span className="flex items-center justify-between gap-3 text-xl font-extrabold">
-                        <span className="min-w-0">{t.name}</span>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <t.icon aria-hidden className="size-5 shrink-0" strokeWidth={2.25} />
+                          {t.name}
+                        </span>
                         <ArrowRight className="size-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1.5" />
                       </span>
-                      <span className="truncate text-sm">{t.description}</span>
+                      <span className="truncate pl-7.5 text-sm">{t.description}</span>
                     </Link>
                   </li>
                 ))}
@@ -111,6 +113,59 @@ export function Home() {
         </span>
       </footer>
     </>
+  )
+}
+
+const allTools = toolsByCategory.flatMap((g) => g.tools)
+// Squares per row: all of them in one row on wide screens, two rows on tablets (one more square for All tools).
+const across = { '--one': allTools.length + 1, '--two': Math.ceil((allTools.length + 1) / 2) } as CSSProperties
+
+/**
+ * Every tool as a square in its category's colour, in one strip under the search. Pointing at one names it and fades
+ * the other categories back; a click opens it. Mouse only: the blocks below are the keyboard and screen reader way in.
+ */
+function Mosaic() {
+  const [hover, setHover] = useState<Tool | null>(null)
+  return (
+    <div aria-hidden className="mt-10 hidden md:block" onPointerLeave={() => setHover(null)}>
+      <p className="mb-3 flex min-h-6 items-baseline justify-between gap-4">
+        {hover ? (
+          <span className="min-w-0 truncate">
+            <strong className="font-extrabold">{hover.name}</strong>
+            <span className="text-muted-foreground"> · {hover.description}</span>
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">Every tool, one square each. Point at one to see it.</span>
+        )}
+        <span className={cn(eyebrow, 'shrink-0')}>{hover ? hover.category : `${allTools.length} tools · ${toolsByCategory.length} categories`}</span>
+      </p>
+      <div style={across} className="grid grid-cols-[repeat(var(--two),minmax(0,1fr))] gap-1 xl:grid-cols-[repeat(var(--one),minmax(0,1fr))]">
+        {allTools.map((t) => (
+          <Link
+            key={t.path}
+            href={t.path}
+            tabIndex={-1}
+            data-cat={t.category}
+            onPointerEnter={() => setHover(t)}
+            className={cn(
+              'flex aspect-square items-center justify-center bg-(--cat) text-(--cat-fg) transition-[opacity,translate,box-shadow] duration-200',
+              hover && hover.category !== t.category && 'opacity-25',
+              hover === t && 'relative z-10 -translate-x-0.5 -translate-y-0.5 shadow-[3px_3px_0_var(--foreground)]',
+            )}
+          >
+            <t.icon className="size-1/2" strokeWidth={2} />
+          </Link>
+        ))}
+        <Link
+          href="/tools"
+          tabIndex={-1}
+          onPointerEnter={() => setHover(null)}
+          className="flex aspect-square items-center justify-center border-2 border-foreground transition-colors hover:bg-foreground hover:text-background"
+        >
+          <ArrowRight className="size-1/2" />
+        </Link>
+      </div>
+    </div>
   )
 }
 
