@@ -86,7 +86,7 @@ function SideGroup({ label, children }: { label: ReactNode; children: ReactNode 
 function SideTool({ tool: t, current }: { tool: Tool; current: boolean }) {
   return (
     <li>
-      <Link href={t.path} grow aria-current={current ? 'page' : undefined} className={cn(sideLink, 'group/side flex items-center justify-between gap-2 font-semibold')}>
+      <Link href={t.path} aria-current={current ? 'page' : undefined} className={cn(sideLink, 'group/side flex items-center justify-between gap-2 font-semibold')}>
         {t.name}
         {isNew(t) && <NewTag className="group-aria-[current=page]/side:bg-background group-aria-[current=page]/side:text-foreground" />}
       </Link>

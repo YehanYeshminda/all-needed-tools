@@ -129,7 +129,7 @@
 }
 .reduce-motion :is(.animate-ping, .stripes) { animation: none; }
 
-/* A tool clicked on the home page or in the sidebar grows into the strip at the top of its page (navigate() in router.tsx). The page
+/* A tool clicked on the home page grows into the strip at the top of its page (navigate() in router.tsx). The page
    swaps at once, no fade; only the box grows, showing the strip from its top-left corner rather than stretching it. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 ::view-transition-group(grow) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
