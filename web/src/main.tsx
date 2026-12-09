@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import './lib/feedback' // copy, error and download feedback for every page
 
 // A tab left open across an update asks for a tool's old code, which is gone: load the new version instead of a blank page.
 // Once a minute at most, so a file that is really missing can't reload the page over and over.

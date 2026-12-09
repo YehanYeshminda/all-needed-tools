@@ -24,6 +24,9 @@ import { APP_NAME, isNew, tools, toolsByCategory, type Tool } from '@/tools'
 export function Home() {
   // The tool pointed at in the strip, lit up wherever it sits in the task rows.
   const [spot, setSpot] = useState<string | null>(null)
+  // The tools the hero search matches while something is typed in it, lit up in the strip and the task rows.
+  const [found, setFound] = useState<Tool[] | null>(null)
+  const lit = new Set([...(found ?? []).map((t) => t.path), ...(spot ? [spot] : [])])
   return (
     <>
       <section className={cn(gutter, 'py-12 md:py-14')}>
@@ -45,7 +48,7 @@ export function Home() {
             {tools.length} free tools for images, PDFs, text, code and everyday sums. No sign-up, no watermarks. Files are processed in memory on a Rust server and never stored.
           </p>
           <div className="space-y-4">
-            <HeroSearch />
+            <HeroSearch onFound={setFound} />
             <div className="flex flex-wrap items-center justify-between gap-4">
               <DropCue />
               <Button asChild className="group h-12 w-full gap-3 px-6 text-sm font-extrabold font-stretch-112% uppercase sm:w-auto">
@@ -57,11 +60,11 @@ export function Home() {
             </div>
           </div>
         </div>
-        <Mosaic onSpot={setSpot} />
+        <Mosaic onSpot={setSpot} found={found} />
         <YourTools />
       </section>
 
-      <Tasks spot={spot} />
+      <Tasks lit={lit} />
 
       <Server />
 
@@ -90,7 +93,7 @@ const across = { '--one': allTools.length + 1, '--two': Math.ceil((allTools.leng
  * Every tool as a square in its category's colour, in one strip under the search. Pointing at one names it, fades
  * the other categories back and lights it up in the task rows below; a click opens it. Mouse only: the blocks below are the keyboard and screen reader way in.
  */
-function Mosaic({ onSpot }: { onSpot: (path: string | null) => void }) {
+function Mosaic({ onSpot, found }: { onSpot: (path: string | null) => void; found: Tool[] | null }) {
   const [hover, setHover] = useState<Tool | null>(null)
   return (
     <div aria-hidden className="mt-10 hidden md:block" onPointerLeave={() => {
@@ -105,7 +108,9 @@ function Mosaic({ onSpot }: { onSpot: (path: string | null) => void }) {
             <span className="text-muted-foreground"> · {hover.description}</span>
           </span>
         ) : (
-          <span className="text-sm text-muted-foreground">Every tool, one square each. Point at one to see it.</span>
+          <span className="text-sm text-muted-foreground">
+            {found ? `${found.length} ${found.length === 1 ? 'tool matches' : 'tools match'} your search.` : 'Every tool, one square each. Point at one to see it.'}
+          </span>
         )}
         <span className={cn(eyebrow, 'shrink-0')}>{hover ? hover.category : `${allTools.length} tools · ${toolsByCategory.length} categories`}</span>
       </p>
@@ -122,7 +127,7 @@ function Mosaic({ onSpot }: { onSpot: (path: string | null) => void }) {
             }}
             className={cn(
               'flex aspect-square items-center justify-center bg-(--cat) text-(--cat-fg) transition-[opacity,translate,box-shadow] duration-200',
-              hover && hover.category !== t.category && 'opacity-25',
+              hover ? hover.category !== t.category && 'opacity-25' : found && !found.includes(t) && 'opacity-20',
               hover === t && 'relative z-10 -translate-x-0.5 -translate-y-0.5 shadow-[3px_3px_0_var(--foreground)]',
             )}
           >
@@ -171,9 +176,9 @@ const taskRows = (() => {
 /**
  * Every tool, grouped by the job it does rather than the kind of file: one row per task, its tools as chips in their
  * category's colour. Pointing at a chip (or tabbing to it) puts that tool's description where the row's note was.
- * `spot` is the tool pointed at in the strip above; its chips light up in every row it's in.
+ * `lit` holds the tools pointed at in the strip or matched by the search; their chips light up in every row they're in.
  */
-function Tasks({ spot }: { spot: string | null }) {
+function Tasks({ lit }: { lit: Set<string> }) {
   const [hover, setHover] = useState<{ row: number; tool: Tool } | null>(null)
   return (
     <section aria-labelledby="tasks-title" className={cn(gutter, 'border-t-2 border-foreground py-10 md:py-12')}>
@@ -203,7 +208,7 @@ function Tasks({ spot }: { spot: string | null }) {
                     href={t.path}
                     title={t.description}
                     data-cat={t.category}
-                    data-spot={spot === t.path || undefined}
+                    data-spot={lit.has(t.path) || undefined}
                     onPointerEnter={() => setHover({ row: i, tool: t })}
                     onFocus={() => setHover({ row: i, tool: t })}
                     className="group flex items-center gap-2.5 border-2 border-foreground py-1 pr-3 pl-1 text-sm leading-tight font-bold outline-none transition-colors duration-150 hover:bg-(--cat) hover:text-(--cat-fg) focus-visible:bg-(--cat) focus-visible:text-(--cat-fg) data-spot:bg-(--cat) data-spot:text-(--cat-fg)"
@@ -225,7 +230,7 @@ function Tasks({ spot }: { spot: string | null }) {
 }
 
 /** Type what you want to do; the best-matching tools drop down below, and Enter opens the first. */
-function HeroSearch() {
+function HeroSearch({ onFound }: { onFound: (found: Tool[] | null) => void }) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
   usePreloadSelected(selected)
@@ -254,9 +259,14 @@ function HeroSearch() {
             const found = find(tools, s)
             setSearch(s)
             setSelected(`home ${found[0]?.name}`)
+            onFound(s.trim() ? find(tools, s, 0.3) : null) // the clear matches, not every fuzzy one
             if (s.trim()) nudgeMascot(found.length ? 'type' : 'empty')
           }}
-          onKeyDown={(e) => e.key === 'Escape' && setSearch('')}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            setSearch('')
+            onFound(null)
+          }}
           placeholder="What do you want to do? Compress a PDF, convert a CSV…"
           className="min-w-0 flex-1 bg-transparent text-base text-ellipsis outline-none placeholder:text-muted-foreground"
         />

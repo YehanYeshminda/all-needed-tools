@@ -7,6 +7,7 @@ import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { useDropTarget } from '@/lib/incoming-files'
 import { realtimeClient } from '@/lib/realtime'
 import { b64url, decrypt, encrypt, fromB64url, newKey, openShare, saveFile, share } from '@/lib/share'
@@ -172,7 +173,7 @@ export default function Clipboard() {
   }
 
   function copy(value: string, what: string) {
-    navigator.clipboard.writeText(value).then(() => {
+    copyText(value).then(() => {
       setCopied(what)
       setTimeout(() => setCopied(''), 1500)
     })

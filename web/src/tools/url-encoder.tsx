@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Parts = { protocol: string; username: string; host: string; port: number | null; path: string; query: [string, string][]; fragment: string | null }
@@ -24,7 +25,7 @@ export default function UrlEncoder() {
   const parts = data?.parts
 
   function copy() {
-    navigator.clipboard.writeText(result).then(() => {
+    copyText(result).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })

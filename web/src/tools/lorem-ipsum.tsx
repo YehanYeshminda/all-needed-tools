@@ -7,6 +7,7 @@ import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Unit = 'paragraphs' | 'sentences' | 'words'
@@ -25,7 +26,7 @@ export default function LoremIpsum() {
 
   function copy() {
     if (!data) return
-    navigator.clipboard.writeText(data.text).then(() => {
+    copyText(data.text).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })

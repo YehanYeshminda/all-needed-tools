@@ -6,6 +6,7 @@ import { display, Figure, fitHeight, fitPreview, Head, pad, Panel, useFitScreen,
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { IMAGES as ACCEPT } from '@/lib/formats'
@@ -72,7 +73,7 @@ export default function QrReader() {
   })
 
   function copy(text: string) {
-    navigator.clipboard.writeText(text).then(() => {
+    copyText(text).then(() => {
       toast.success('Copied to clipboard')
       setCopied(text)
       setTimeout(() => setCopied(''), 1500)

@@ -1,0 +1,82 @@
+import { gsap } from '@/lib/gsap'
+
+// Feedback every tool gets without wiring it up itself. Each is one short move in answer to something that just
+// happened; nothing loops, and reduced motion makes them near-instant (see gsap.ts).
+// - copyText() copies, then flashes the text that was copied and pops the button that copied it.
+// - An error message (role="alert") shakes once when it appears.
+// - A download button (one with the Download icon) pops once when it becomes usable: the result is ready.
+
+const FLASH = 'rgba(25, 195, 125, 0.35)' // the "live" green, see-through
+const squash = (s: string) => s.replace(/\s+/g, '')
+
+/** What's showing `text` in the page: a box holding it, else the innermost element whose text it is (spacing aside). */
+function showing(text: string): HTMLElement | null {
+  const want = squash(text)
+  if (!want) return null
+  const main = document.querySelector('main') ?? document.body
+  for (const box of main.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input')) if (squash(box.value) === want) return box
+  let found: HTMLElement | null = null
+  for (const el of main.querySelectorAll<HTMLElement>('*')) {
+    const t = el.textContent ?? ''
+    if (t.length >= want.length && squash(t) === want) found = el // document order puts children after their parent
+  }
+  return found
+}
+
+const pop = (el: Element, from = 0.92) => gsap.fromTo(el, { scale: from }, { scale: 1, duration: 0.35, ease: 'back.out(3)', clearProps: 'transform' })
+
+/** navigator.clipboard.writeText, plus: the copied text flashes green where it's shown, and the Copy button pops. */
+export function copyText(text: string) {
+  const button = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
+  return navigator.clipboard.writeText(text).then(() => {
+    const el = showing(text)
+    if (el) gsap.fromTo(el, { backgroundColor: FLASH }, { backgroundColor: 'rgba(25, 195, 125, 0)', duration: 0.9, ease: 'power2.out', clearProps: 'backgroundColor' })
+    if (button) pop(button)
+  })
+}
+
+/** Selects the character at `line`:`column` (counted from 1) in a text box and scrolls it to the middle, so a reported
+ * mistake is in front of you. */
+export function showSpot(box: HTMLTextAreaElement | null, line: number, column: number) {
+  if (!box) return
+  const at = box.value.split('\n').slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + Math.max(0, column - 1)
+  box.focus()
+  box.setSelectionRange(at, Math.min(at + 1, box.value.length))
+  const lineHeight = parseFloat(getComputedStyle(box).lineHeight) || 20
+  box.scrollTop = Math.max(0, (line - 1) * lineHeight - box.clientHeight / 2)
+}
+
+const shake = (el: Element) => gsap.fromTo(el, { x: -6 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.35)', clearProps: 'transform' })
+
+const downloadIcon = (el: Element) => (el.matches('button, a') ? el.querySelector('svg.lucide-download') : null)
+function ready(el: Element, icon: Element) {
+  pop(el, 0.9)
+  gsap.fromTo(icon, { y: -5 }, { y: 0, duration: 0.5, ease: 'bounce.out', clearProps: 'transform' })
+}
+
+// Elements that come with a page as it opens aren't news; ones that turn up after it has settled are.
+let opened = performance.now()
+addEventListener('popstate', () => (opened = performance.now())) // navigate() fires popstate too
+
+new MutationObserver((records) => {
+  const settled = performance.now() - opened > 800
+  for (const r of records) {
+    if (r.type === 'attributes') {
+      // A download button losing `disabled`: its result just arrived.
+      const icon = r.oldValue !== null && !(r.target as Element).hasAttribute('disabled') && downloadIcon(r.target as Element)
+      if (icon) ready(r.target as Element, icon)
+      continue
+    }
+    if (!settled) continue
+    for (const node of r.addedNodes) {
+      if (!(node instanceof HTMLElement)) continue
+      const all = [node, ...node.querySelectorAll<HTMLElement>('[role="alert"], button, a')]
+      // Tools that animate their own error ([data-anim="error"]) and the toasts are left alone.
+      for (const el of all) if (el.matches('[role="alert"]') && !el.closest('[data-anim="error"], [data-sonner-toaster]')) shake(el)
+      for (const el of all) {
+        const icon = !el.hasAttribute('disabled') && downloadIcon(el)
+        if (icon) ready(el, icon)
+      }
+    }
+  }
+}).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'], attributeOldValue: true })

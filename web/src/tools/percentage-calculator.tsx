@@ -4,6 +4,7 @@ import { display, Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Sum = 'of' | 'is' | 'change' | 'add'
@@ -25,7 +26,7 @@ export default function PercentageCalculator() {
     <Input aria-label={label} inputMode="decimal" spellCheck={false} className={cn(display, 'inline-flex h-12 w-20 px-2 text-center text-xl tracking-[-0.02em] sm:w-28 sm:text-2xl md:w-32 md:text-3xl')} value={pairs[sum][i]} onChange={(e) => set(sum, i, e.target.value)} />
   )
   function copy(sum: Sum, text: string) {
-    navigator.clipboard.writeText(text).then(() => {
+    copyText(text).then(() => {
       setCopied(sum)
       setTimeout(() => setCopied(null), 1500)
     })

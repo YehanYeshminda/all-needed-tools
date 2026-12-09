@@ -8,6 +8,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ApiError, upload, useLimits } from '@/lib/api'
+import { copyText, showSpot } from '@/lib/feedback'
 import { JSON_FILES as ACCEPT } from '@/lib/formats'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
@@ -21,6 +22,7 @@ export default function JsonFormatter() {
   const [output, setOutput] = useState('')
   const [indent, setIndent] = useState(() => getSettings().json.indent as string)
   const [error, setError] = useState<JsonError | null>(null)
+  const inputBox = useRef<HTMLTextAreaElement>(null)
   const [sent, setSent] = useState<number | null>(null) // upload progress while formatting
   const busy = sent !== null
   const limits = useLimits()
@@ -83,6 +85,7 @@ export default function JsonFormatter() {
       const { line, column } = e instanceof ApiError ? (e.body as { line?: number; column?: number }) : {}
       // serde_json puts the location in the message too; we show it separately.
       setError({ message: (e as Error).message.replace(/ at line \d+ column \d+$/, ''), line, column })
+      if (line) showSpot(inputBox.current, line, column ?? 1) // select the mistake in the input
       if (e instanceof ApiError) setOutput('')
       setAttempt((a) => ({ n: a.n + 1, ok: false }))
     } finally {
@@ -91,7 +94,7 @@ export default function JsonFormatter() {
   }
 
   const copy = () =>
-    navigator.clipboard.writeText(output).then(() => {
+    copyText(output).then(() => {
       toast.success('Copied to clipboard')
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
@@ -112,6 +115,7 @@ export default function JsonFormatter() {
             <span className="hidden sm:inline">formats</span>
           </Head>
           <Textarea
+            ref={inputBox}
             aria-label="JSON to format"
             spellCheck={false}
             placeholder='Paste JSON or drop a .json file, e.g. {"name": "Ada", "skills": ["math", "code"]}'

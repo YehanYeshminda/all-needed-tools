@@ -16,10 +16,12 @@ export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
  * controlled value): cmdk does it after the list re-renders, and first scrolls to the result selected before, which can push the
  * best one half out of view.
  */
-export const find = <T extends { name: string; keywords: string }>(list: T[], search: string) =>
+/** The items matching `search`, best first. cmdk's match is fuzzy; `min` keeps only stronger ones: words in the name or
+ * keywords score 0.3 and up, letters scattered through them well under 0.1. */
+export const find = <T extends { name: string; keywords: string }>(list: T[], search: string, min = 0) =>
   list
     .map((x) => ({ x, score: Math.max(defaultFilter(x.name, search.trim()), defaultFilter(x.name, search.trim(), x.keywords.split(' ')) / 2) }))
-    .filter((r) => r.score > 0)
+    .filter((r) => r.score > min)
     .sort((a, b) => b.score - a.score)
     .map((r) => r.x)
 

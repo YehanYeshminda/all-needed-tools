@@ -5,6 +5,7 @@ import { Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { OFFLINE, statusMessage } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { saveFile } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
@@ -151,7 +152,7 @@ export default function ShortLinks() {
   }
 
   function copy(value: string, what: string) {
-    navigator.clipboard.writeText(value).then(() => {
+    copyText(value).then(() => {
       setCopied(what)
       setTimeout(() => setCopied(''), 1500)
     })

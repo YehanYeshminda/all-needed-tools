@@ -3,13 +3,14 @@ import { useState } from 'react'
 import { Head } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { copyText } from '@/lib/feedback'
 import { formatWhen } from '@/lib/share'
 
 /** The link a share tool made, ready to copy, with what it allows. */
 export function ShareLink({ link, expires, views }: { link: string; expires: Date; views: number }) {
   const [copied, setCopied] = useState(false)
   const copy = () =>
-    navigator.clipboard.writeText(link).then(() => {
+    copyText(link).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })

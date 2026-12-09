@@ -2,6 +2,7 @@ import { Check, Copy, Download, Eye } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Head } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
+import { copyText } from '@/lib/feedback'
 import { Link } from '@/lib/router'
 import { formatWhen, openShare, saveFile, shareInfo, type ShareInfo } from '@/lib/share'
 import { formatBytes } from '@/lib/utils'
@@ -58,7 +59,7 @@ export function ShareOpen({ id }: { id: string }) {
           <pre className="max-h-[50svh] overflow-auto border-2 border-foreground p-3 font-mono text-sm break-all whitespace-pre-wrap">{secret}</pre>
           <Button
             onClick={() =>
-              navigator.clipboard.writeText(secret).then(() => {
+              copyText(secret).then(() => {
                 setCopied(true)
                 setTimeout(() => setCopied(false), 1500)
               })

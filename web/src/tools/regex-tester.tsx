@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Span = { start: number; end: number; text: string }
@@ -47,7 +48,7 @@ export default function RegexTester() {
   const answer = pattern && !error ? data : null
 
   function copy() {
-    navigator.clipboard.writeText(answer?.replaced ?? '').then(() => {
+    copyText(answer?.replaced ?? '').then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })

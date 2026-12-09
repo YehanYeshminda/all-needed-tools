@@ -4,6 +4,7 @@ import { display, Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Answer = { kinds: { id: string; name: string }[]; units: { id: string; name: string; value: number }[] }
@@ -25,7 +26,7 @@ export default function UnitConverter() {
   const from = units.find((u) => u.id === unit)
 
   function copy(text: string) {
-    navigator.clipboard.writeText(text).then(() => {
+    copyText(text).then(() => {
       setCopied(text)
       setTimeout(() => setCopied(''), 1500)
     })

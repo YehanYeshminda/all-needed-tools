@@ -4,6 +4,7 @@ import { display, Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Moment = {
@@ -42,7 +43,7 @@ export default function TimestampConverter() {
   const { data, error } = useAnswer<Moment>('/api/time', JSON.stringify({ input, zone: ZONE }))
 
   function copy(value: string) {
-    navigator.clipboard.writeText(value).then(() => {
+    copyText(value).then(() => {
       setCopied(value)
       setTimeout(() => setCopied(''), 1500)
     })

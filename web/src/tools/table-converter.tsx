@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { TABLES as ACCEPT } from '@/lib/formats'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
@@ -108,7 +109,7 @@ export default function TableConverter() {
   async function copy() {
     const blob = await convert()
     if (!blob) return
-    await navigator.clipboard.writeText(await blob.text())
+    await copyText(await blob.text())
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }

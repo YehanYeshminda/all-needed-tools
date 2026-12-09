@@ -8,6 +8,7 @@ import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Toggle } from '@/components/ui/toggle'
 import { upload, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { gsap, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -78,7 +79,7 @@ export default function PdfToText() {
 
   const stem = file.name.replace(/\.pdf$/i, '')
   function copy() {
-    navigator.clipboard.writeText(all).then(() => {
+    copyText(all).then(() => {
       toast.success('Copied to clipboard')
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)

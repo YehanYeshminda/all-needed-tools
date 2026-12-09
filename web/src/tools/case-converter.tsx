@@ -5,6 +5,7 @@ import { Head, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAnswer, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { TEXT_FILES as ACCEPT } from '@/lib/formats'
@@ -48,7 +49,7 @@ export default function CaseConverter() {
   const drop = useDropTarget(open)
 
   function copy() {
-    navigator.clipboard.writeText(result).then(() => {
+    copyText(result).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })

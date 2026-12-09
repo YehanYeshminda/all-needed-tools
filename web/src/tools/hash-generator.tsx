@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { upload, useAnswer, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
@@ -62,7 +63,7 @@ export default function HashGenerator() {
     setText('')
   }
   function copy(value: string) {
-    navigator.clipboard.writeText(value).then(() => {
+    copyText(value).then(() => {
       setCopied(value)
       setTimeout(() => setCopied(''), 1500)
     })

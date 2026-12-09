@@ -8,6 +8,7 @@ import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { OFFLINE, statusMessage } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { gsap, useGSAP } from '@/lib/gsap'
 
 const VERSION_HINT = {
@@ -56,7 +57,7 @@ export default function UuidGenerator() {
     return braces ? `{${t}}` : t
   })
   function copy(i: number) {
-    navigator.clipboard.writeText(i < 0 ? shown.join('\n') : shown[i]).then(() => {
+    copyText(i < 0 ? shown.join('\n') : shown[i]).then(() => {
       toast.success(i < 0 ? `Copied ${shown.length} UUIDs` : 'Copied to clipboard')
       setCopied(i)
       setTimeout(() => setCopied((c) => (c === i ? null : c)), 1500)

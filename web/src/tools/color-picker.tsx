@@ -6,6 +6,7 @@ import { display, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { IMAGES as ACCEPT } from '@/lib/formats'
@@ -98,7 +99,7 @@ export default function ColorPicker() {
   }
 
   function copy(text: string) {
-    navigator.clipboard.writeText(text).then(() => {
+    copyText(text).then(() => {
       setCopied(text)
       setTimeout(() => setCopied(''), 1500)
     })

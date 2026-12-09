@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ApiError, OFFLINE, statusMessage } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { realtimeClient } from '@/lib/realtime'
 import { formatWhen, saveFile } from '@/lib/share'
 import { cn, formatBytes } from '@/lib/utils'
@@ -165,7 +166,7 @@ export default function WebhookInspector() {
   }
 
   function copy(value: string, what: string) {
-    navigator.clipboard.writeText(value).then(() => {
+    copyText(value).then(() => {
       setCopied(what)
       setTimeout(() => setCopied(''), 1500)
     })

@@ -8,6 +8,7 @@ import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { OFFLINE, statusMessage } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { gsap, useGSAP } from '@/lib/gsap'
 
 type Kind = 'password' | 'passphrase'
@@ -118,7 +119,7 @@ export default function PasswordGenerator() {
 
   function copy(i: number) {
     if (!result) return
-    navigator.clipboard.writeText(result.passwords[i]).then(() => {
+    copyText(result.passwords[i]).then(() => {
       toast.success('Copied to clipboard')
       setCopied(i)
       setTimeout(() => setCopied((c) => (c === i ? null : c)), 1500)

@@ -5,6 +5,7 @@ import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAnswer, useLimits } from '@/lib/api'
+import { copyText, showSpot } from '@/lib/feedback'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { YAML_FILES as ACCEPT } from '@/lib/formats'
@@ -17,6 +18,7 @@ export default function YamlJson() {
   const [name, setName] = useState('') // the file it came from, if it did
   const [copied, setCopied] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const textBox = useRef<HTMLTextAreaElement>(null)
   useFitScreen(root, !!text)
   const { data, error } = useAnswer<Answer>('/api/yaml', text.trim() ? text : null)
   const answer = text.trim() && !error ? data : null
@@ -35,7 +37,7 @@ export default function YamlJson() {
 
   function copy() {
     if (!answer) return
-    navigator.clipboard.writeText(answer.result).then(() => {
+    copyText(answer.result).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })
@@ -59,7 +61,7 @@ export default function YamlJson() {
               {name}
             </span>
           </Head>
-          <Textarea aria-label="YAML or JSON" spellCheck={false} placeholder={'Paste YAML to get JSON, or JSON to get YAML:\n\nname: All Tools\nport: 3000\ntags:\n  - fast\n  - private'} className={box} value={text} onChange={(e) => setText(e.target.value)} />
+          <Textarea ref={textBox} aria-label="YAML or JSON" spellCheck={false} placeholder={'Paste YAML to get JSON, or JSON to get YAML:\n\nname: All Tools\nport: 3000\ntags:\n  - fast\n  - private'} className={box} value={text} onChange={(e) => setText(e.target.value)} />
         </section>
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={answer ? to : 'Result'}>
@@ -80,6 +82,12 @@ export default function YamlJson() {
               <Figure on className="bg-destructive text-white" value={at ? `${at[1]}:${at[2]}` : '!'} label={at ? 'Mistake at line : column' : 'Not turned'} />
               <p role="alert" className="mt-2 text-xs text-destructive">
                 {error.replace(/ at line \d+ column \d+.*$/, '')}
+                {/* It checks as you type, so it doesn't move your cursor by itself; this does, on request. */}
+                {at && (
+                  <button onClick={() => showSpot(textBox.current, Number(at[1]), Number(at[2]))} className="ml-1.5 font-semibold underline underline-offset-2 hover:no-underline">
+                    Show me
+                  </button>
+                )}
               </p>
             </div>
           ) : (

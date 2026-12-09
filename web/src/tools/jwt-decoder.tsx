@@ -6,6 +6,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Textarea } from '@/components/ui/textarea'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Answer = {
@@ -49,7 +50,7 @@ export default function JwtDecoder() {
   const hs = /^HS(256|384|512)$/.test(jwt?.alg ?? '')
 
   function copy(what: string, text: string) {
-    navigator.clipboard.writeText(text).then(() => {
+    copyText(text).then(() => {
       setCopied(what)
       setTimeout(() => setCopied(''), 1500)
     })

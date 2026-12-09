@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -159,7 +160,7 @@ export default function Base64() {
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
   function copy() {
-    navigator.clipboard.writeText(output).then(() => {
+    copyText(output).then(() => {
       toast.success('Copied to clipboard')
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)

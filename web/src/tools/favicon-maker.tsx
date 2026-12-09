@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { upload, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -63,7 +64,7 @@ export default function FaviconMaker() {
     }
   })
   function copy() {
-    navigator.clipboard.writeText(SNIPPET).then(() => {
+    copyText(SNIPPET).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })

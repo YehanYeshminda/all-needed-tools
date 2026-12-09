@@ -4,6 +4,7 @@ import { display, Figure, Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAnswer } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { cn } from '@/lib/utils'
 
 type Answer = { bin: string; oct: string; dec: string; hex: string; other: string; bits: number }
@@ -34,7 +35,7 @@ export default function NumberBase() {
   const answer = value.trim() && !error ? data : null
 
   function copy(key: string, text: string) {
-    navigator.clipboard.writeText(text).then(() => {
+    copyText(text).then(() => {
       setCopied(key)
       setTimeout(() => setCopied(''), 1500)
     })

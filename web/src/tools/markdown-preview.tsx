@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAnswer, useLimits } from '@/lib/api'
+import { copyText } from '@/lib/feedback'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { TEXT_FILES as ACCEPT } from '@/lib/formats'
@@ -61,7 +62,7 @@ export default function MarkdownPreview() {
   const drop = useDropTarget(open)
 
   function copy() {
-    navigator.clipboard.writeText(html).then(() => {
+    copyText(html).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })
