@@ -1,4 +1,4 @@
-import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, LockKeyhole, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, LockKeyhole, MonitorSmartphone, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
@@ -7,6 +7,7 @@ import { formatBytes } from '@/lib/utils'
 // Each tool's page is its own download, fetched when it's first opened, so the home page doesn't carry all of them.
 const Base64 = lazy(() => import('@/tools/base64'))
 const BlurImage = lazy(() => import('@/tools/blur-image'))
+const Clipboard = lazy(() => import('@/tools/clipboard'))
 const CaseConverter = lazy(() => import('@/tools/case-converter'))
 const ColorPicker = lazy(() => import('@/tools/color-picker'))
 const CombineImages = lazy(() => import('@/tools/combine-images'))
@@ -621,6 +622,17 @@ export const tools: Tool[] = [
     keywords: 'secret password share once burn after reading self destruct note encrypted private link api key credentials',
     formats: 'Text',
     page: OneTimeSecret,
+  },
+  {
+    path: '/clipboard',
+    name: 'Clipboard',
+    description: 'Move text and files between your phone and computer. Open the same room on both, and whatever you paste on one shows up on the other.',
+    icon: MonitorSmartphone,
+    category: 'Share',
+    keywords: 'clipboard copy paste phone computer sync between devices transfer text link airdrop send to phone room live share qr',
+    formats: 'Text, any file',
+    limit: (l) => `${formatBytes(l.share_bytes)} a file`,
+    page: Clipboard,
   },
 ]
 

@@ -50,6 +50,14 @@ fn supabase() -> Result<&'static Supabase, Error> {
     .ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "Sharing isn't set up on this server."))
 }
 
+/// `{url, key}` for the browser to reach Supabase Realtime with the publishable key, which is public by design.
+pub fn realtime() -> Value {
+    match (std::env::var("SUPABASE_URL"), std::env::var("SUPABASE_PUBLISHABLE_KEY")) {
+        (Ok(url), Ok(key)) if !key.is_empty() => json!({ "url": url.trim_end_matches('/'), "key": key }),
+        _ => Value::Null,
+    }
+}
+
 impl Supabase {
     fn req(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
         let r = self.http.request(method, format!("{}{path}", self.url)).header("apikey", &self.key);

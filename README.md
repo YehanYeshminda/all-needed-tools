@@ -7,10 +7,10 @@ Everyday tools in one web app, with more on the way:
 - **Text:** word counter, text compare, case converter, sort & clean lines, lorem ipsum, Markdown preview
 - **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, number bases, timestamp converter
 - **Everyday:** unit converter, percentage calculator, loan calculator, date calculator, time zone converter, CSV, JSON & Excel
-- **Share:** send files, one-time secret
+- **Share:** send files, one-time secret, clipboard
 
 - **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored, except what you choose to share (below).
-- **Sharing:** [Supabase](https://supabase.com) keeps shared files and secrets (the `shares` table and private `shares` bucket, from [`supabase/migrations`](supabase/migrations)) until their last opening or expiry, swept hourly. The browser encrypts them first (AES-256-GCM) and the key lives only in the link after `#`, so neither the server nor Supabase can read them.
+- **Sharing:** [Supabase](https://supabase.com) keeps shared files and secrets (the `shares` table and private `shares` bucket, from [`supabase/migrations`](supabase/migrations)) until their last opening or expiry, swept hourly. The browser encrypts them first (AES-256-GCM) and the key lives only in the link after `#`, so neither the server nor Supabase can read them. The Clipboard's rooms are Supabase Realtime channels the browser joins with the publishable key; messages are encrypted with the room key from the link the same way, and nothing is stored.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
 
 ## Run it locally
@@ -49,7 +49,7 @@ cd server && cargo test
 | Endpoint | |
 | --- | --- |
 | `GET /api/health` | `{status, version, uptime_secs}`. The sidebar's status light polls it. |
-| `GET /api/config` | Upload limits. The UI reads them from here instead of keeping its own copy. |
+| `GET /api/config` | Upload limits, which the UI reads from here instead of keeping its own copy, and `realtime: {url, key}` for the Clipboard (null without `SUPABASE_PUBLISHABLE_KEY`). |
 | `POST /api/json/format?indent=2` | Body: JSON text. |
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |
 | `POST /api/text/stats` | Body: text. Words, characters, sentences, paragraphs, lines, reading and speaking time. |

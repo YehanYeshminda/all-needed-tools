@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Head } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/lib/router'
-import { formatWhen, openShare, shareInfo, type ShareInfo } from '@/lib/share'
+import { formatWhen, openShare, saveFile, shareInfo, type ShareInfo } from '@/lib/share'
 import { formatBytes } from '@/lib/utils'
 
 /** /s/{id}#{key}: what someone sees when they open a link from Send files or One-time secret. */
@@ -28,11 +28,7 @@ export function ShareOpen({ id }: { id: string }) {
       history.replaceState(null, '', location.pathname)
       setLeft(got.left)
       if (info?.kind === 'secret') return setSecret(new TextDecoder().decode(got.content))
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(new Blob([got.content as Uint8Array<ArrayBuffer>]))
-      a.download = got.name || 'download'
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+      saveFile(got.name, got.content)
     } catch (e) {
       setError((e as Error).message)
     } finally {

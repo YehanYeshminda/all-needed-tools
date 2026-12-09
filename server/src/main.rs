@@ -56,7 +56,9 @@ async fn config() -> Json<Value> {
             "pdf_max_images": pdfedit::MAX_IMAGES,
             "watermark_max_photos": imgtools::MAX_PHOTOS,
             "share_bytes": share::MAX_BYTES,
-        }
+        },
+        // For the browser's live Clipboard; null leaves it off.
+        "realtime": share::realtime(),
     }))
 }
 
