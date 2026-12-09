@@ -3,6 +3,7 @@ import { Band, gutter, pad, Strip } from '@/components/editorial'
 import { FileDrop } from '@/components/file-drop'
 import { Home } from '@/components/home'
 import { PinButton } from '@/components/pin-button'
+import { ShareOpen } from '@/components/share-open'
 import { SettingsPage } from '@/components/settings-page'
 import { dropFormats, ToolsIndex, ToolsSidebar, ToolTabs } from '@/components/tools-page'
 import { TopBar } from '@/components/top-bar'
@@ -67,6 +68,13 @@ export default function App() {
         <main className="flex-1">
           <Home />
         </main>
+      ) : path.startsWith('/s/') ? (
+        <>
+          <Band data-cat="Share" kicker="Shared with you" title="Open link" description="Someone sent you this. It's unlocked here, in your browser." />
+          <main className={page}>
+            <ShareOpen id={path.slice(3)} />
+          </main>
+        </>
       ) : path === '/settings' ? (
         <>
           <Band kicker="Preferences" title="Settings" description="How the app looks, and the starting settings for each tool. Saved in this browser." />

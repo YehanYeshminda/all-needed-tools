@@ -1,4 +1,4 @@
-import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Signature, Stamp, TextQuote, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, ListTree, LockKeyhole, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, WholeWord, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
 import { IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
@@ -28,6 +28,7 @@ const MarkdownPreview = lazy(() => import('@/tools/markdown-preview'))
 const MetadataRemover = lazy(() => import('@/tools/metadata-remover'))
 const NumberBase = lazy(() => import('@/tools/number-base'))
 const PdfMerger = lazy(() => import('@/tools/pdf-merger'))
+const OneTimeSecret = lazy(() => import('@/tools/one-time-secret'))
 const PasswordGenerator = lazy(() => import('@/tools/password-generator'))
 const PercentageCalculator = lazy(() => import('@/tools/percentage-calculator'))
 const PdfOrganizer = lazy(() => import('@/tools/pdf-organizer'))
@@ -38,6 +39,7 @@ const PdfToText = lazy(() => import('@/tools/pdf-to-text'))
 const QrGenerator = lazy(() => import('@/tools/qr-generator'))
 const QrReader = lazy(() => import('@/tools/qr-reader'))
 const RegexTester = lazy(() => import('@/tools/regex-tester'))
+const SendFiles = lazy(() => import('@/tools/send-files'))
 const SignPdf = lazy(() => import('@/tools/sign-pdf'))
 const SortLines = lazy(() => import('@/tools/sort-lines'))
 const SvgToPng = lazy(() => import('@/tools/svg-to-png'))
@@ -55,7 +57,7 @@ const YamlJson = lazy(() => import('@/tools/yaml-json'))
 export const APP_NAME = 'All Tools'
 
 // Each category has a color (see [data-cat] in index.css), used for its icons, tiles and active states.
-export const categories = ['Images', 'Documents', 'Text', 'Developer', 'Everyday'] as const
+export const categories = ['Images', 'Documents', 'Text', 'Developer', 'Everyday', 'Share'] as const
 
 export type Tool = {
   path: string
@@ -598,6 +600,27 @@ export const tools: Tool[] = [
     formats: 'CSV TSV JSON XLSX XLS',
     limit: (l) => formatBytes(l.table_bytes),
     page: TableConverter,
+  },
+  {
+    path: '/send-files',
+    name: 'Send files',
+    description: 'Get a link to any file, locked in your browser first. It stops working after a set number of downloads or days.',
+    icon: Send,
+    category: 'Share',
+    keywords: 'send share file transfer upload link download expire encrypted private large wetransfer drop',
+    formats: 'Any file',
+    limit: (l) => formatBytes(l.share_bytes),
+    page: SendFiles,
+  },
+  {
+    path: '/one-time-secret',
+    name: 'One-time secret',
+    description: 'Send a password or key as a link that shows it once, then deletes it.',
+    icon: LockKeyhole,
+    category: 'Share',
+    keywords: 'secret password share once burn after reading self destruct note encrypted private link api key credentials',
+    formats: 'Text',
+    page: OneTimeSecret,
   },
 ]
 

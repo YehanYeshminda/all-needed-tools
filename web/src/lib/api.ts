@@ -75,7 +75,7 @@ export function useAnswer<T>(url: string, body: string | null, delay = 150) {
 
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
 
-export type Limits = { text_bytes: number; hash_bytes: number; table_bytes: number; base64_bytes: number; image_bytes: number; pdf_total_bytes: number; pdf_max_files: number; pdf_max_images: number; watermark_max_photos: number }
+export type Limits = { text_bytes: number; hash_bytes: number; table_bytes: number; base64_bytes: number; image_bytes: number; pdf_total_bytes: number; pdf_max_files: number; pdf_max_images: number; watermark_max_photos: number; share_bytes: number }
 
 let limits: Limits | null = null
 let loading: Promise<void> | null = null

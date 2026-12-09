@@ -1,5 +1,5 @@
 import { Command as CommandPrimitive } from 'cmdk'
-import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Sun, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Send, Sun, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
@@ -16,7 +16,7 @@ import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import { APP_NAME, tools, toolsByCategory } from '@/tools'
 
-const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces, Everyday: Sun }
+const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces, Everyday: Sun, Share: Send }
 
 // Motion on this page never holds content back: the headline and blocks react to the pointer,
 // and server numbers flash when a new reading arrives. Nothing moves on its own.

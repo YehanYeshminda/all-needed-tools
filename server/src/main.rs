@@ -12,6 +12,7 @@ mod pdfedit;
 mod pdfextra;
 mod pdftext;
 mod qr;
+mod share;
 mod slides;
 mod table;
 mod text;
@@ -54,6 +55,7 @@ async fn config() -> Json<Value> {
             "pdf_max_files": pdf::MAX_FILES,
             "pdf_max_images": pdfedit::MAX_IMAGES,
             "watermark_max_photos": imgtools::MAX_PHOTOS,
+            "share_bytes": share::MAX_BYTES,
         }
     }))
 }
@@ -70,6 +72,8 @@ async fn cache(uri: Uri, mut res: Response) -> Response {
 #[tokio::main]
 async fn main() {
     STARTED.get_or_init(Instant::now);
+    dotenvy::dotenv().ok(); // SUPABASE_URL and SUPABASE_SECRET_KEY for sharing, if they're in a .env file
+    tokio::spawn(share::sweep_forever());
     let dist = std::env::var("STATIC_DIR").unwrap_or_else(|_| "../web/dist".into());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
 
@@ -133,6 +137,9 @@ async fn main() {
         .route("/api/pdf/lock", post(pdfextra::lock_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/unlock", post(pdfextra::unlock_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
         .route("/api/pdf/extract-images", post(pdfextra::extract_handler).layer(DefaultBodyLimit::max(pdf::MAX_TOTAL_BYTES)))
+        .route("/api/share", post(share::create).layer(DefaultBodyLimit::max(share::MAX_BYTES)))
+        .route("/api/share/{id}", get(share::info))
+        .route("/api/share/{id}/open", post(share::open))
         .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))))
         .layer(map_response(cache));
 

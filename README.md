@@ -7,8 +7,10 @@ Everyday tools in one web app, with more on the way:
 - **Text:** word counter, text compare, case converter, sort & clean lines, lorem ipsum, Markdown preview
 - **Developer:** JSON formatter, YAML ⇄ JSON, JWT decoder, regex tester, Base64 encoder, password generator, UUID generator, hash generator, URL encoder, number bases, timestamp converter
 - **Everyday:** unit converter, percentage calculator, loan calculator, date calculator, time zone converter, CSV, JSON & Excel
+- **Share:** send files, one-time secret
 
-- **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored.
+- **Backend:** Rust ([Axum](https://github.com/tokio-rs/axum)) in [`server/`](server). Files are processed in memory and never stored, except what you choose to share (below).
+- **Sharing:** [Supabase](https://supabase.com) keeps shared files and secrets (the `shares` table and private `shares` bucket, from [`supabase/migrations`](supabase/migrations)) until their last opening or expiry, swept hourly. The browser encrypts them first (AES-256-GCM) and the key lives only in the link after `#`, so neither the server nor Supabase can read them.
 - **Frontend:** React, TypeScript, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [`web/`](web).
 
 ## Run it locally
@@ -18,6 +20,7 @@ Needs Rust and Node.js 20+.
 ```sh
 # Terminal 1: API on http://localhost:3000
 cd server
+cp .env.example .env   # then add the Supabase secret key, for the Share tools
 cargo run
 
 # Terminal 2: UI on http://localhost:5173 (forwards /api to the server)
@@ -87,6 +90,9 @@ cd server && cargo test
 | `POST /api/image/blur?boxes=10,20,300,40;0,0,50,50&style=pixelate&strength=30` | Body: the image. Each `x,y,width,height` box (up to 100) is pixelated, blurred or blacked out (`style`); `strength` 1–100 sets the squares' size or the blur. Same format back, without metadata. |
 | `POST /api/image/svg?width=1024&background=%23ffffff&format=png` | Body: an SVG. It drawn as a PNG (default), JPG or WebP at that width (its own size without one). Only embedded `data:` pictures are drawn: it never opens files or links. |
 | `POST /api/image/combine?layout=grid&columns=2&gap=16&background=%23ffffff` | Multipart: `files` (2–20 pictures), in order. `layout` is `row` (all as tall as the shortest), `column` or `grid` (as wide as the narrowest); none is enlarged. No `background` keeps it see-through. Comes back in the first picture's format unless `format` says otherwise. |
+| `POST /api/share?kind=file&views=5&hours=24` | Body: bytes encrypted in the browser (`kind` `file` or `secret`, `views` 1–100, `hours` 1, 24 or 168). `{id, expires_at}`. 503 when `SUPABASE_URL` and `SUPABASE_SECRET_KEY` aren't set. |
+| `GET /api/share/{id}` | `{kind, size, views_left, expires_at}`, without using up an opening (so chat-app link previews don't). |
+| `POST /api/share/{id}/open` | Uses up one opening: the encrypted bytes, with `X-Views-Left`. The last one deletes the share. |
 | `POST /api/pdf/merge` | Multipart form, one `files` part per PDF. |
 | `POST /api/pdf/info?thumbs=1` | Body: a PDF. `{pages: [[width, height], …], thumbs: ["data:image/webp;base64,…" or null, …]}`: sizes in points, and a small picture of each page (only the first `thumbs` pages if given). |
 | `POST /api/pdf/split?ranges=1-3;4-6&name=report` | Body: a PDF. One file per `;`-separated range list; one comes back as a PDF, several as a ZIP. |

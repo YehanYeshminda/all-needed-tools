@@ -118,6 +118,7 @@
 [data-cat="Text"] { --cat: #ffd23f; --cat-fg: #111; }
 [data-cat="Developer"] { --cat: #19c37d; --cat-fg: #111; }
 [data-cat="Everyday"] { --cat: #ff5fa2; --cat-fg: #111; }
+[data-cat="Share"] { --cat: #7c3aed; --cat-fg: #fff; }
 
 /* Loops: they run on their own and never hold content back. Reduced motion stops them. */
 /* "Working on it" bar: diagonal ink stripes running along while the server processes a file. */
