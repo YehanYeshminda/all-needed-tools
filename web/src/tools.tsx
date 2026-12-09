@@ -544,10 +544,10 @@ export const tools: Tool[] = [
   {
     path: '/webhook-inspector',
     name: 'Webhook inspector',
-    description: 'Get a URL that catches webhooks and see each request live: method, path, headers and body.',
+    description: 'Get a URL that catches webhooks and shows each request live, and set what it answers to use it as a mock API.',
     icon: Webhook,
     category: 'Developer',
-    keywords: 'webhook inspector request bin catcher endpoint test debug http post callback stripe github slack payload headers live url',
+    keywords: 'webhook inspector request bin catcher endpoint test debug http post callback stripe github slack payload headers live url mock api fake response status delay stub json server',
     formats: 'HTTP requests',
     page: WebhookInspector,
   },

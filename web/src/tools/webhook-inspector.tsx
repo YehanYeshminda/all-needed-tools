@@ -1,15 +1,27 @@
-import { Check, Copy, Download, Eraser, RefreshCw, Send, Webhook } from 'lucide-react'
+import { Check, Copy, Download, Eraser, Pencil, RefreshCw, Send, Webhook } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ApiError, OFFLINE, statusMessage } from '@/lib/api'
 import { realtimeClient } from '@/lib/realtime'
 import { formatWhen, saveFile } from '@/lib/share'
 import { cn, formatBytes } from '@/lib/utils'
 
 type Hook = { id: string; token: string }
+/** What the URL answers every request with (a CORS preflight always gets 204). */
+type Answer = { status: number; type: string; body: string; delay_ms: number }
+const TYPES = ['application/json', 'text/plain', 'text/html', 'application/xml']
+const DELAYS: [number, string][] = [
+  [0, 'None'],
+  [500, '0.5 s'],
+  [2000, '2 s'],
+  [5000, '5 s'],
+]
+
 type Req = { id: number; method: string; path: string; query: string; headers: [string, string][]; body: string; body_base64: boolean; size: number; ip: string | null; created_at: string }
 
 const STORE = 'all-tools:webhook'
@@ -22,10 +34,19 @@ function readHook(): Hook | null {
 }
 
 async function api(path: string, hook: Hook, init: RequestInit = {}) {
-  const res = await fetch(path, { ...init, headers: { 'X-Token': hook.token } }).catch(() => Promise.reject(new Error(OFFLINE)))
+  const res = await fetch(path, { ...init, headers: { ...(init.headers as Record<string, string>), 'X-Token': hook.token } }).catch(() => Promise.reject(new Error(OFFLINE)))
   if (res.ok) return res
   const body = await res.json().catch(() => ({}))
   throw new ApiError(typeof body.error === 'string' ? body.error : statusMessage(res.status), { ...body, status: res.status })
+}
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The body as readable as it gets: JSON indented, a form as name = value lines, else as sent. */
@@ -46,12 +67,16 @@ export default function WebhookInspector() {
   const [live, setLive] = useState(false)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState('')
+  const [answer, setAnswer] = useState<Answer | null>(null)
+  const [draft, setDraft] = useState<Answer | null>(null) // set while editing
 
   function switchHook(next: Hook | null) {
     setHook(next)
     setRequests([])
     setPicked(null)
     setLive(false)
+    setAnswer(null)
+    setDraft(null)
     if (next) localStorage.setItem(STORE, `${next.id}.${next.token}`)
     else localStorage.removeItem(STORE)
     history.replaceState(null, '', next ? `#${next.id}.${next.token}` : location.pathname)
@@ -60,8 +85,9 @@ export default function WebhookInspector() {
   const load = useCallback(async () => {
     if (!hook) return
     try {
-      const data = (await (await api(`/api/hooks/${hook.id}`, hook)).json()) as { expires_at: string; requests: Req[] }
+      const data = (await (await api(`/api/hooks/${hook.id}`, hook)).json()) as { expires_at: string; response: Answer; requests: Req[] }
       setExpires(data.expires_at)
+      setAnswer(data.response)
       setRequests(data.requests)
     } catch (e) {
       if ((e as ApiError).body?.status === 404) {
@@ -116,6 +142,17 @@ export default function WebhookInspector() {
     }
   }
 
+  async function saveAnswer() {
+    if (!hook || !draft) return
+    try {
+      const res = await api(`/api/hooks/${hook.id}/response`, hook, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })
+      setAnswer(await res.json())
+      setDraft(null)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   async function clear() {
     if (!hook) return
     try {
@@ -162,8 +199,60 @@ export default function WebhookInspector() {
               {copied === 'url' ? 'Copied' : 'Copy'}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">Any method, and any path after it (…/stripe, …/github) so one URL can take several services. It answers 200 with {'{"ok": true}'}.</p>
+          <p className="text-xs text-muted-foreground">Any method, and any path after it (…/stripe, …/github) so one URL can take several services.</p>
         </div>
+
+        <section className="space-y-2">
+          <Head label="It answers">
+            {answer && !draft && (
+              <Button variant="ghost" size="xs" onClick={() => setDraft(answer)}>
+                <Pencil />
+                Change
+              </Button>
+            )}
+          </Head>
+          {draft ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-[5.5rem_1fr] gap-2">
+                <Input aria-label="Status code" type="number" min={200} max={599} className="font-mono" value={draft.status} onChange={(e) => setDraft({ ...draft, status: Number(e.target.value) })} />
+                <Input aria-label="Content type" list="content-types" className="font-mono text-xs" value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })} />
+                <datalist id="content-types">
+                  {TYPES.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </div>
+              <Textarea aria-label="Response body" className="field-sizing-fixed h-32 resize-y font-mono text-xs" value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+              {draft.type.includes('json') && draft.body.trim() && !isJson(draft.body) && <p className="text-xs text-destructive">That isn't valid JSON. It will still be sent exactly as written.</p>}
+              <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground">Wait before answering, to see how your app copes with a slow API</p>
+                <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={String(draft.delay_ms)} onValueChange={(v) => v && setDraft({ ...draft, delay_ms: Number(v) })} aria-label="Delay">
+                  {DELAYS.map(([ms, label]) => (
+                    <ToggleGroupItem key={ms} value={String(ms)} className="flex-1">
+                      {label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={saveAnswer}>Save</Button>
+                <Button variant="outline" onClick={() => setDraft(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            answer && (
+              <div className="space-y-1.5">
+                <p className="font-mono text-xs">
+                  <span className="font-semibold">{answer.status}</span> · {answer.type}
+                  {answer.delay_ms > 0 && ` · after ${answer.delay_ms / 1000} s`}
+                </p>
+                <pre className="max-h-24 overflow-auto bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">{answer.body || '(no body)'}</pre>
+              </div>
+            )
+          )}
+        </section>
 
         {req ? (
           <div className="space-y-4">
