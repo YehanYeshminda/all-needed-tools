@@ -1,31 +1,29 @@
 import { Command as CommandPrimitive } from 'cmdk'
-import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Send, Sun, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowRight, Search } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { Mascot, nudgeMascot } from '@/components/critters'
 import { display, eyebrow, gutter, NewTag, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
 import { find, MOD, setHeroShown, ToolItem, usePreloadSelected } from '@/components/search-command'
 import { SqueezeText } from '@/components/squeeze-text'
-import { dropFormats, formatList } from '@/components/tools-page'
+import { dropFormats } from '@/components/tools-page'
 import { StatusDot } from '@/components/top-bar'
 import { Button } from '@/components/ui/button'
 import { CommandEmpty, CommandList } from '@/components/ui/command'
 import { checkHealth, useHealth } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
 import { Link, navigate } from '@/lib/router'
-import { getSettings, useSettings } from '@/lib/settings'
+import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import { APP_NAME, isNew, tools, toolsByCategory, type Tool } from '@/tools'
-
-const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces, Everyday: Sun, Share: Send }
 
 // Motion on this page never holds content back: the headline and blocks react to the pointer,
 // and server numbers flash when a new reading arrives. Nothing moves on its own.
 
-/** The landing page: a poster headline with search, one colour block per category, then the server. */
+/** The landing page: a poster headline with search, the tools grouped by task, then the server. */
 export function Home() {
-  // The category the board shows: the one you used last, else the first. Pointing at the strip changes it too.
-  const [cat, setCat] = useState<Category>(() => tools.find((t) => t.path === getSettings().recent[0])?.category ?? toolsByCategory[0].category)
+  // The tool pointed at in the strip, lit up wherever it sits in the task rows.
+  const [spot, setSpot] = useState<string | null>(null)
   return (
     <>
       <section className={cn(gutter, 'py-12 md:py-14')}>
@@ -59,11 +57,11 @@ export function Home() {
             </div>
           </div>
         </div>
-        <Mosaic onCategory={setCat} />
+        <Mosaic onSpot={setSpot} />
         <YourTools />
       </section>
 
-      <Board cat={cat} onPick={setCat} />
+      <Tasks spot={spot} />
 
       <Server />
 
@@ -85,18 +83,20 @@ export function Home() {
 }
 
 const allTools = toolsByCategory.flatMap((g) => g.tools)
-type Category = Tool['category']
 // Squares per row: all of them in one row on wide screens, two rows on tablets (one more square for All tools).
 const across = { '--one': allTools.length + 1, '--two': Math.ceil((allTools.length + 1) / 2) } as CSSProperties
 
 /**
  * Every tool as a square in its category's colour, in one strip under the search. Pointing at one names it, fades
- * the other categories back and turns the board below to its category; a click opens it. Mouse only: the blocks below are the keyboard and screen reader way in.
+ * the other categories back and lights it up in the task rows below; a click opens it. Mouse only: the blocks below are the keyboard and screen reader way in.
  */
-function Mosaic({ onCategory }: { onCategory: (c: Category) => void }) {
+function Mosaic({ onSpot }: { onSpot: (path: string | null) => void }) {
   const [hover, setHover] = useState<Tool | null>(null)
   return (
-    <div aria-hidden className="mt-10 hidden md:block" onPointerLeave={() => setHover(null)}>
+    <div aria-hidden className="mt-10 hidden md:block" onPointerLeave={() => {
+        setHover(null)
+        onSpot(null)
+      }}>
       <p className="mb-3 flex min-h-6 items-baseline justify-between gap-4">
         {hover ? (
           <span className="min-w-0 truncate">
@@ -118,7 +118,7 @@ function Mosaic({ onCategory }: { onCategory: (c: Category) => void }) {
             data-cat={t.category}
             onPointerEnter={() => {
               setHover(t)
-              onCategory(t.category)
+              onSpot(t.path)
             }}
             className={cn(
               'flex aspect-square items-center justify-center bg-(--cat) text-(--cat-fg) transition-[opacity,translate,box-shadow] duration-200',
@@ -132,7 +132,10 @@ function Mosaic({ onCategory }: { onCategory: (c: Category) => void }) {
         <Link
           href="/tools"
           tabIndex={-1}
-          onPointerEnter={() => setHover(null)}
+          onPointerEnter={() => {
+            setHover(null)
+            onSpot(null)
+          }}
           className="flex aspect-square items-center justify-center border-2 border-foreground transition-colors hover:bg-foreground hover:text-background"
         >
           <ArrowRight className="size-1/2" />
@@ -142,112 +145,81 @@ function Mosaic({ onCategory }: { onCategory: (c: Category) => void }) {
   )
 }
 
+// What people come here to do, each with the tools that do it. A tool that does more than one job sits in each of its
+// rows; one that's in no row yet lands in "Everything else", so a newly added tool never goes missing from the page.
+const TASKS: { title: string; note: string; paths: string[] }[] = [
+  { title: 'Make it smaller', note: 'Shrink files for email, an upload or the web.', paths: ['/image-compressor', '/compress-pdf', '/resize-image'] },
+  { title: 'Change the format', note: 'Turn one kind of file into another.', paths: ['/svg-to-png', '/pdf-to-images', '/images-to-pdf', '/pdf-to-text', '/csv-json-excel', '/yaml-json', '/base64'] },
+  { title: 'Combine or split', note: 'Join files into one, or pull them apart.', paths: ['/merge-pdf', '/split-pdf', '/combine-images', '/extract-pdf-images', '/organize-pdf'] },
+  { title: 'Edit a picture', note: 'Crop it, cover things up, mark it or pick its colours.', paths: ['/crop-image', '/resize-image', '/blur-image', '/watermark-image', '/color-picker'] },
+  { title: 'Finish a PDF', note: 'Sign, number, stamp and lock it before it goes out.', paths: ['/sign-pdf', '/pdf-page-numbers', '/organize-pdf', '/lock-pdf'] },
+  { title: 'Keep it private', note: 'Hide what shouldn’t be seen, or send it safely.', paths: ['/blur-image', '/remove-photo-metadata', '/lock-pdf', '/one-time-secret', '/password-generator'] },
+  { title: 'Work with text', note: 'Count, compare, tidy and preview writing.', paths: ['/word-counter', '/text-compare', '/case-converter', '/sort-lines', '/markdown-preview', '/lorem-ipsum'] },
+  { title: 'Check or decode', note: 'See what’s inside something, and whether it’s right.', paths: ['/json-formatter', '/jwt-decoder', '/regex-tester', '/base64', '/url-encoder', '/hash-generator', '/qr-code-reader', '/webhook-inspector'] },
+  { title: 'Make something new', note: 'Codes, icons, IDs, passwords and filler text.', paths: ['/qr-code-generator', '/favicon-maker', '/password-generator', '/uuid-generator', '/lorem-ipsum', '/short-links'] },
+  { title: 'Work it out', note: 'Sums, units, dates and times.', paths: ['/unit-converter', '/percentage-calculator', '/loan-calculator', '/date-calculator', '/time-zone-converter', '/number-base', '/timestamp-converter'] },
+  { title: 'Send and share', note: 'Get something from here to someone else.', paths: ['/send-files', '/one-time-secret', '/clipboard', '/short-links'] },
+]
+
+const taskRows = (() => {
+  const rows = TASKS.map((r) => ({ ...r, tools: r.paths.map((p) => tools.find((t) => t.path === p)).filter((t) => t !== undefined) }))
+  const placed = new Set(TASKS.flatMap((r) => r.paths))
+  const rest = tools.filter((t) => !placed.has(t.path))
+  return rest.length ? [...rows, { title: 'Everything else', note: 'Tools that don’t fit a job above yet.', paths: [], tools: rest }] : rows
+})()
+
 /**
- * Every tool, one category at a time: six coloured tabs, and the chosen category's tools below them. A tab is picked by
- * clicking it, by resting the mouse on it a moment, or with the arrow keys. All six panels share one grid cell, so the
- * board is as tall as the longest and nothing below it jumps when you switch.
+ * Every tool, grouped by the job it does rather than the kind of file: one row per task, its tools as chips in their
+ * category's colour. Pointing at a chip (or tabbing to it) puts that tool's description where the row's note was.
+ * `spot` is the tool pointed at in the strip above; its chips light up in every row it's in.
  */
-function Board({ cat, onPick }: { cat: Category; onPick: (c: Category) => void }) {
-  const root = useRef<HTMLElement>(null)
-  const intent = useRef(0)
-  const first = useRef(true)
-
-  // On a switch the new tools rise a few pixels into place, one after another. They're readable from the first frame.
-  useGSAP(
-    () => {
-      if (first.current) return void (first.current = false)
-      gsap.fromTo(`[data-panel="${cat}"] [data-card]`, { y: 10 }, { y: 0, duration: 0.3, stagger: 0.015 })
-    },
-    { dependencies: [cat], scope: root },
-  )
-
-  const keys = (e: React.KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
-    if (!step) return
-    const i = toolsByCategory.findIndex((g) => g.category === cat)
-    const next = toolsByCategory[(i + step + toolsByCategory.length) % toolsByCategory.length].category
-    onPick(next)
-    root.current?.querySelector<HTMLElement>(`#tab-${next}`)?.focus()
-  }
-
+function Tasks({ spot }: { spot: string | null }) {
+  const [hover, setHover] = useState<{ row: number; tool: Tool } | null>(null)
   return (
-    <section ref={root} aria-label="Tools by category" className="border-t-2 border-foreground">
-      <div role="tablist" aria-label="Categories" onKeyDown={keys} className="grid grid-cols-3 md:grid-cols-6">
-        {toolsByCategory.map(({ category, tools }, i) => {
-          const on = category === cat
-          const Icon = categoryIcon[category]
-          const fresh = tools.filter(isNew).length
-          return (
-            <button
-              key={category}
-              id={`tab-${category}`}
-              role="tab"
-              aria-selected={on}
-              aria-controls={`panel-${category}`}
-              tabIndex={on ? 0 : -1}
-              data-cat={category}
-              onClick={() => onPick(category)}
-              onPointerEnter={(e) => {
-                if (e.pointerType === 'mouse') intent.current = window.setTimeout(() => onPick(category), 120)
-              }}
-              onPointerLeave={() => clearTimeout(intent.current)}
-              className={cn(
-                'flex min-w-0 flex-col gap-3 border-t-8 border-(--cat) px-4 pt-4 pb-3.5 text-left outline-none transition-colors duration-200 md:px-6',
-                on ? 'bg-(--cat) text-(--cat-fg)' : 'hover:bg-(--cat)/15 focus-visible:bg-(--cat)/15',
-              )}
-            >
-              <span className="flex items-start justify-between gap-2">
-                <span className={cn(display, 'text-4xl leading-[0.8] transition-[font-stretch] duration-300', on && 'font-stretch-62%')}>{pad(i + 1)}</span>
-                {Icon && <Icon aria-hidden strokeWidth={1.75} className={cn('size-7 shrink-0 transition-transform duration-300', on && '-rotate-12')} />}
-              </span>
-              <span className={cn(display, 'truncate text-base leading-none max-sm:text-sm max-sm:font-stretch-100% lg:text-lg')}>{category}</span>
-              <span className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase">
-                {tools.length} tools
-                {fresh > 0 && <NewTag className={on ? 'bg-(--cat-fg) text-(--cat)' : undefined}>{fresh} new</NewTag>}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-      <div className="grid">
-        {toolsByCategory.map(({ category, tools }) => {
-          const on = category === cat
-          return (
-            <div
-              key={category}
-              id={`panel-${category}`}
-              role="tabpanel"
-              aria-labelledby={`tab-${category}`}
-              data-panel={category}
-              data-cat={category}
-              inert={!on}
-              className={cn('col-start-1 row-start-1 flex flex-col bg-(--cat) px-4 pt-2 pb-6 text-(--cat-fg) md:px-6', !on && 'invisible')}
-            >
-              <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                {tools.map((t) => (
-                  <li key={t.path} data-card className="border-t-2 border-current/40">
-                    <Link href={t.path} title={t.description} className="group flex h-full flex-col gap-1 py-3.5 outline-none focus-visible:underline">
-                      <span className="flex items-center gap-2.5 text-lg leading-tight font-extrabold">
-                        <t.icon aria-hidden className="size-5 shrink-0" strokeWidth={2.25} />
-                        <span className="min-w-0 flex-1">{t.name}</span>
-                        {isNew(t) && <NewTag className="bg-(--cat-fg) text-(--cat)" />}
-                        <ArrowRight className="size-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
-                      </span>
-                      <span className="line-clamp-2 pl-7.5 text-sm">{t.description}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 border-t-2 border-current/40 pt-3 font-mono text-xs uppercase">
-                <span>{formatList(tools)}</span>
-                <Link href="/tools" className="hover:underline">
-                  All {allTools.length} tools →
-                </Link>
-              </p>
+    <section aria-labelledby="tasks-title" className={cn(gutter, 'border-t-2 border-foreground py-10 md:py-12')}>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <h2 id="tasks-title" className={cn(display, 'text-3xl leading-none tracking-[-0.02em] md:text-5xl')}>
+          What do you need to do?
+        </h2>
+        <Link href="/tools" className={cn(eyebrow, 'flex items-center gap-1.5 hover:underline')}>
+          All {tools.length} tools by category <ArrowRight className="size-3.5" />
+        </Link>
+      </header>
+      <ol onPointerLeave={() => setHover(null)}>
+        {taskRows.map((r, i) => (
+          <li key={r.title} className="grid gap-x-10 gap-y-3 border-t-2 border-foreground py-3.5 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:items-center">
+            <div className="flex gap-4">
+              <span className="w-5 shrink-0 pt-1 font-mono text-xs text-muted-foreground tabular-nums">{pad(i + 1)}</span>
+              <div className="min-w-0">
+                <h3 className={cn(display, 'text-lg leading-none tracking-[-0.01em] md:text-xl')}>{r.title}</h3>
+                {/* On wide screens two lines tall either way, so swapping the note for a description never moves the rows below. */}
+                <p className="mt-1.5 text-sm text-muted-foreground lg:line-clamp-2 lg:min-h-10">{hover?.row === i ? hover.tool.description : r.note}</p>
+              </div>
             </div>
-          )
-        })}
-      </div>
+            <ul className="flex flex-wrap content-start gap-2">
+              {r.tools.map((t) => (
+                <li key={t.path}>
+                  <Link
+                    href={t.path}
+                    title={t.description}
+                    data-cat={t.category}
+                    data-spot={spot === t.path || undefined}
+                    onPointerEnter={() => setHover({ row: i, tool: t })}
+                    onFocus={() => setHover({ row: i, tool: t })}
+                    className="group flex items-center gap-2.5 border-2 border-foreground py-1 pr-3 pl-1 text-sm leading-tight font-bold outline-none transition-colors duration-150 hover:bg-(--cat) hover:text-(--cat-fg) focus-visible:bg-(--cat) focus-visible:text-(--cat-fg) data-spot:bg-(--cat) data-spot:text-(--cat-fg)"
+                  >
+                    <span className="flex size-7 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg) transition-colors duration-150 group-hover:bg-(--cat-fg) group-hover:text-(--cat) group-focus-visible:bg-(--cat-fg) group-focus-visible:text-(--cat) group-data-spot:bg-(--cat-fg) group-data-spot:text-(--cat)">
+                      <t.icon aria-hidden className="size-4" />
+                    </span>
+                    {t.name}
+                    {isNew(t) && <NewTag />}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }
