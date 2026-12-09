@@ -1,5 +1,6 @@
 import { ArrowRight, FileUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { DropCritters } from '@/components/critters'
 import { dropFormats } from '@/components/tools-page'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { accepts, openWithFiles } from '@/lib/incoming-files'
@@ -17,6 +18,7 @@ export const suggestTools = (files: File[]) => files.length && show(files)
 export function FileDrop() {
   const [dragging, setDragging] = useState(false)
   const [files, setFiles] = useState<File[] | null>(null)
+  const [gulps, setGulps] = useState(0) // files dropped on the page, for the critters
 
   useEffect(() => {
     show = setFiles
@@ -40,6 +42,7 @@ export function FileDrop() {
       if (!hasFiles(e) || e.defaultPrevented) return // a tool's own drop zone took it
       e.preventDefault()
       suggestTools([...e.dataTransfer!.files])
+      setGulps((g) => g + 1)
     }
     const events = { dragenter: enter, dragleave: leave, dragover: over, drop } as const
     for (const [name, fn] of Object.entries(events)) addEventListener(name, fn as EventListener)
@@ -70,6 +73,7 @@ export function FileDrop() {
           </div>
         </div>
       )}
+      <DropCritters dragging={dragging} gulps={gulps} />
       <Dialog open={!!files} onOpenChange={(open) => !open && setFiles(null)}>
         <DialogContent className={cn('max-h-[calc(100svh-2rem)] overflow-y-auto', matches.length > 2 ? 'sm:max-w-4xl' : 'sm:max-w-xl')}>
           <DialogHeader>

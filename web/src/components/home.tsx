@@ -1,6 +1,7 @@
 import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Send, Sun, type LucideIcon } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { Mascot, nudgeMascot } from '@/components/critters'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
 import { find, MOD, setHeroShown, ToolItem, usePreloadSelected } from '@/components/search-command'
@@ -26,14 +27,18 @@ export function Home() {
   return (
     <>
       <section className={cn(gutter, 'py-12 md:py-14')}>
-        {/* Letters near the mouse squeeze narrower along Archivo's width axis, then spring back. */}
-        <SqueezeText
-          lines={['File tools', 'without the', 'nonsense']}
-          label="File tools without the nonsense."
-          className={cn(display, 'text-[clamp(2.25rem,9vw,8.5rem)] leading-[0.86] tracking-[-0.035em]')}
-        >
-          <span className="text-[#2b4eff]">.</span>
-        </SqueezeText>
+        <div className="flex items-end justify-between gap-8">
+          {/* Letters near the mouse squeeze narrower along Archivo's width axis, then spring back. */}
+          <SqueezeText
+            lines={['File tools', 'without the', 'nonsense']}
+            label="File tools without the nonsense."
+            className={cn(display, 'text-[clamp(2.25rem,9vw,8.5rem)] leading-[0.86] tracking-[-0.035em]')}
+          >
+            <span className="text-[#2b4eff]">.</span>
+          </SqueezeText>
+          {/* Beside the headline where there's room for it; it reacts to the search and to files dropped on the page. */}
+          <Mascot className="hidden w-[clamp(8rem,12vw,14rem)] shrink-0 cursor-pointer select-none xl:block" />
+        </div>
         {/* Three ways in: search for the job, drop a file, or browse every tool. */}
         <div className="mt-10 grid gap-x-12 gap-y-6 md:mt-11 lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)] lg:items-end">
           <p className="max-w-[32rem] text-lg leading-snug md:text-[1.2rem]">
@@ -196,8 +201,10 @@ function HeroSearch() {
           data-hero-search // Ctrl/⌘ K lands here while this is on screen
           value={search}
           onValueChange={(s) => {
+            const found = find(tools, s)
             setSearch(s)
-            setSelected(`home ${find(tools, s)[0]?.name}`)
+            setSelected(`home ${found[0]?.name}`)
+            if (s.trim()) nudgeMascot(found.length ? 'type' : 'empty')
           }}
           onKeyDown={(e) => e.key === 'Escape' && setSearch('')}
           placeholder="What do you want to do? Compress a PDF, convert a CSV…"
