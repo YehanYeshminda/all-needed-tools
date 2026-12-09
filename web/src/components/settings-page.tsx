@@ -2,7 +2,7 @@ import { ArrowRight, Check, RotateCcw, X } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
-import { display, eyebrow, pad } from '@/components/editorial'
+import { display, eyebrow, Head, pad, Spec } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
@@ -37,7 +37,7 @@ export function SettingsPage() {
   const byPath = (path: string) => tools.find((t) => t.path === path)
 
   return (
-    <div className="grid gap-12 lg:grid-cols-[11rem_minmax(0,54rem)] xl:gap-20">
+    <div className="grid gap-12 lg:grid-cols-[11rem_minmax(0,54rem)] xl:grid-cols-[11rem_minmax(0,54rem)_minmax(16rem,28rem)] 2xl:gap-20">
       <nav aria-label="Settings" className="hidden lg:block">
         <div className="sticky top-24 space-y-6">
           {GROUPS.map((g) => (
@@ -252,7 +252,67 @@ export function SettingsPage() {
           </Row>
         </Section>
       </div>
+
+      <Preview s={s} />
     </div>
+  )
+}
+
+const FORMATS = { same: 'Same format', jpeg: 'JPEG', png: 'PNG', webp: 'WebP' }
+
+/** The settings as they'll look, beside them on wide screens and redrawn as they change. */
+function Preview({ s }: { s: Settings }) {
+  const json = JSON.stringify({ name: 'All Tools', tools: tools.length, free: true }, null, Number(s.json.indent))
+  return (
+    <aside aria-label="Preview" className="hidden xl:block">
+      <div className="sticky top-24 space-y-8">
+        <div className="space-y-3">
+          <Head label="Preview">your accent</Head>
+          {/* A slice of a tool page drawn with the live theme and accent; for looking at, not for clicking. */}
+          <div inert aria-hidden className="border-2 border-foreground">
+            <div data-cat="Images" className="flex items-baseline gap-3 bg-(--cat) px-3 py-2 text-(--cat-fg)">
+              <span className={cn(eyebrow, 'text-[0.65rem]')}>02</span>
+              <span className={cn(display, 'text-sm tracking-[-0.01em]')}>Image compressor</span>
+            </div>
+            <div className="space-y-4 p-4">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-semibold">
+                  Quality <span className="font-mono font-normal tabular-nums">{s.image.quality}</span>
+                </div>
+                <div className="h-1.5 bg-muted">
+                  <div className="h-full bg-primary" style={{ width: `${s.image.quality}%` }} />
+                </div>
+              </div>
+              <div className="border-2 border-input px-2.5 py-1.5 text-sm text-muted-foreground ring-2 ring-ring ring-offset-2 ring-offset-background">Focus ring</div>
+              <div className="flex gap-2">
+                <Button size="sm">Download</Button>
+                <Button size="sm" variant="outline">Start over</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <Head label="JSON formatter">{s.json.indent} spaces</Head>
+          <pre className="overflow-x-auto bg-muted p-3 font-mono text-xs leading-relaxed">{json}</pre>
+        </div>
+
+        <div className="space-y-3">
+          <Head label="New tools start with" />
+          <dl className="divide-y divide-foreground/15 border-2 border-foreground text-sm">
+            <Spec label="Images">
+              {FORMATS[s.image.format]} · {s.image.quality} · {s.image.maxWidth === 'original' ? 'full size' : `${s.image.maxWidth} px`}
+            </Spec>
+            <Spec label="QR codes">
+              {s.qr.format.toUpperCase()}
+              {s.qr.format === 'png' && ` · ${s.qr.size} px`} · {s.qr.ecc}
+            </Spec>
+            <Spec label="Time zones">{s.zones.length + 1}</Spec>
+            <Spec label="Pinned tools">{s.pinned.length}</Spec>
+          </dl>
+        </div>
+      </div>
+    </aside>
   )
 }
 
