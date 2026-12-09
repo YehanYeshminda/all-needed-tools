@@ -2,7 +2,7 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, Search, Send, Sun, type LucideIcon } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { Mascot, nudgeMascot } from '@/components/critters'
-import { display, eyebrow, gutter, pad } from '@/components/editorial'
+import { display, eyebrow, gutter, NewTag, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
 import { find, MOD, setHeroShown, ToolItem, usePreloadSelected } from '@/components/search-command'
 import { SqueezeText } from '@/components/squeeze-text'
@@ -13,9 +13,9 @@ import { CommandEmpty, CommandList } from '@/components/ui/command'
 import { checkHealth, useHealth } from '@/lib/api'
 import { gsap, useGSAP } from '@/lib/gsap'
 import { Link, navigate } from '@/lib/router'
-import { useSettings } from '@/lib/settings'
+import { getSettings, useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { APP_NAME, tools, toolsByCategory, type Tool } from '@/tools'
+import { APP_NAME, isNew, tools, toolsByCategory, type Tool } from '@/tools'
 
 const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents: FileStack, Text: Pilcrow, Developer: Braces, Everyday: Sun, Share: Send }
 
@@ -24,6 +24,8 @@ const categoryIcon: Record<string, LucideIcon> = { Images: ImageIcon, Documents:
 
 /** The landing page: a poster headline with search, one colour block per category, then the server. */
 export function Home() {
+  // The category the board shows: the one you used last, else the first. Pointing at the strip changes it too.
+  const [cat, setCat] = useState<Category>(() => tools.find((t) => t.path === getSettings().recent[0])?.category ?? toolsByCategory[0].category)
   return (
     <>
       <section className={cn(gutter, 'py-12 md:py-14')}>
@@ -57,50 +59,11 @@ export function Home() {
             </div>
           </div>
         </div>
-        <Mosaic />
+        <Mosaic onCategory={setCat} />
         <YourTools />
       </section>
 
-      {/* Six blocks with no empty slots: one column on phones, two on tablets, three from laptops up. */}
-      <div className="grid grid-cols-1 border-t-2 border-foreground md:grid-cols-2 lg:grid-cols-3">
-        {toolsByCategory.map(({ category, tools }, i) => {
-          const Icon = categoryIcon[category]
-          return (
-            <section key={category} data-cat={category} className="group/block flex min-h-[27rem] flex-col gap-6 bg-(--cat) px-5 pt-7 pb-8 text-(--cat-fg) md:px-9">
-              <div className="flex items-start justify-between">
-                {/* On hover the number squeezes along Archivo's width axis and the icon tips over. */}
-                <span className={cn(display, 'text-7xl leading-[0.8] transition-[font-stretch] duration-300 group-hover/block:font-stretch-62%')}>{pad(i + 1)}</span>
-                {Icon && <Icon aria-hidden strokeWidth={1.75} className="size-14 transition-transform duration-300 ease-out group-hover/block:-rotate-12 group-hover/block:scale-110" />}
-              </div>
-              <h2 className={cn(display, 'text-3xl')}>{category}</h2>
-              <ul className="border-t-2 border-current/50">
-                {tools.map((t) => (
-                  <li key={t.path} className="border-b-2 border-current/50">
-                    {/* The description stays on one line, so the blocks stay short (it's in full in the tooltip and on the tool's
-                        page); a long name wraps rather than lose its end. */}
-                    <Link href={t.path} title={t.description} className="group flex flex-col gap-0.5 py-3 outline-none focus-visible:underline">
-                      <span className="flex items-center justify-between gap-3 text-xl font-extrabold">
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <t.icon aria-hidden className="size-5 shrink-0" strokeWidth={2.25} />
-                          {t.name}
-                        </span>
-                        <ArrowRight className="size-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1.5" />
-                      </span>
-                      <span className="truncate pl-7.5 text-sm">{t.description}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 font-mono text-xs uppercase">
-                <span>{formatList(tools)}</span>
-                <span>
-                  {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
-                </span>
-              </p>
-            </section>
-          )
-        })}
-      </div>
+      <Board cat={cat} onPick={setCat} />
 
       <Server />
 
@@ -122,14 +85,15 @@ export function Home() {
 }
 
 const allTools = toolsByCategory.flatMap((g) => g.tools)
+type Category = Tool['category']
 // Squares per row: all of them in one row on wide screens, two rows on tablets (one more square for All tools).
 const across = { '--one': allTools.length + 1, '--two': Math.ceil((allTools.length + 1) / 2) } as CSSProperties
 
 /**
- * Every tool as a square in its category's colour, in one strip under the search. Pointing at one names it and fades
- * the other categories back; a click opens it. Mouse only: the blocks below are the keyboard and screen reader way in.
+ * Every tool as a square in its category's colour, in one strip under the search. Pointing at one names it, fades
+ * the other categories back and turns the board below to its category; a click opens it. Mouse only: the blocks below are the keyboard and screen reader way in.
  */
-function Mosaic() {
+function Mosaic({ onCategory }: { onCategory: (c: Category) => void }) {
   const [hover, setHover] = useState<Tool | null>(null)
   return (
     <div aria-hidden className="mt-10 hidden md:block" onPointerLeave={() => setHover(null)}>
@@ -137,6 +101,7 @@ function Mosaic() {
         {hover ? (
           <span className="min-w-0 truncate">
             <strong className="font-extrabold">{hover.name}</strong>
+            {isNew(hover) && <NewTag className="ml-2 align-[0.15em]" />}
             <span className="text-muted-foreground"> · {hover.description}</span>
           </span>
         ) : (
@@ -151,7 +116,10 @@ function Mosaic() {
             href={t.path}
             tabIndex={-1}
             data-cat={t.category}
-            onPointerEnter={() => setHover(t)}
+            onPointerEnter={() => {
+              setHover(t)
+              onCategory(t.category)
+            }}
             className={cn(
               'flex aspect-square items-center justify-center bg-(--cat) text-(--cat-fg) transition-[opacity,translate,box-shadow] duration-200',
               hover && hover.category !== t.category && 'opacity-25',
@@ -171,6 +139,116 @@ function Mosaic() {
         </Link>
       </div>
     </div>
+  )
+}
+
+/**
+ * Every tool, one category at a time: six coloured tabs, and the chosen category's tools below them. A tab is picked by
+ * clicking it, by resting the mouse on it a moment, or with the arrow keys. All six panels share one grid cell, so the
+ * board is as tall as the longest and nothing below it jumps when you switch.
+ */
+function Board({ cat, onPick }: { cat: Category; onPick: (c: Category) => void }) {
+  const root = useRef<HTMLElement>(null)
+  const intent = useRef(0)
+  const first = useRef(true)
+
+  // On a switch the new tools rise a few pixels into place, one after another. They're readable from the first frame.
+  useGSAP(
+    () => {
+      if (first.current) return void (first.current = false)
+      gsap.fromTo(`[data-panel="${cat}"] [data-card]`, { y: 10 }, { y: 0, duration: 0.3, stagger: 0.015 })
+    },
+    { dependencies: [cat], scope: root },
+  )
+
+  const keys = (e: React.KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+    if (!step) return
+    const i = toolsByCategory.findIndex((g) => g.category === cat)
+    const next = toolsByCategory[(i + step + toolsByCategory.length) % toolsByCategory.length].category
+    onPick(next)
+    root.current?.querySelector<HTMLElement>(`#tab-${next}`)?.focus()
+  }
+
+  return (
+    <section ref={root} aria-label="Tools by category" className="border-t-2 border-foreground">
+      <div role="tablist" aria-label="Categories" onKeyDown={keys} className="grid grid-cols-3 md:grid-cols-6">
+        {toolsByCategory.map(({ category, tools }, i) => {
+          const on = category === cat
+          const Icon = categoryIcon[category]
+          const fresh = tools.filter(isNew).length
+          return (
+            <button
+              key={category}
+              id={`tab-${category}`}
+              role="tab"
+              aria-selected={on}
+              aria-controls={`panel-${category}`}
+              tabIndex={on ? 0 : -1}
+              data-cat={category}
+              onClick={() => onPick(category)}
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse') intent.current = window.setTimeout(() => onPick(category), 120)
+              }}
+              onPointerLeave={() => clearTimeout(intent.current)}
+              className={cn(
+                'flex min-w-0 flex-col gap-3 border-t-8 border-(--cat) px-4 pt-4 pb-3.5 text-left outline-none transition-colors duration-200 md:px-6',
+                on ? 'bg-(--cat) text-(--cat-fg)' : 'hover:bg-(--cat)/15 focus-visible:bg-(--cat)/15',
+              )}
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span className={cn(display, 'text-4xl leading-[0.8] transition-[font-stretch] duration-300', on && 'font-stretch-62%')}>{pad(i + 1)}</span>
+                {Icon && <Icon aria-hidden strokeWidth={1.75} className={cn('size-7 shrink-0 transition-transform duration-300', on && '-rotate-12')} />}
+              </span>
+              <span className={cn(display, 'truncate text-base leading-none max-sm:text-sm max-sm:font-stretch-100% lg:text-lg')}>{category}</span>
+              <span className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase">
+                {tools.length} tools
+                {fresh > 0 && <NewTag className={on ? 'bg-(--cat-fg) text-(--cat)' : undefined}>{fresh} new</NewTag>}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="grid">
+        {toolsByCategory.map(({ category, tools }) => {
+          const on = category === cat
+          return (
+            <div
+              key={category}
+              id={`panel-${category}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${category}`}
+              data-panel={category}
+              data-cat={category}
+              inert={!on}
+              className={cn('col-start-1 row-start-1 flex flex-col bg-(--cat) px-4 pt-2 pb-6 text-(--cat-fg) md:px-6', !on && 'invisible')}
+            >
+              <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                {tools.map((t) => (
+                  <li key={t.path} data-card className="border-t-2 border-current/40">
+                    <Link href={t.path} title={t.description} className="group flex h-full flex-col gap-1 py-3.5 outline-none focus-visible:underline">
+                      <span className="flex items-center gap-2.5 text-lg leading-tight font-extrabold">
+                        <t.icon aria-hidden className="size-5 shrink-0" strokeWidth={2.25} />
+                        <span className="min-w-0 flex-1">{t.name}</span>
+                        {isNew(t) && <NewTag className="bg-(--cat-fg) text-(--cat)" />}
+                        <ArrowRight className="size-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
+                      </span>
+                      <span className="line-clamp-2 pl-7.5 text-sm">{t.description}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 border-t-2 border-current/40 pt-3 font-mono text-xs uppercase">
+                <span>{formatList(tools)}</span>
+                <Link href="/tools" className="hover:underline">
+                  All {allTools.length} tools →
+                </Link>
+              </p>
+            </div>
+          )
+        })}
+      </div>
+    </section>
   )
 }
 

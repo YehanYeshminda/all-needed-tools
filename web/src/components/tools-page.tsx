@@ -1,13 +1,13 @@
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { display, eyebrow, pad } from '@/components/editorial'
+import { display, eyebrow, NewTag, pad } from '@/components/editorial'
 import { PinButton } from '@/components/pin-button'
 import { useLimits } from '@/lib/api'
 import { reducedMotion } from '@/lib/gsap'
 import { Link, usePath } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { toolMeta, toolNumber, tools, toolsByCategory, type Tool } from '@/tools'
+import { isNew, toolMeta, toolNumber, tools, toolsByCategory, type Tool } from '@/tools'
 
 /** Each format once, e.g. "JPG PNG WebP GIF · PDF" (several tools take the same files). */
 export const formatList = (list: Tool[]) => [...new Set(list.map((t) => t.formats))].join(' · ')
@@ -86,8 +86,9 @@ function SideGroup({ label, children }: { label: ReactNode; children: ReactNode 
 function SideTool({ tool: t, current }: { tool: Tool; current: boolean }) {
   return (
     <li>
-      <Link href={t.path} aria-current={current ? 'page' : undefined} className={cn(sideLink, 'font-semibold')}>
+      <Link href={t.path} aria-current={current ? 'page' : undefined} className={cn(sideLink, 'group/side flex items-center justify-between gap-2 font-semibold')}>
         {t.name}
+        {isNew(t) && <NewTag className="group-aria-[current=page]/side:bg-background group-aria-[current=page]/side:text-foreground" />}
       </Link>
     </li>
   )
@@ -151,8 +152,9 @@ function ToolRow({ tool: t }: { tool: Tool }) {
       <span className="self-start pt-1 font-mono text-sm tabular-nums @3xl:self-center @3xl:pt-0">{toolNumber(t)}</span>
       <div className="grid gap-1 @3xl:grid-cols-[16rem_minmax(0,1fr)] @3xl:items-baseline @3xl:gap-8">
         {/* The link covers the whole row. */}
-        <Link href={t.path} className="text-xl font-extrabold tracking-tight outline-none group-hover:underline after:absolute after:inset-0">
+        <Link href={t.path} className="flex items-center gap-3 text-xl font-extrabold tracking-tight outline-none group-hover:underline after:absolute after:inset-0">
           {t.name}
+          {isNew(t) && <NewTag />}
         </Link>
         <p className="text-sm">{t.description}</p>
         <p className="font-mono text-xs text-muted-foreground uppercase @3xl:col-start-2 @5xl:hidden">{meta}</p>

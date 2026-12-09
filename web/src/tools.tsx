@@ -93,6 +93,8 @@ export type Tool = {
   /** Its upload limit in words, from the server's /api/config. */
   limit?: (l: Limits) => string
   page: ComponentType & { preload: () => Promise<unknown> }
+  /** The day it was added (YYYY-MM-DD). Set it on new tools: they're marked New for two weeks after. */
+  added?: string
 }
 
 // The single list the sidebar, tool lists, search and routing all read from.
@@ -567,6 +569,7 @@ export const tools: Tool[] = [
     keywords: 'webhook inspector request bin catcher endpoint test debug http post callback stripe github slack payload headers live url mock api fake response status delay stub json server',
     formats: 'HTTP requests',
     page: WebhookInspector,
+    added: '2026-12-09',
   },
   {
     path: '/unit-converter',
@@ -640,6 +643,7 @@ export const tools: Tool[] = [
     formats: 'Any file',
     limit: (l) => formatBytes(l.share_bytes),
     page: SendFiles,
+    added: '2026-12-09',
   },
   {
     path: '/one-time-secret',
@@ -650,6 +654,7 @@ export const tools: Tool[] = [
     keywords: 'secret password share once burn after reading self destruct note encrypted private link api key credentials',
     formats: 'Text',
     page: OneTimeSecret,
+    added: '2026-12-09',
   },
   {
     path: '/clipboard',
@@ -661,6 +666,7 @@ export const tools: Tool[] = [
     formats: 'Text, any file',
     limit: (l) => `${formatBytes(l.share_bytes)} a file`,
     page: Clipboard,
+    added: '2026-12-09',
   },
   {
     path: '/short-links',
@@ -671,8 +677,12 @@ export const tools: Tool[] = [
     keywords: 'short link url shortener shorten tiny bitly redirect qr code dynamic editable change destination clicks count analytics track custom slug vanity',
     formats: 'Web addresses',
     page: ShortLinks,
+    added: '2026-12-09',
   },
 ]
+
+/** Whether a tool came out in the last two weeks. */
+export const isNew = (t: Tool) => !!t.added && Date.now() - Date.parse(t.added) < 14 * 86_400_000
 
 /** Starts fetching the page of the tool at `path`, if it is one, so opening it is instant. */
 export const preload = (path: string) => void tools.find((t) => t.path === path)?.page.preload().catch(() => {})

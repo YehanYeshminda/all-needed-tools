@@ -144,7 +144,7 @@ export function Mascot({ className }: { className?: string }) {
 export function DropCritters({ dragging, gulps }: { dragging: boolean; gulps: number }) {
   const root = useRef<HTMLDivElement>(null)
   const seen = useRef(gulps)
-  const started = useRef(false)
+  const was = useRef(false) // whether a file was being dragged at the last render
 
   // Their eyes follow the file while it's dragged.
   useGSAP(
@@ -158,18 +158,26 @@ export function DropCritters({ dragging, gulps }: { dragging: boolean; gulps: nu
     { dependencies: [dragging], scope: root },
   )
 
+  // Start out of sight with mouths shut.
+  useGSAP(
+    () => {
+      gsap.set('[data-mouth]', { scaleY: 0.1, transformOrigin: '50% 0%' })
+      gsap.set('[data-critter]', { yPercent: 110 })
+    },
+    { scope: root },
+  )
+
   useGSAP(
     () => {
       const fed = gulps !== seen.current
       seen.current = gulps
-      if (!started.current) {
-        started.current = true
-        gsap.set('[data-mouth]', { scaleY: 0.1, transformOrigin: '50% 0%' })
-        return void gsap.set('[data-critter]', { yPercent: 110 })
-      }
+      const wasDragging = was.current
+      was.current = dragging
       if (dragging) {
         gsap.fromTo('[data-critter]', { yPercent: 110 }, { yPercent: 22, duration: 0.35, ease: 'back.out(2)', stagger: 0.04 })
         gsap.to('[data-mouth]', { scaleY: 1, transformOrigin: '50% 0%', duration: 0.2, delay: 0.15 })
+      } else if (!wasDragging) {
+        // Nothing to put away (the first render, or React running the effect twice in development).
       } else if (fed) {
         // Snap shut, a happy hop each, then back down out of sight.
         gsap

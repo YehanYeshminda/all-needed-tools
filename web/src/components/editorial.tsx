@@ -144,3 +144,8 @@ export function Figure({ on, value, label, className }: { on: boolean; value: Re
     </div>
   )
 }
+
+/** A small "New" label for tools that came out lately (see isNew). Pass colours to sit it on a category block. */
+export function NewTag({ className, children = 'New' }: { className?: string; children?: ReactNode }) {
+  return <span className={cn('shrink-0 bg-foreground px-1.5 py-1 font-mono text-[0.625rem] leading-none font-medium tracking-wider whitespace-nowrap text-background uppercase', className)}>{children}</span>
+}
