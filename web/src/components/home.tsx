@@ -119,6 +119,7 @@ function Mosaic({ onSpot, found }: { onSpot: (path: string | null) => void; foun
           <Link
             key={t.path}
             href={t.path}
+            grow
             tabIndex={-1}
             data-cat={t.category}
             onPointerEnter={() => {
@@ -206,6 +207,7 @@ function Tasks({ lit }: { lit: Set<string> }) {
                 <li key={t.path}>
                   <Link
                     href={t.path}
+                    grow
                     title={t.description}
                     data-cat={t.category}
                     data-spot={lit.has(t.path) || undefined}
@@ -318,7 +320,7 @@ function YourTools() {
     <nav aria-label="Your tools" className="mt-8 grid grid-cols-2 gap-2 border-t-2 border-foreground pt-5 sm:grid-cols-3 xl:flex xl:flex-wrap xl:items-center">
       <span className={cn(eyebrow, 'col-span-full mb-1 xl:mr-3 xl:mb-0')}>Your tools</span>
       {mine.map((t) => (
-        <Link key={t.path} href={t.path} data-cat={t.category} className="flex items-center gap-2.5 border-2 border-foreground py-1 pr-3.5 pl-1 text-sm leading-tight font-bold outline-none hover:bg-muted focus-visible:bg-muted">
+        <Link key={t.path} href={t.path} grow data-cat={t.category} className="flex items-center gap-2.5 border-2 border-foreground py-1 pr-3.5 pl-1 text-sm leading-tight font-bold outline-none hover:bg-muted focus-visible:bg-muted">
           <span className="flex size-7 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg)">
             <t.icon aria-hidden className="size-4" />
           </span>

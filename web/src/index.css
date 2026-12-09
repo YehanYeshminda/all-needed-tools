@@ -129,6 +129,13 @@
 }
 .reduce-motion :is(.animate-ping, .stripes) { animation: none; }
 
+/* A tool clicked on the home page grows into the strip at the top of its page (navigate() in router.tsx). The page
+   swaps at once, no fade; only the box grows, showing the strip from its top-left corner rather than stretching it. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(grow) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-image-pair(grow) { overflow: clip; }
+::view-transition-old(grow), ::view-transition-new(grow) { height: 100%; object-fit: none; object-position: left top; animation-duration: 0.15s; }
+
 /* A sideways strip's scrollbar as a 4px bar in the strip's own ink, over a faint track as long as the strip: easy to
    see on any category colour, square like the rest. (Chrome and Safari use the ::-webkit- parts; Firefox only has
    the thin standard one, which Chrome would otherwise prefer.) */

@@ -45,6 +45,7 @@ export default function App() {
           {tool ? (
             <Strip
               data-cat={tool.category}
+              style={{ viewTransitionName: 'grow' }} // what a clicked tool on the home page grows into
               kicker={`${toolNumber(tool)} · ${tool.category}`}
               title={tool.name}
               description={tool.description}
