@@ -3,7 +3,7 @@ import { ArrowDown, ArrowRight, Braces, FileStack, Image as ImageIcon, Pilcrow, 
 import { useEffect, useRef, useState } from 'react'
 import { display, eyebrow, gutter, pad } from '@/components/editorial'
 import { suggestTools } from '@/components/file-drop'
-import { find, MOD, setHeroShown, ToolItem } from '@/components/search-command'
+import { find, MOD, setHeroShown, ToolItem, usePreloadSelected } from '@/components/search-command'
 import { SqueezeText } from '@/components/squeeze-text'
 import { dropFormats, formatList } from '@/components/tools-page'
 import { StatusDot } from '@/components/top-bar'
@@ -118,6 +118,7 @@ export function Home() {
 function HeroSearch() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
+  usePreloadSelected(selected)
 
   // Tell the top bar when this box is on screen, so it can hide its own search button meanwhile.
   const input = useRef<HTMLInputElement>(null)

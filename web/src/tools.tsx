@@ -5,56 +5,72 @@ import { IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES 
 import { formatBytes } from '@/lib/utils'
 
 // Each tool's page is its own download, fetched when it's first opened, so the home page doesn't carry all of them.
-const Base64 = lazy(() => import('@/tools/base64'))
-const BlurImage = lazy(() => import('@/tools/blur-image'))
-const Clipboard = lazy(() => import('@/tools/clipboard'))
-const CaseConverter = lazy(() => import('@/tools/case-converter'))
-const ColorPicker = lazy(() => import('@/tools/color-picker'))
-const CombineImages = lazy(() => import('@/tools/combine-images'))
-const CompressPdf = lazy(() => import('@/tools/compress-pdf'))
-const DateCalculator = lazy(() => import('@/tools/date-calculator'))
-const ExtractPdfImages = lazy(() => import('@/tools/extract-pdf-images'))
-const FaviconMaker = lazy(() => import('@/tools/favicon-maker'))
-const HashGenerator = lazy(() => import('@/tools/hash-generator'))
-const ImageCompressor = lazy(() => import('@/tools/image-compressor'))
-const ImageCropper = lazy(() => import('@/tools/image-cropper'))
-const ImageResizer = lazy(() => import('@/tools/image-resizer'))
-const ImagesToPdf = lazy(() => import('@/tools/images-to-pdf'))
-const JsonFormatter = lazy(() => import('@/tools/json-formatter'))
-const JwtDecoder = lazy(() => import('@/tools/jwt-decoder'))
-const LoanCalculator = lazy(() => import('@/tools/loan-calculator'))
-const LockPdf = lazy(() => import('@/tools/lock-pdf'))
-const LoremIpsum = lazy(() => import('@/tools/lorem-ipsum'))
-const MarkdownPreview = lazy(() => import('@/tools/markdown-preview'))
-const MetadataRemover = lazy(() => import('@/tools/metadata-remover'))
-const NumberBase = lazy(() => import('@/tools/number-base'))
-const PdfMerger = lazy(() => import('@/tools/pdf-merger'))
-const OneTimeSecret = lazy(() => import('@/tools/one-time-secret'))
-const PasswordGenerator = lazy(() => import('@/tools/password-generator'))
-const PercentageCalculator = lazy(() => import('@/tools/percentage-calculator'))
-const PdfOrganizer = lazy(() => import('@/tools/pdf-organizer'))
-const PdfSplitter = lazy(() => import('@/tools/pdf-splitter'))
-const PdfStamp = lazy(() => import('@/tools/pdf-stamp'))
-const PdfToImages = lazy(() => import('@/tools/pdf-to-images'))
-const PdfToText = lazy(() => import('@/tools/pdf-to-text'))
-const QrGenerator = lazy(() => import('@/tools/qr-generator'))
-const QrReader = lazy(() => import('@/tools/qr-reader'))
-const RegexTester = lazy(() => import('@/tools/regex-tester'))
-const SendFiles = lazy(() => import('@/tools/send-files'))
-const SignPdf = lazy(() => import('@/tools/sign-pdf'))
-const SortLines = lazy(() => import('@/tools/sort-lines'))
-const SvgToPng = lazy(() => import('@/tools/svg-to-png'))
-const TableConverter = lazy(() => import('@/tools/table-converter'))
-const TextCompare = lazy(() => import('@/tools/text-compare'))
-const TimestampConverter = lazy(() => import('@/tools/timestamp-converter'))
-const TimezoneConverter = lazy(() => import('@/tools/timezone-converter'))
-const UnitConverter = lazy(() => import('@/tools/unit-converter'))
-const UrlEncoder = lazy(() => import('@/tools/url-encoder'))
-const UuidGenerator = lazy(() => import('@/tools/uuid-generator'))
-const WebhookInspector = lazy(() => import('@/tools/webhook-inspector'))
-const WatermarkImage = lazy(() => import('@/tools/watermark-image'))
-const WordCounter = lazy(() => import('@/tools/word-counter'))
-const YamlJson = lazy(() => import('@/tools/yaml-json'))
+// `preload` fetches it early: when a link to it is pointed at, or it's picked in a search.
+// Once fetched, the page renders straight away instead of sitting a turn in Suspense first, as React.lazy would.
+const lazyPage = (load: () => Promise<{ default: ComponentType }>) => {
+  let Page: ComponentType | undefined
+  let loading: Promise<unknown> | undefined
+  const preload = () =>
+    (loading ??= load().then(
+      (m) => void (Page = m.default),
+      (e) => {
+        loading = undefined // let a later try fetch it again
+        throw e
+      },
+    ))
+  const Lazy = lazy(() => preload().then(() => ({ default: Page! })))
+  return Object.assign(() => (Page ? <Page /> : <Lazy />), { preload })
+}
+const Base64 = lazyPage(() => import('@/tools/base64'))
+const BlurImage = lazyPage(() => import('@/tools/blur-image'))
+const Clipboard = lazyPage(() => import('@/tools/clipboard'))
+const CaseConverter = lazyPage(() => import('@/tools/case-converter'))
+const ColorPicker = lazyPage(() => import('@/tools/color-picker'))
+const CombineImages = lazyPage(() => import('@/tools/combine-images'))
+const CompressPdf = lazyPage(() => import('@/tools/compress-pdf'))
+const DateCalculator = lazyPage(() => import('@/tools/date-calculator'))
+const ExtractPdfImages = lazyPage(() => import('@/tools/extract-pdf-images'))
+const FaviconMaker = lazyPage(() => import('@/tools/favicon-maker'))
+const HashGenerator = lazyPage(() => import('@/tools/hash-generator'))
+const ImageCompressor = lazyPage(() => import('@/tools/image-compressor'))
+const ImageCropper = lazyPage(() => import('@/tools/image-cropper'))
+const ImageResizer = lazyPage(() => import('@/tools/image-resizer'))
+const ImagesToPdf = lazyPage(() => import('@/tools/images-to-pdf'))
+const JsonFormatter = lazyPage(() => import('@/tools/json-formatter'))
+const JwtDecoder = lazyPage(() => import('@/tools/jwt-decoder'))
+const LoanCalculator = lazyPage(() => import('@/tools/loan-calculator'))
+const LockPdf = lazyPage(() => import('@/tools/lock-pdf'))
+const LoremIpsum = lazyPage(() => import('@/tools/lorem-ipsum'))
+const MarkdownPreview = lazyPage(() => import('@/tools/markdown-preview'))
+const MetadataRemover = lazyPage(() => import('@/tools/metadata-remover'))
+const NumberBase = lazyPage(() => import('@/tools/number-base'))
+const PdfMerger = lazyPage(() => import('@/tools/pdf-merger'))
+const OneTimeSecret = lazyPage(() => import('@/tools/one-time-secret'))
+const PasswordGenerator = lazyPage(() => import('@/tools/password-generator'))
+const PercentageCalculator = lazyPage(() => import('@/tools/percentage-calculator'))
+const PdfOrganizer = lazyPage(() => import('@/tools/pdf-organizer'))
+const PdfSplitter = lazyPage(() => import('@/tools/pdf-splitter'))
+const PdfStamp = lazyPage(() => import('@/tools/pdf-stamp'))
+const PdfToImages = lazyPage(() => import('@/tools/pdf-to-images'))
+const PdfToText = lazyPage(() => import('@/tools/pdf-to-text'))
+const QrGenerator = lazyPage(() => import('@/tools/qr-generator'))
+const QrReader = lazyPage(() => import('@/tools/qr-reader'))
+const RegexTester = lazyPage(() => import('@/tools/regex-tester'))
+const SendFiles = lazyPage(() => import('@/tools/send-files'))
+const SignPdf = lazyPage(() => import('@/tools/sign-pdf'))
+const SortLines = lazyPage(() => import('@/tools/sort-lines'))
+const SvgToPng = lazyPage(() => import('@/tools/svg-to-png'))
+const TableConverter = lazyPage(() => import('@/tools/table-converter'))
+const TextCompare = lazyPage(() => import('@/tools/text-compare'))
+const TimestampConverter = lazyPage(() => import('@/tools/timestamp-converter'))
+const TimezoneConverter = lazyPage(() => import('@/tools/timezone-converter'))
+const UnitConverter = lazyPage(() => import('@/tools/unit-converter'))
+const UrlEncoder = lazyPage(() => import('@/tools/url-encoder'))
+const UuidGenerator = lazyPage(() => import('@/tools/uuid-generator'))
+const WebhookInspector = lazyPage(() => import('@/tools/webhook-inspector'))
+const WatermarkImage = lazyPage(() => import('@/tools/watermark-image'))
+const WordCounter = lazyPage(() => import('@/tools/word-counter'))
+const YamlJson = lazyPage(() => import('@/tools/yaml-json'))
 
 export const APP_NAME = 'All Tools'
 
@@ -75,7 +91,7 @@ export type Tool = {
   formats: string
   /** Its upload limit in words, from the server's /api/config. */
   limit?: (l: Limits) => string
-  page: ComponentType
+  page: ComponentType & { preload: () => Promise<unknown> }
 }
 
 // The single list the sidebar, tool lists, search and routing all read from.
@@ -646,6 +662,9 @@ export const tools: Tool[] = [
     page: Clipboard,
   },
 ]
+
+/** Starts fetching the page of the tool at `path`, if it is one, so opening it is instant. */
+export const preload = (path: string) => void tools.find((t) => t.path === path)?.page.preload().catch(() => {})
 
 export const toolsByCategory = categories
   .map((category) => ({ category, tools: tools.filter((t) => t.category === category) }))

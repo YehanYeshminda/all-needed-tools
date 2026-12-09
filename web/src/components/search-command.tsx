@@ -5,7 +5,7 @@ import { CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/componen
 import { navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { tools, toolsByCategory, type Tool } from '@/tools'
+import { preload, tools, toolsByCategory, type Tool } from '@/tools'
 
 export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
 
@@ -36,6 +36,14 @@ const subscribeHero = (f: () => void) => {
 }
 
 /** One tool as a search result, in its category's colour. `group` keeps cmdk's values unique when a tool is listed twice. */
+/** Fetches the highlighted result's page early, so Enter opens it at once. Results' values end with the tool's name. */
+export function usePreloadSelected(selected: string) {
+  useEffect(() => {
+    const t = tools.find((t) => selected.endsWith(` ${t.name}`))
+    if (t) preload(t.path)
+  }, [selected])
+}
+
 export function ToolItem({ tool: t, group, onSelect }: { tool: Tool; group: string; onSelect: () => void }) {
   return (
     <CommandItem value={`${group} ${t.name}`} data-cat={t.category} onSelect={onSelect}>
@@ -59,6 +67,7 @@ export function SearchCommand() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
   const [width, setWidth] = useState(0)
+  usePreloadSelected(selected)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
 

@@ -1,5 +1,5 @@
-import { Suspense, useEffect } from 'react'
-import { Band, gutter, pad, Strip } from '@/components/editorial'
+import { Suspense, useEffect, useState } from 'react'
+import { Band, eyebrow, gutter, pad, Strip } from '@/components/editorial'
 import { FileDrop } from '@/components/file-drop'
 import { Home } from '@/components/home'
 import { PinButton } from '@/components/pin-button'
@@ -12,10 +12,18 @@ import { useLimits } from '@/lib/api'
 import { Link, usePath } from '@/lib/router'
 import { addRecent } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { APP_NAME, toolNumber, tools } from '@/tools'
+import { APP_NAME, preload, toolNumber, tools } from '@/tools'
 
 const page = cn(gutter, 'w-full min-w-0 flex-1 py-6 md:py-8')
 const titles: Record<string, string> = { '/tools': 'Tools', '/settings': 'Settings' }
+
+// Start fetching a tool's page as soon as a link to it is pointed at or focused, so it's usually there by the click.
+const intent = (e: Event) => {
+  const a = (e.target as Element).closest?.('a')
+  if (a?.origin === location.origin) preload(a.pathname)
+}
+addEventListener('pointerover', intent)
+addEventListener('focusin', intent)
 
 export default function App() {
   const path = usePath()
@@ -53,9 +61,9 @@ export default function App() {
           <div className="flex flex-1">
             <ToolsSidebar />
             <main data-cat={tool?.category} className={page}>
-              {/* A tool's page arrives in a moment the first time it's opened; nothing stands in for it meanwhile. */}
+              {/* A tool's page is fetched the first time it's opened; a slow fetch shows a loading bar meanwhile. */}
               {tool ? (
-                <Suspense>
+                <Suspense fallback={<Loading name={tool.name} />}>
                   <tool.page />
                 </Suspense>
               ) : (
@@ -94,6 +102,21 @@ export default function App() {
       )}
       <FileDrop />
       <Toaster position="bottom-right" />
+    </div>
+  )
+}
+
+/** Stands in for a tool's page while it downloads. Only after 150ms, so a quick switch never flashes it. */
+function Loading({ name }: { name: string }) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), 150)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div role="status" className={cn('space-y-3 pt-2', !shown && 'invisible')}>
+      <div className="stripes h-2 w-full max-w-sm" />
+      <p className={cn(eyebrow, 'text-muted-foreground')}>Loading {name}…</p>
     </div>
   )
 }
