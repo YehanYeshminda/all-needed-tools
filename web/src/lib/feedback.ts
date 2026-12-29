@@ -5,6 +5,7 @@ import { gsap } from '@/lib/gsap'
 // - copyText() copies, then flashes the text that was copied and pops the button that copied it.
 // - An error message (role="alert") shakes once when it appears.
 // - A download button (one with the Download icon) pops once when it becomes usable: the result is ready.
+// - A card for a file you added ([data-file]) drops into its place in the list.
 
 const FLASH = 'rgba(25, 195, 125, 0.35)' // the "live" green, see-through
 const squash = (s: string) => s.replace(/\s+/g, '')
@@ -71,12 +72,17 @@ function ready(el: Element, icon: Element) {
   gsap.fromTo(icon, { y: -5 }, { y: 0, duration: 0.5, ease: 'bounce.out', clearProps: 'transform' })
 }
 
+// From above only: the lists scroll, and anything sticking out below or to the right would flash a scrollbar.
+const land = (cards: Element[]) => gsap.fromTo(cards, { y: -28 }, { y: 0, duration: 0.35, stagger: { amount: Math.min(0.2, cards.length * 0.04) }, clearProps: 'transform' })
+
 // Elements that come with a page as it opens aren't news; ones that turn up after it has settled are.
 let opened = performance.now()
 addEventListener('popstate', () => (opened = performance.now())) // navigate() fires popstate too
 
 new MutationObserver((records) => {
   const settled = performance.now() - opened > 800
+  const moved = new Set(records.flatMap((r) => [...r.removedNodes])) // taken out and put back: only its place in a list changed
+  const cards: Element[] = []
   for (const r of records) {
     if (r.type === 'attributes') {
       // A download button losing `disabled`: its result just arrived.
@@ -86,14 +92,16 @@ new MutationObserver((records) => {
     }
     if (!settled) continue
     for (const node of r.addedNodes) {
-      if (!(node instanceof HTMLElement)) continue
-      const all = [node, ...node.querySelectorAll<HTMLElement>('[role="alert"], button, a')]
+      if (!(node instanceof HTMLElement) || moved.has(node)) continue
+      const all = [node, ...node.querySelectorAll<HTMLElement>('[role="alert"], [data-file], button, a')]
       // Tools that animate their own error ([data-anim="error"]) and the toasts are left alone.
       for (const el of all) if (el.matches('[role="alert"]') && !el.closest('[data-anim="error"], [data-sonner-toaster]')) shake(el)
+      for (const el of all) if (el.matches('[data-file]')) cards.push(el)
       for (const el of all) {
         const icon = !el.hasAttribute('disabled') && downloadIcon(el)
         if (icon) ready(el, icon)
       }
     }
   }
+  if (cards.length) land(cards)
 }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'], attributeOldValue: true })

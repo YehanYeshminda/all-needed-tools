@@ -1,14 +1,20 @@
 import { useRef } from 'react'
 import { categories } from '@/tools'
 import { gsap, useGSAP } from '@/lib/gsap'
+import { cn } from '@/lib/utils'
 
 // Characters made of the category colours. Like the rest of the app they only move when you do something: point,
 // type, drag a file, drop it, click. Nothing runs on its own, and reduced motion makes every move near-instant.
 
+type Nudge = 'type' | 'one' | 'empty'
+// What it turns its head to on the home page: a tool's link, or a row of them.
+const AIM = 'main a[data-cat], [aria-labelledby="tasks-title"] > ol > li'
+
 const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
 
-/** Tells the home page's mascot what the search just did: a keystroke with results, or one that found nothing. */
-export const nudgeMascot = (what: 'type' | 'empty') => dispatchEvent(new CustomEvent('mascot', { detail: what }))
+/** Tells the home page's mascot what the search just did: a keystroke with results, one that found just the one tool, or
+ * one that found nothing. */
+export const nudgeMascot = (what: Nudge) => dispatchEvent(new CustomEvent('mascot', { detail: what }))
 
 /** Pupils (a group inside `svg`) that turn toward a point, from an eye line `eyeY` of the way down the drawing. */
 function pupils(svg: SVGSVGElement, target: Element, reach: number, eyeY: number) {
@@ -32,8 +38,9 @@ function pupils(svg: SVGSVGElement, target: Element, reach: number, eyeY: number
 }
 
 /**
- * A blocky figure stacked from the six category colours, standing beside the headline. Its eyes follow the mouse, it
- * reads along while you type in the search and shrugs when nothing matches, gapes while a file is dragged over the page
+ * A blocky figure stacked from the six category colours, standing beside the headline. Its eyes follow the mouse and its
+ * head turns to the tool you point at or tab to. It reads along while you type in the search, gives a thumbs up when one
+ * tool is left and shrugs when nothing matches, gapes while a file is dragged over the page
  * and jumps when it's dropped. Click it and it squashes and blinks. Decoration only, so screen readers skip it.
  */
 export function Mascot({ className }: { className?: string }) {
@@ -45,19 +52,38 @@ export function Mascot({ className }: { className?: string }) {
       const eyes = pupils(svg, svg.querySelector('[data-pupils]')!, 6, 0.2)
       let readingUntil = 0
       let last = ''
+      let aimed: Element | null = null
 
+      // Turn the head toward a tool, further the further away it is, or straight again.
+      const aim = (to: Element | null) => {
+        if (to === aimed) return
+        aimed = to
+        const [me, it] = [svg.getBoundingClientRect(), to?.getBoundingClientRect()]
+        const away = it ? it.left + it.width / 2 - (me.left + me.width / 2) : 0
+        gsap.to('[data-head]', { rotation: gsap.utils.clamp(-9, 9, away / 80), y: 0, transformOrigin: '50% 100%', duration: 0.3, overwrite: true })
+      }
       const look = (e: PointerEvent) => {
-        if (e.pointerType === 'mouse' && performance.now() > readingUntil) eyes.at(e.clientX, e.clientY)
+        if (e.pointerType !== 'mouse' || performance.now() < readingUntil) return
+        eyes.at(e.clientX, e.clientY)
+        aim((e.target as Element).closest?.(AIM) ?? null)
+      }
+      const focus = (e: FocusEvent) => {
+        const to = (e.target as Element).closest?.(AIM) ?? null
+        aim(to)
+        const r = to?.getBoundingClientRect()
+        if (r) eyes.at(r.left + r.width / 2, r.top + r.height / 2)
       }
       const nudge = (e: Event) => {
-        const what = (e as CustomEvent<'type' | 'empty'>).detail
+        const what = (e as CustomEvent<Nudge>).detail
+        aimed = null
         if (what === 'empty') {
           if (last !== 'empty') shrug()
         } else {
           // Glance down at the search box (below and to the left) and bob along with the typing.
           readingUntil = performance.now() + 900
           eyes.set(-5, 6)
-          gsap.fromTo('[data-head]', { rotation: 0, y: 0 }, { rotation: -5, y: 3, duration: 0.12, yoyo: true, repeat: 1, transformOrigin: '50% 100%' })
+          gsap.fromTo('[data-head]', { rotation: 0, y: 0 }, { rotation: -5, y: 3, duration: 0.12, yoyo: true, repeat: 1, transformOrigin: '50% 100%', overwrite: true })
+          if (what === 'one' && last !== 'one') thumbsUp()
         }
         last = what
       }
@@ -69,6 +95,14 @@ export function Mascot({ className }: { className?: string }) {
           .to('[data-head]', { rotation: 8, transformOrigin: '50% 100%', duration: 0.18 }, 0)
           .to('[data-mouth]', { scaleX: 0.5, transformOrigin: '50% 50%', duration: 0.18 }, 0)
           .to(['[data-arm]', '[data-head]', '[data-mouth]'], { rotation: 0, y: 0, scaleX: 1, duration: 0.3 }, 0.6)
+      const thumbsUp = () =>
+        gsap
+          .timeline()
+          .to('[data-arm="r"]', { rotation: -90, transformOrigin: '0% 0%', duration: 0.2, ease: 'back.out(2)' }, 0)
+          .fromTo('[data-thumb]', { scaleX: 0, autoAlpha: 1 }, { scaleX: 1, transformOrigin: '0% 50%', duration: 0.15 }, 0.12)
+          .to('[data-thumb]', { scaleX: 0, duration: 0.12 }, 1)
+          .set('[data-thumb]', { autoAlpha: 0 })
+          .to('[data-arm="r"]', { rotation: 0, duration: 0.25 }, 1.05)
       const gape = (on: boolean) => {
         gsap.to('[data-eye]', { scaleY: on ? 1.25 : 1, transformOrigin: '50% 50%', duration: 0.2 })
         gsap.to('[data-mouth]', { scaleY: on ? 3.5 : 1, transformOrigin: '50% 0%', duration: 0.2 })
@@ -91,12 +125,14 @@ export function Mascot({ className }: { className?: string }) {
       }
 
       addEventListener('pointermove', look)
+      addEventListener('focusin', focus)
       addEventListener('mascot', nudge)
       addEventListener('dragenter', enter)
       addEventListener('dragleave', leave)
       addEventListener('drop', drop)
       return () => {
         removeEventListener('pointermove', look)
+        removeEventListener('focusin', focus)
         removeEventListener('mascot', nudge)
         removeEventListener('dragenter', enter)
         removeEventListener('dragleave', leave)
@@ -112,13 +148,17 @@ export function Mascot({ className }: { className?: string }) {
   })
 
   return (
-    <svg ref={root} viewBox="0 0 120 172" aria-hidden onClick={poke} className={className}>
+    // Overflow shows: an arm held out to the side is wider than the figure standing still.
+    <svg ref={root} viewBox="0 0 120 172" aria-hidden onClick={poke} className={cn('overflow-visible', className)}>
       <rect data-shadow x="22" y="166" width="76" height="5" className="fill-foreground/20" />
       <g data-body>
         <rect data-cat="Share" x="36" y="128" width="18" height="38" className="fill-(--cat)" />
         <rect data-cat="Share" x="66" y="128" width="18" height="38" className="fill-(--cat)" />
         <rect data-arm="l" x="12" y="68" width="16" height="44" className="fill-foreground" />
-        <rect data-arm="r" x="92" y="68" width="16" height="44" className="fill-foreground" />
+        <g data-arm="r" className="fill-foreground">
+          <rect x="92" y="68" width="16" height="44" />
+          <rect data-thumb x="108" y="98" width="12" height="8" className="invisible" />
+        </g>
         {categories.slice(1, 5).map((c, i) => (
           <rect key={c} data-cat={c} x="28" y={64 + i * 16} width="64" height="16" className="fill-(--cat)" />
         ))}

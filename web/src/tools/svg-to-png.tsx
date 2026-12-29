@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
+import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -96,7 +97,7 @@ export default function SvgToPng() {
           {result && <span className="shrink-0">{`${result.w} × ${result.h} · ${formatBytes(result.blob.size)}`}</span>}
         </Head>
         <div className={cn('relative flex items-center justify-center border-2 border-foreground p-3 [container-type:size]', fitPreview)} style={fitHeight(result ? result.w / result.h : 0, '1.75rem')}>
-          {result && <img src={result.url} alt={`${file.name} as a picture`} className={cn('block max-h-full max-w-full object-contain transition-opacity', checkers, busy && 'opacity-70')} />}
+          {result && <FadeImg key={file.name} src={result.url} alt={`${file.name} as a picture`} className={cn('block max-h-full max-w-full object-contain transition-opacity', checkers, busy && 'opacity-70')} />}
           {busy && <UploadProgress sent={sent} working="Drawing…" className="absolute inset-x-4 bottom-4 bg-background p-3" />}
           {error && !busy && (
             <p role="alert" className="absolute inset-x-4 bottom-4 bg-background p-3 text-sm text-destructive">

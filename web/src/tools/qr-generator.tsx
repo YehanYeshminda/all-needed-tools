@@ -1,6 +1,7 @@
 import { Download, LoaderCircle, QrCode } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { FadeImg } from '@/components/fade-img'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -91,7 +92,7 @@ export default function QrGenerator() {
         <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
           <div className="relative flex aspect-square w-[min(100cqw,100cqh)] items-center justify-center border-2 border-foreground bg-white">
             {qr ? (
-              <img src={qr.url} alt="Your QR code" className="size-full object-contain [image-rendering:pixelated]" />
+              <FadeImg src={qr.url} alt="Your QR code" className="size-full object-contain [image-rendering:pixelated]" />
             ) : (
               <div className="flex flex-col items-center gap-2 p-6 text-center text-sm text-neutral-500">
                 <QrCode className="size-10" />

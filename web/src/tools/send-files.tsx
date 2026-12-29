@@ -65,7 +65,7 @@ export default function SendFiles() {
             </Head>
             <ul className="min-h-0 divide-y overflow-y-auto border-b">
               {files.map((f) => (
-                <li key={f.name + f.size} className="flex items-center gap-3 px-2 py-2">
+                <li key={f.name + f.size} data-file className="flex items-center gap-3 px-2 py-2">
                   <span className="min-w-0 flex-1 truncate font-mono text-sm" title={f.name}>
                     {f.name}
                   </span>

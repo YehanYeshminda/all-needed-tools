@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { display, Figure, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
@@ -128,7 +129,7 @@ export default function CombineImages() {
         <Head label="Combined">{result && `${result.w} × ${result.h} px · ${formatBytes(result.blob.size)}`}</Head>
         <div className={cn('relative flex items-center justify-center border-2 border-foreground p-3 [container-type:size]', fitPreview)} style={fitHeight(result ? result.w / result.h : 0, '1.75rem')}>
           {result ? (
-            <img src={result.url} alt="The pictures combined" className={cn('block max-h-full max-w-full object-contain transition-opacity', checkers, busy && 'opacity-70')} />
+            <FadeImg src={result.url} alt="The pictures combined" className={cn('block max-h-full max-w-full object-contain transition-opacity', checkers, busy && 'opacity-70')} />
           ) : items.length < 2 ? (
             <p className={cn(display, 'text-center text-[min(2.5rem,9cqw)] leading-none text-muted-foreground')}>Add one more picture</p>
           ) : null}
@@ -145,6 +146,7 @@ export default function CombineImages() {
           {items.map(({ id, file, url }, i) => (
             <li
               key={id}
+              data-file
               draggable
               onDragStart={() => setDragIndex(i)}
               onDragOver={(e) => e.preventDefault()}

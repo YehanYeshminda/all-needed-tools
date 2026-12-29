@@ -3,6 +3,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { display, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -179,7 +180,7 @@ export default function BlurImage() {
         <div className={cn('relative flex items-center justify-center p-3 [container-type:size]', fitPreview)} style={fitHeight(W / H, '1.5rem')}>
           <div ref={frame} onPointerDown={draw} className="relative cursor-crosshair touch-none bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none" style={{ aspectRatio: `${W} / ${H}`, width: `min(100cqw, ${W / H} * 100cqh)` }}>
             {/* The picture as it comes out once there are boxes; the original until then. */}
-            <img src={result?.url ?? src.url} alt={src.file.name} draggable={false} className={cn('absolute inset-0 size-full transition-opacity', busy && 'opacity-80')} />
+            <FadeImg src={result?.url ?? src.url} alt={src.file.name} draggable={false} className={cn('absolute inset-0 size-full transition-opacity', busy && 'opacity-80')} />
             {boxes.map((b, i) => (
               <div
                 key={b.id}

@@ -261,8 +261,9 @@ function HeroSearch({ onFound }: { onFound: (found: Tool[] | null) => void }) {
             const found = find(tools, s)
             setSearch(s)
             setSelected(`home ${found[0]?.name}`)
-            onFound(s.trim() ? find(tools, s, 0.3) : null) // the clear matches, not every fuzzy one
-            if (s.trim()) nudgeMascot(found.length ? 'type' : 'empty')
+            const clear = find(tools, s, 0.3) // the clear matches, not every fuzzy one
+            onFound(s.trim() ? clear : null)
+            if (s.trim()) nudgeMascot(clear.length === 1 ? 'one' : found.length ? 'type' : 'empty')
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Escape') return

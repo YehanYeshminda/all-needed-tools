@@ -165,6 +165,7 @@ export default function PdfMerger() {
             <li
               key={id}
               data-flip-id={id}
+              data-file
               draggable
               onDragStart={() => setDragIndex(i)}
               onDragOver={(e) => {

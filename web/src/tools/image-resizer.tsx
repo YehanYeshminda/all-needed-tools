@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
+import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -302,7 +303,7 @@ function Stage({ src, w, h, working, sent, error }: StageProps) {
     // 3.5rem: room for the rulers on both sides.
     <div className={cn('relative flex items-center justify-center [container-type:size]', fitPreview)} style={fitHeight(w / h, '3.5rem')}>
       <figure className={cn('relative transition-opacity', working && 'opacity-70')}>
-        <img
+        <FadeImg
           src={src}
           alt="Resized"
           className="block max-h-[calc(100cqh-3.5rem)] max-w-[calc(100cqw-3.5rem)] bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] object-contain"

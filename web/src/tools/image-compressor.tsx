@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
 import { Figure, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -500,6 +501,7 @@ function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) 
       <button
         type="button"
         data-tile
+        data-file
         onClick={onSelect}
         aria-current={selected || undefined}
         aria-label={`${pad(n)}: ${item.file.name}, ${sizes}`}
@@ -541,6 +543,7 @@ function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) 
 /** Drag the divider to compare: original on the left, compressed on the right. */
 function Compare({ before, after }: { before: string; after: string }) {
   const [pos, setPos] = useState(50)
+  const [loaded, setLoaded] = useState('') // the original whose compressed picture is there to see; until then it covers it all
   const hint = useRef<ReturnType<typeof gsap.timeline>>(null)
   useGSAP(() => {
     const p = { v: 50 }
@@ -553,12 +556,13 @@ function Compare({ before, after }: { before: string; after: string }) {
   const tag = 'pointer-events-none absolute top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white'
   return (
     <div className="relative size-full overflow-hidden rounded-lg bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none">
-      <img src={after} alt="Compressed" className="block size-full object-contain" draggable={false} />
+      {/* Keyed on the original, so picking another image doesn't fade between the two. */}
+      <FadeImg key={before} src={after} alt="Compressed" className="block size-full object-contain" draggable={false} onLoad={(e) => e.currentTarget.decode().catch(() => {}).then(() => setLoaded(before))} />
       <img
         src={before}
         alt="Original"
         className="absolute inset-0 size-full object-contain"
-        style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
+        style={{ clipPath: loaded === before ? `inset(0 ${100 - pos}% 0 0)` : undefined }}
         draggable={false}
       />
       <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_4px_rgba(0,0,0,.5)]" style={{ left: `${pos}%` }}>

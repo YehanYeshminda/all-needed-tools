@@ -164,7 +164,7 @@ function Card({ item, onRemove }: { item: Item; onRemove: () => void }) {
   const { file, url, report, error } = item
   const clean = report && !report.found.length
   return (
-    <li className={cn('grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-2 p-2', report?.location ? 'border-destructive' : 'border-foreground')}>
+    <li data-file className={cn('grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-2 p-2', report?.location ? 'border-destructive' : 'border-foreground')}>
       <div className="flex aspect-square items-center justify-center bg-muted">
         <img src={url} alt="" className="max-h-full max-w-full object-contain" />
       </div>
