@@ -119,7 +119,7 @@ export default function JsonFormatter() {
             aria-label="JSON to format"
             spellCheck={false}
             placeholder='Paste JSON or drop a .json file, e.g. {"name": "Ada", "skills": ["math", "code"]}'
-            className={box}
+            className={cn(box, error?.line && 'selection:bg-destructive selection:text-background')} // the mistake is selected: make it red
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {

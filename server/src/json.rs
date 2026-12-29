@@ -21,7 +21,11 @@ pub async fn handler(
 pub fn parse_error(e: &serde_json::Error, text: &str) -> (StatusCode, Json<Value>) {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let line = text.split('\n').nth(e.line().saturating_sub(1)).unwrap_or("").as_bytes();
-    let column = String::from_utf8_lossy(&line[..e.column().min(line.len())]).chars().count();
+    let mut column = String::from_utf8_lossy(&line[..e.column().min(line.len())]).chars().count();
+    // A cut-off true, false or null ("tru,") is only noticed one past it: point at the word, not at what follows.
+    if e.to_string().starts_with("expected ident") {
+        column = column.saturating_sub(1); // 0 when a line break follows the word
+    }
     let error = e.to_string().replace(&format!(" column {}", e.column()), &format!(" column {column}"));
     (StatusCode::BAD_REQUEST, Json(json!({ "error": error, "line": e.line(), "column": column })))
 }
@@ -54,10 +58,12 @@ mod tests {
         assert_eq!((e.line(), e.column()), (3, 1));
         assert_eq!(format_json("\u{feff}[1]", 0).unwrap(), "[1]");
         // the column is in characters, whatever they weigh in bytes
-        for (text, column) in [(r#"{"n": "Zoe" "x": 1}"#, 13), (r#"{"n": "Zoë" "x": 1}"#, 13), (r#"{"n": "👍👍" "x": 1}"#, 12), (r#"{"n": é}"#, 7), ("\u{feff}[1 2]", 4)] {
+        for (text, column) in [(r#"{"n": "Zoe" "x": 1}"#, 13), (r#"{"n": "Zoë" "x": 1}"#, 13), (r#"{"n": "👍👍" "x": 1}"#, 12), (r#"{"n": é}"#, 7), ("\u{feff}[1 2]", 4), ("[tru, 1]", 4), ("[nul]", 4)] {
             let (_, v) = parse_error(&format_json(text, 2).unwrap_err(), text);
             assert_eq!(v["column"], column, "{text}");
             assert!(v["error"].as_str().unwrap().ends_with(&format!("at line 1 column {column}")), "{text}");
         }
+        let (_, v) = parse_error(&format_json("[tru\n]", 2).unwrap_err(), "[tru\n]");
+        assert_eq!((v["line"].as_u64(), v["column"].as_u64()), (Some(2), Some(0)));
     }
 }

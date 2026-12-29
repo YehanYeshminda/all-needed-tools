@@ -61,7 +61,7 @@ export default function YamlJson() {
               {name}
             </span>
           </Head>
-          <Textarea ref={textBox} aria-label="YAML or JSON" spellCheck={false} placeholder={'Paste YAML to get JSON, or JSON to get YAML:\n\nname: All Tools\nport: 3000\ntags:\n  - fast\n  - private'} className={box} value={text} onChange={(e) => setText(e.target.value)} />
+          <Textarea ref={textBox} aria-label="YAML or JSON" spellCheck={false} placeholder={'Paste YAML to get JSON, or JSON to get YAML:\n\nname: All Tools\nport: 3000\ntags:\n  - fast\n  - private'} className={cn(box, at && 'selection:bg-destructive selection:text-background')} value={text} onChange={(e) => setText(e.target.value)} />
         </section>
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={answer ? to : 'Result'}>
