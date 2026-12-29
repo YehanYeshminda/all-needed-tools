@@ -15,7 +15,9 @@ addEventListener('vite:preloadError', () => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    {/* scriptProps: next-themes renders a script meant for server-rendered pages. It never runs here, and React warns about
+        it unless it's marked as data. */}
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange scriptProps={{ type: 'application/json' }}>
       <App />
     </ThemeProvider>
   </StrictMode>,

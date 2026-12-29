@@ -26,7 +26,7 @@ pub fn parse_error(e: &serde_json::Error, text: &str) -> (StatusCode, Json<Value
     if e.to_string().starts_with("expected ident") {
         column = column.saturating_sub(1); // 0 when a line break follows the word
     }
-    let error = e.to_string().replace(&format!(" column {}", e.column()), &format!(" column {column}"));
+    let error = e.to_string().replace(&format!(" column {}", e.column()), &format!(" column {column}")).replace("expected ident", "expected true, false or null");
     (StatusCode::BAD_REQUEST, Json(json!({ "error": error, "line": e.line(), "column": column })))
 }
 
@@ -65,5 +65,6 @@ mod tests {
         }
         let (_, v) = parse_error(&format_json("[tru\n]", 2).unwrap_err(), "[tru\n]");
         assert_eq!((v["line"].as_u64(), v["column"].as_u64()), (Some(2), Some(0)));
+        assert_eq!(v["error"], "expected true, false or null at line 2 column 0");
     }
 }
