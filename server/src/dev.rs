@@ -450,7 +450,7 @@ pub async fn yaml(body: String) -> Response {
         }
         // Text that starts like JSON was meant as JSON: YAML would take `{"a": 1,}` and hide the mistake.
         Err(e) if body.trim_start().starts_with(['{', '[']) => {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string(), "line": e.line(), "column": e.column() }))).into_response();
+            return crate::json::parse_error(&e, &body).into_response();
         }
         Err(_) => {}
     }

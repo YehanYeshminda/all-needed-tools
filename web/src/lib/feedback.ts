@@ -39,11 +39,18 @@ export function copyText(text: string) {
  * mistake is in front of you. */
 export function showSpot(box: HTMLTextAreaElement | null, line: number, column: number) {
   if (!box) return
-  const at = box.value.split('\n').slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + Math.max(0, column - 1)
+  const lines = box.value.split('\n')
+  // Columns count characters; an emoji is one of those but two in a JS string, hence the spread.
+  const at = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + [...(lines[line - 1] ?? '')].slice(0, Math.max(0, column - 1)).join('').length
   box.focus()
   box.setSelectionRange(at, Math.min(at + 1, box.value.length))
-  const lineHeight = parseFloat(getComputedStyle(box).lineHeight) || 20
-  box.scrollTop = Math.max(0, (line - 1) * lineHeight - box.clientHeight / 2)
+  // Long lines wrap, so how far down it is can't be told from the line number: measure a copy holding the text up to it.
+  const copy = box.cloneNode() as HTMLTextAreaElement
+  copy.style.cssText = `position: absolute; visibility: hidden; height: 0; width: ${box.offsetWidth}px`
+  copy.value = box.value.slice(0, at + 1)
+  box.after(copy)
+  box.scrollTop = copy.scrollHeight - box.clientHeight / 2
+  copy.remove()
 }
 
 const shake = (el: Element) => gsap.fromTo(el, { x: -6 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.35)', clearProps: 'transform' })
