@@ -13,6 +13,13 @@
       "runtimeArgs": ["run"],
       "cwd": "server",
       "port": 3000
+    },
+    {
+      "name": "web-node24",
+      "runtimeExecutable": "C:/Users/yehan.yeshminda/AppData/Roaming/nvm/v24.13.0/node.exe",
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "--port", "5174", "--bypass-lock"],
+      "cwd": "web",
+      "port": 5174
     }
   ]
 }
