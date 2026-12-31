@@ -20,14 +20,20 @@ pub async fn handler(
 /// count characters, so "Zoë" would put it one too far.
 pub fn parse_error(e: &serde_json::Error, text: &str) -> (StatusCode, Json<Value>) {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let line = text.split('\n').nth(e.line().saturating_sub(1)).unwrap_or("").as_bytes();
+    let mut row = e.line().max(1);
+    let line = text.split('\n').nth(row - 1).unwrap_or("").as_bytes();
     let mut column = String::from_utf8_lossy(&line[..e.column().min(line.len())]).chars().count();
     // A cut-off true, false or null ("tru,") is only noticed one past it: point at the word, not at what follows.
     if e.to_string().starts_with("expected ident") {
-        column = column.saturating_sub(1); // 0 when a line break follows the word
+        column = column.saturating_sub(1);
+        if column == 0 && row > 1 {
+            // A line break follows the word: it's the last thing on the line before.
+            row -= 1;
+            column = text.split('\n').nth(row - 1).unwrap_or("").trim_end().chars().count();
+        }
     }
-    let error = e.to_string().replace(&format!(" column {}", e.column()), &format!(" column {column}")).replace("expected ident", "expected true, false or null");
-    (StatusCode::BAD_REQUEST, Json(json!({ "error": error, "line": e.line(), "column": column })))
+    let error = e.to_string().replace(&format!(" at line {} column {}", e.line(), e.column()), &format!(" at line {row} column {column}")).replace("expected ident", "expected true, false or null");
+    (StatusCode::BAD_REQUEST, Json(json!({ "error": error, "line": row, "column": column })))
 }
 
 /// Key order and number precision are kept exactly as written
@@ -64,7 +70,7 @@ mod tests {
             assert!(v["error"].as_str().unwrap().ends_with(&format!("at line 1 column {column}")), "{text}");
         }
         let (_, v) = parse_error(&format_json("[tru\n]", 2).unwrap_err(), "[tru\n]");
-        assert_eq!((v["line"].as_u64(), v["column"].as_u64()), (Some(2), Some(0)));
-        assert_eq!(v["error"], "expected true, false or null at line 2 column 0");
+        assert_eq!((v["line"].as_u64(), v["column"].as_u64()), (Some(1), Some(4)));
+        assert_eq!(v["error"], "expected true, false or null at line 1 column 4");
     }
 }
