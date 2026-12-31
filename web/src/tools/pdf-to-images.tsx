@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { compact, Page, pageGrid, parsePages, PdfStart, useOpenPdf, usePicked } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -56,15 +57,13 @@ export default function PdfToImages() {
   const [w, h] = doc.pages[(pages[0] ?? 1) - 1]
   const px = (v: number) => Math.round((v * Number(dpi)) / 72)
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     setSent(0)
     try {
       const params = new URLSearchParams({ pages: compact(pages), format, dpi, quality: String(quality), name: stem })
       const blob = await upload(`/api/pdf/images?${params}`, doc.file, { onProgress: setSent })
       const name = pages.length === 1 ? `${stem}-page-${pages[0]}.${ext}` : `${stem}-images.zip`
-      const url = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href: url, download: name }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(name, blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -152,10 +151,12 @@ export default function PdfToImages() {
         <section className="space-y-3">
           <Head label="Result">{pages.length > 0 && `${px(w)} × ${px(h)} px${pages.length > 1 ? ' first' : ''}`}</Head>
           <Figure on={pages.length > 0} value={pages.length ? pad(pages.length) : '—'} label={!pages.length ? 'Pick some pages' : pages.length === 1 ? `${ext} image` : `${ext} images in a ZIP`} />
-          <Button data-anim="download" className="w-full" disabled={busy || !pages.length} onClick={run}>
-            <Download />
-            {busy ? 'Drawing…' : pages.length > 1 ? 'Download ZIP' : `Download ${ext.toUpperCase()}`}
-          </Button>
+          <UseIn disabled={busy || !pages.length} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={busy || !pages.length} onClick={() => run(saveAs)}>
+              <Download />
+              {busy ? 'Drawing…' : pages.length > 1 ? 'Download ZIP' : `Download ${ext.toUpperCase()}`}
+            </Button>
+          </UseIn>
           {busy && <UploadProgress sent={sent} working="Drawing the pages…" />}
         </section>
 

@@ -5,6 +5,7 @@ import { Dropzone } from '@/components/dropzone'
 import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -81,9 +82,9 @@ export default function SvgToPng() {
   if (!file) return <Dropzone accept={ACCEPT} title="Drop an SVG here" hint="It comes back as a PNG, JPG or WebP picture, at any size, sharp at every one." onFiles={open} />
 
   const busy = sent !== null
-  function save() {
+  function save(hand: typeof saveAs) {
     if (!result) return
-    Object.assign(document.createElement('a'), { href: result.url, download: `${file!.name.replace(/\.svg$/i, '')}-${result.w}px.${EXT[format]}` }).click()
+    hand(`${file!.name.replace(/\.svg$/i, '')}-${result.w}px.${EXT[format]}`, result.blob)
   }
 
   return (
@@ -140,10 +141,12 @@ export default function SvgToPng() {
             <ToggleGroupItem value="webp" className="flex-1">WebP</ToggleGroupItem>
           </ToggleGroup>
           {format === 'jpeg' && !background && <p className="text-xs text-muted-foreground">JPG can’t be see-through, so it goes on white.</p>}
-          <Button data-anim="download" className="w-full" disabled={!result || busy} onClick={save}>
-            <Download />
-            Download {EXT[format].toUpperCase()}
-          </Button>
+          <UseIn disabled={!result || busy} onClick={() => save(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={!result || busy} onClick={() => save(saveAs)}>
+              <Download />
+              Download {EXT[format].toUpperCase()}
+            </Button>
+          </UseIn>
         </section>
         <p className="text-xs text-muted-foreground">Pictures linked from the SVG to other files or websites are left out; ones built into it are drawn. Text uses the server’s fonts, so convert text to paths for an exact match.</p>
 

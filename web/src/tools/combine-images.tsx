@@ -5,6 +5,7 @@ import { Dropzone } from '@/components/dropzone'
 import { display, Figure, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Slider } from '@/components/ui/slider'
@@ -235,19 +236,21 @@ export default function CombineImages() {
           <Head label="Picture">{result && ext.toUpperCase()}</Head>
           <Figure on={!!result} value={pad(items.length)} label="Pictures in one" />
           {tooBig && <p className="text-xs text-destructive">The pictures are over {formatBytes(limits?.pdf_total_bytes ?? 0)} together. Remove some to continue.</p>}
-          <Button data-anim="download" className="w-full" disabled={!result || busy} asChild={!!result && !busy}>
-            {result && !busy ? (
-              <a href={result.url} download={`combined.${ext}`}>
-                <Download />
-                Download {ext.toUpperCase()}
-              </a>
-            ) : (
-              <>
-                <Download />
-                Download
-              </>
-            )}
-          </Button>
+          <UseIn disabled={!result || busy} onClick={() => result && passOn(`combined.${ext}`, result.url)}>
+            <Button data-anim="download" className="w-full" disabled={!result || busy} asChild={!!result && !busy}>
+              {result && !busy ? (
+                <a href={result.url} download={`combined.${ext}`}>
+                  <Download />
+                  Download {ext.toUpperCase()}
+                </a>
+              ) : (
+                <>
+                  <Download />
+                  Download
+                </>
+              )}
+            </Button>
+          </UseIn>
         </section>
 
         <div className="mt-auto grid grid-cols-2 gap-2">

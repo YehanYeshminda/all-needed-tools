@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Head, useFitScreen, workbench } from '@/components/editorial'
 import { parsePages, PdfStart, useOpenPdf } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -68,15 +69,13 @@ export default function PdfStamp() {
   const odd = [...text].find((c) => !/[\x20-\x7e\xa0-\xff€…‘’“”•–—]/.test(c))
   const stem = doc.file.name.replace(/\.pdf$/i, '')
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     setSent(0)
     try {
       const params = new URLSearchParams({ place, label, start: String(first), watermark: text, opacity: String(opacity / 100), span, diagonal: String(diagonal), color })
       if (numbers) params.set('numbers', skipFirst ? '2-' : '')
       const blob = await upload(`/api/pdf/stamp?${params}`, doc.file, { onProgress: setSent })
-      const url = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href: url, download: `${stem}-${numbers ? 'numbered' : 'watermarked'}.pdf` }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(`${stem}-${numbers ? 'numbered' : 'watermarked'}.pdf`, blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -210,10 +209,12 @@ export default function PdfStamp() {
         </section>
 
         <section className="space-y-3">
-          <Button data-anim="download" className="w-full" disabled={nothing || !!odd || sent !== null} onClick={run}>
-            <Download />
-            {sent !== null ? 'Stamping…' : 'Download PDF'}
-          </Button>
+          <UseIn disabled={nothing || !!odd || sent !== null} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={nothing || !!odd || sent !== null} onClick={() => run(saveAs)}>
+              <Download />
+              {sent !== null ? 'Stamping…' : 'Download PDF'}
+            </Button>
+          </UseIn>
           {sent !== null && <UploadProgress sent={sent} working="Stamping the pages…" />}
           {nothing && <p className="text-xs text-muted-foreground">Turn on page numbers or type a watermark.</p>}
         </section>

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
 import { PHOTOS as ACCEPT } from '@/lib/formats'
@@ -60,7 +61,7 @@ export default function MetadataRemover() {
   useIncomingFiles(add)
   const drop = useDropTarget(add)
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     const ready = items.filter((it) => it.report)
     setWorking({ done: 0, of: ready.length })
     try {
@@ -77,9 +78,7 @@ export default function MetadataRemover() {
       }
       // One photo comes as itself; several in a ZIP that just stores them (they're already compressed).
       const [name, blob] = ready.length === 1 && single ? [cleanName(ready[0].file.name), single] : ['photos-clean.zip', new Blob([zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })]
-      const url = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href: url, download: name }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(name, blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -134,10 +133,12 @@ export default function MetadataRemover() {
 
         <section className="space-y-3">
           <Head label="Clean" />
-          <Button data-anim="download" className="w-full" disabled={!!working || !reports.length} onClick={run}>
-            <Download />
-            {working ? `Cleaning ${Math.min(working.done + 1, working.of)} of ${working.of}…` : reports.length > 1 ? 'Remove all & download ZIP' : 'Remove & download'}
-          </Button>
+          <UseIn disabled={!!working || !reports.length} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={!!working || !reports.length} onClick={() => run(saveAs)}>
+              <Download />
+              {working ? `Cleaning ${Math.min(working.done + 1, working.of)} of ${working.of}…` : reports.length > 1 ? 'Remove & download ZIP' : 'Remove & download'}
+            </Button>
+          </UseIn>
           <p className="text-xs text-muted-foreground">Only the hidden details go. The picture itself isn't touched or compressed again, and photos keep their rotation so they stay upright.</p>
         </section>
 

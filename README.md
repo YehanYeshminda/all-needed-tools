@@ -123,6 +123,6 @@ Errors come back as `{"error": "..."}`.
 ## Adding a tool
 
 1. Add an endpoint in `server/src/` and register it in `main.rs`. If it has an upload limit, add it to `/api/config` too.
-2. Add a page in `web/src/tools/` and one entry in `web/src/tools.tsx`. The sidebar, tool lists and search pick it up from there. Give the entry an `accept` string if the tool opens files, so files dropped anywhere in the app are offered to it; the page receives them with `useIncomingFiles`.
+2. Add a page in `web/src/tools/` and one entry in `web/src/tools.tsx`. The sidebar, tool lists and search pick it up from there. Give the entry an `accept` string if the tool opens files, so files dropped or pasted anywhere in the app, and other tools' results, are offered to it; the page receives them with `useIncomingFiles`. If it makes a file, wrap its Download button in `UseIn` (`web/src/components/use-in.tsx`) so the result can go on to another tool.
 
 User settings (accent, motion, tool defaults, pinned and recent tools) live in the browser's localStorage, in `web/src/lib/settings.ts`.

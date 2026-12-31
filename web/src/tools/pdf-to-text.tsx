@@ -5,6 +5,7 @@ import { Dropzone } from '@/components/dropzone'
 import { eyebrow, Figure, Head, Panel, Spec, useFitScreen, workbench } from '@/components/editorial'
 import { compact } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Toggle } from '@/components/ui/toggle'
 import { upload, useLimits } from '@/lib/api'
@@ -85,11 +86,7 @@ export default function PdfToText() {
       setTimeout(() => setCopied(false), 1500)
     })
   }
-  function save() {
-    const url = URL.createObjectURL(new Blob([all], { type: 'text/plain;charset=utf-8' }))
-    Object.assign(document.createElement('a'), { href: url, download: `${stem}.txt` }).click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  }
+  const save = (hand: typeof saveAs) => hand(`${stem}.txt`, new Blob([all], { type: 'text/plain;charset=utf-8' }))
 
   return (
     // Exactly a screen tall on wide screens: the text, page by page, on the left (scrolling on its own); counts and saving on the right.
@@ -137,10 +134,12 @@ export default function PdfToText() {
             {copied ? <Check data-anim="copied" /> : <Copy />}
             {copied ? 'Copied' : 'Copy all text'}
           </Button>
-          <Button variant="outline" className="w-full" disabled={!words} onClick={save}>
-            <Download />
-            Download .txt
-          </Button>
+          <UseIn disabled={!words} onClick={() => save(passOn)}>
+            <Button variant="outline" className="w-full" disabled={!words} onClick={() => save(saveAs)}>
+              <Download />
+              Download .txt
+            </Button>
+          </UseIn>
         </section>
 
         <div className="mt-auto grid grid-cols-2 gap-2">

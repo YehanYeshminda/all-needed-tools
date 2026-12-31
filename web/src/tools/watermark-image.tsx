@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -110,7 +111,7 @@ export default function WatermarkImage() {
   const ready = mode === 'logo' ? !!logo : !!words && !odd
   const where = tile ? 'tile' : place
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     setSent(0)
     const form = new FormData()
     for (const p of photos) form.append('files', p.file, p.file.name)
@@ -121,9 +122,7 @@ export default function WatermarkImage() {
       const one = photos.length === 1 && blob instanceof File ? blob.name : null
       const stem = photos[0].file.name.replace(/\.[^.]+$/, '')
       const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[blob.type] ?? 'jpg'
-      const url = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href: url, download: one ?? (photos.length === 1 ? `${stem}-watermarked.${ext}` : 'watermarked.zip') }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(one ?? (photos.length === 1 ? `${stem}-watermarked.${ext}` : 'watermarked.zip'), blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -269,10 +268,12 @@ export default function WatermarkImage() {
         </section>
 
         <section className="space-y-3">
-          <Button data-anim="download" className="w-full" disabled={!ready || tooBig || sent !== null} onClick={run}>
-            <Download />
-            {sent !== null ? 'Watermarking…' : photos.length > 1 ? `Download ${photos.length} photos (ZIP)` : 'Download photo'}
-          </Button>
+          <UseIn disabled={!ready || tooBig || sent !== null} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={!ready || tooBig || sent !== null} onClick={() => run(saveAs)}>
+              <Download />
+              {sent !== null ? 'Watermarking…' : photos.length > 1 ? `Download all (${photos.length}) as ZIP` : 'Download photo'}
+            </Button>
+          </UseIn>
           {sent !== null && <UploadProgress sent={sent} working="Watermarking…" />}
           {tooBig ? <p className="text-xs text-destructive">The photos are over {formatBytes(limits!.pdf_total_bytes)} together. Remove some to continue.</p> : <FieldDescription className="text-xs">Each photo keeps its format and size. The location and camera details are left out.</FieldDescription>}
         </section>

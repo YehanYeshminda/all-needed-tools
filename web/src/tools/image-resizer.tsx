@@ -5,6 +5,7 @@ import { Dropzone } from '@/components/dropzone'
 import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -173,12 +174,14 @@ export default function ImageResizer() {
             </dd>
           </dl>
           {out ? (
-            <Button data-anim="download" className="w-full" asChild>
-              <a href={out.url} download={`${stem}-${out.w}x${out.h}.${out.ext}`}>
-                <Download />
-                Download {out.ext.toUpperCase()}
-              </a>
-            </Button>
+            <UseIn disabled={working} onClick={() => passOn(`${stem}-${out.w}x${out.h}.${out.ext}`, out.url)}>
+              <Button data-anim="download" className="w-full" asChild>
+                <a href={out.url} download={`${stem}-${out.w}x${out.h}.${out.ext}`}>
+                  <Download />
+                  Download {out.ext.toUpperCase()}
+                </a>
+              </Button>
+            </UseIn>
           ) : (
             <Button className="w-full" disabled>
               <Download />

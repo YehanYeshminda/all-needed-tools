@@ -5,6 +5,7 @@ import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
 import { display, Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
 import { PDFS as ACCEPT, isPdf } from '@/lib/formats'
@@ -264,12 +265,14 @@ export default function PdfMerger() {
           {tooBig && <p className="text-xs text-destructive">That's over the limit. Remove some files to continue.</p>}
           {unreadable > 0 && <p className="text-xs text-destructive">{unreadable === 1 ? "One file can't be read" : `${unreadable} files can't be read`}. Remove {unreadable === 1 ? 'it' : 'them'} to merge.</p>}
           {result ? (
-            <Button data-anim="download" className="w-full" asChild>
-              <a href={result} download="merged.pdf">
-                <Download />
-                Download merged PDF
-              </a>
-            </Button>
+            <UseIn onClick={() => passOn('merged.pdf', result)}>
+              <Button data-anim="download" className="w-full" asChild>
+                <a href={result} download="merged.pdf">
+                  <Download />
+                  Download merged PDF
+                </a>
+              </Button>
+            </UseIn>
           ) : (
             <Button className="w-full" disabled={busy || items.length < 2 || tooBig || unreadable > 0} onClick={merge}>
               <Merge />

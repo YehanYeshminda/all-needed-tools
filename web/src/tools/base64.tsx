@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { display, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { OfficePreview } from '@/components/office-preview'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { FieldDescription } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
 import { copyText } from '@/lib/feedback'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
-import { useDropTarget } from '@/lib/incoming-files'
+import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
 type Mode = 'encode' | 'decode'
@@ -63,6 +64,7 @@ export default function Base64() {
     if (mode === 'encode') setFile(f)
     else f.text().then(setText) // a file of Base64 to decode
   }
+  useIncomingFiles(([f]) => f && pick(f))
   const drop = useDropTarget(([f]) => f && pick(f))
 
   // The file being encoded, to show it.
@@ -291,12 +293,14 @@ export default function Base64() {
             label={!done ? (mode === 'encode' ? 'Type or add a file' : 'Paste some Base64') : mode === 'encode' ? 'Of Base64' : binary ? `${ext.toUpperCase()} file` : 'Of text'}
           />
           {binary ? (
-            <Button data-anim="download" className="w-full" asChild>
-              <a href={binary.url} download={binary.name}>
-                <Download />
-                Download .{ext}
-              </a>
-            </Button>
+            <UseIn onClick={() => passOn(binary.name, binary.blob)}>
+              <Button data-anim="download" className="w-full" asChild>
+                <a href={binary.url} download={binary.name}>
+                  <Download />
+                  Download .{ext}
+                </a>
+              </Button>
+            </UseIn>
           ) : (
             <Button className="w-full" disabled={!output} onClick={copy}>
               {copied ? <Check data-anim="copied" /> : <Copy />}

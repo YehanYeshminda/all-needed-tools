@@ -5,6 +5,7 @@ import { Dropzone } from '@/components/dropzone'
 import { display, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Slider } from '@/components/ui/slider'
@@ -157,10 +158,9 @@ export default function BlurImage() {
     setBoxes((b) => b.map((o) => (o.id === box.id ? { ...o, x: clamp(o.x + d[0], 0, W - o.w), y: clamp(o.y + d[1], 0, H - o.h) } : o)))
   }
 
-  function save() {
+  function save(hand: typeof saveAs) {
     if (!result) return
-    const name = `${src!.file.name.replace(/\.[^.]+$/, '')}-hidden.${EXT[result.blob.type] ?? 'png'}`
-    Object.assign(document.createElement('a'), { href: result.url, download: name }).click()
+    hand(`${src!.file.name.replace(/\.[^.]+$/, '')}-hidden.${EXT[result.blob.type] ?? 'png'}`, result.blob)
   }
 
   const pct = (v: number, of: number) => `${(v / of) * 100}%`
@@ -251,10 +251,12 @@ export default function BlurImage() {
 
         <section className="space-y-3">
           {/* Only the picture made from the boxes as they are now: one from before a box moved could leave a face showing. */}
-          <Button data-anim="download" className="w-full" disabled={!result || busy || result.key !== key} onClick={save}>
-            <Download />
-            Download picture
-          </Button>
+          <UseIn disabled={!result || busy || result.key !== key} onClick={() => save(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={!result || busy || result.key !== key} onClick={() => save(saveAs)}>
+              <Download />
+              Download picture
+            </Button>
+          </UseIn>
           <p className="text-xs text-muted-foreground">Saved without its camera details and location, in the same format.</p>
         </section>
 

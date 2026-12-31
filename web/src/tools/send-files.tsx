@@ -9,6 +9,7 @@ import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, useLimits } from '@/lib/api'
+import { useIncomingFiles } from '@/lib/incoming-files'
 import { EXPIRIES, share, type Expiry } from '@/lib/share'
 import { formatBytes } from '@/lib/utils'
 
@@ -29,6 +30,8 @@ export default function SendFiles() {
     setResult(null)
     setFiles((now) => [...now, ...more.filter((f) => !now.some((n) => n.name === f.name && n.size === f.size))])
   }
+
+  useIncomingFiles(add)
 
   async function send() {
     const ctrl = (abort.current = new AbortController())

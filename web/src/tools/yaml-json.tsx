@@ -2,6 +2,7 @@ import { ArrowLeft, Check, Copy, Download, Eraser, FileUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAnswer, useLimits } from '@/lib/api'
@@ -42,12 +43,10 @@ export default function YamlJson() {
       setTimeout(() => setCopied(false), 1500)
     })
   }
-  function save() {
+  function save(hand: typeof saveAs) {
     if (!answer) return
     const ext = answer.from === 'json' ? 'yaml' : 'json'
-    const url = URL.createObjectURL(new Blob([answer.result], { type: answer.from === 'json' ? 'application/yaml' : 'application/json' }))
-    Object.assign(document.createElement('a'), { href: url, download: `${name.replace(/\.[^.]+$/, '') || 'converted'}.${ext}` }).click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    hand(`${name.replace(/\.[^.]+$/, '') || 'converted'}.${ext}`, new Blob([answer.result], { type: answer.from === 'json' ? 'application/yaml' : 'application/json' }))
   }
   const box = 'field-sizing-fixed min-h-0 flex-1 resize-none font-mono text-sm leading-relaxed'
 
@@ -93,16 +92,16 @@ export default function YamlJson() {
           ) : (
             <Figure on={!!answer} value={answer ? `→ ${to}` : '—'} label={answer ? `From ${answer.from === 'json' ? 'JSON' : 'YAML'}` : 'Either way round'} />
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" disabled={!answer} onClick={copy}>
-              {copied ? <Check /> : <Copy />}
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-            <Button variant="outline" disabled={!answer} onClick={save}>
+          <Button variant="outline" className="w-full" disabled={!answer} onClick={copy}>
+            {copied ? <Check /> : <Copy />}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+          <UseIn disabled={!answer} onClick={() => save(passOn)}>
+            <Button variant="outline" className="w-full" disabled={!answer} onClick={() => save(saveAs)}>
               <Download />
               Download
             </Button>
-          </div>
+          </UseIn>
         </section>
         <p className="text-xs text-muted-foreground">Text starting with {'{'} or [ is read as JSON, anything else as YAML. Several YAML documents, with --- between them, become one JSON list. Comments in YAML don’t carry over.</p>
 

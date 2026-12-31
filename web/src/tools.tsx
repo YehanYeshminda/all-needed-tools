@@ -1,7 +1,7 @@
 import { AppWindow, ArrowDownAZ, Binary, Braces, CalendarRange, CaseSensitive, Clock, Combine, Copyright, Crop, Diff, EyeOff, FileDown, FileImage, FileLock, Files, FileSpreadsheet, FileText, Fingerprint, Globe, HandCoins, Hash, IdCard, ImageDown, Images, ImageUp, KeyRound, Link, Link2, ListTree, LockKeyhole, MonitorSmartphone, MapPinOff, PenTool, Percent, Pilcrow, Pipette, QrCode, Regex, RotateCwSquare, Ruler, Scaling, ScanQrCode, Scissors, Send, Signature, Stamp, TextQuote, TicketCheck, Webhook, WholeWord, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType } from 'react'
 import type { Limits } from '@/lib/api'
-import { IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
+import { ANY_FILE, IMAGES, JSON_FILES, PDFS, PHOTOS, SVGS, TABLES, TEXT_FILES, YAML_FILES } from '@/lib/formats'
 import { formatBytes } from '@/lib/utils'
 
 // Each tool's page is its own download, fetched when it's first opened, so the home page doesn't carry all of them.
@@ -86,7 +86,7 @@ export type Tool = {
   category: (typeof categories)[number]
   /** Extra words people might search for. */
   keywords: string
-  /** Files this tool opens, as an <input accept> string. Files dropped anywhere in the app are offered to matching tools. */
+  /** Files this tool opens, as an <input accept> string. Files dropped or pasted anywhere in the app, and other tools' results, are offered to matching tools. */
   accept?: string
   /** What it takes, shown in the tool lists. */
   formats: string
@@ -640,6 +640,7 @@ export const tools: Tool[] = [
     icon: Send,
     category: 'Share',
     keywords: 'send share file transfer upload link download expire encrypted private large wetransfer drop',
+    accept: ANY_FILE,
     formats: 'Any file',
     limit: (l) => formatBytes(l.share_bytes),
     page: SendFiles,

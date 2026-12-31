@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { display, eyebrow, NewTag, pad } from '@/components/editorial'
 import { PinButton } from '@/components/pin-button'
 import { useLimits } from '@/lib/api'
+import { ANY_FILE } from '@/lib/formats'
 import { reducedMotion } from '@/lib/gsap'
 import { Link, usePath } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
@@ -12,7 +13,7 @@ import { isNew, toolMeta, toolNumber, tools, toolsByCategory, type Tool } from '
 /** Each format once, e.g. "JPG PNG WebP GIF · PDF" (several tools take the same files). */
 export const formatList = (list: Tool[]) => [...new Set(list.map((t) => t.formats))].join(' · ')
 /** Every kind of file some tool opens, each once: "JPG PNG WebP GIF PDF TXT JSON…" ("Text" is the word counter's typing, not a file). */
-export const dropFormats = [...new Set(tools.filter((t) => t.accept).flatMap((t) => t.formats.split(/[\s,]+/)))].filter((f) => f !== 'Text').join(' ')
+export const dropFormats = [...new Set(tools.filter((t) => t.accept && t.accept !== ANY_FILE).flatMap((t) => t.formats.split(/[\s,]+/)))].filter((f) => f !== 'Text').join(' ')
 
 /** Every tool, by category, beside the open one. Wide screens only; narrower ones get ToolTabs in the band. */
 export function ToolsSidebar() {

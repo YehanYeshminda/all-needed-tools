@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { compact, Page, pageGrid, parsePages, PdfStart, useOpenPdf, usePicked } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -37,16 +38,14 @@ export default function ExtractPdfImages() {
   const stem = doc.file.name.replace(/\.pdf$/i, '')
   const busy = sent !== null
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     setSent(0)
     try {
       const blob = await upload(`/api/pdf/extract-images?${new URLSearchParams({ pages: compact(pages), name: stem })}`, doc.file, { onProgress: setSent })
       const name = blob instanceof File ? blob.name : `${stem}-images.zip`
       // A ZIP says how many files it holds in its last 22 bytes (the zip has no comment after them).
       setFound(name.endsWith('.zip') ? new DataView(await blob.slice(-22).arrayBuffer()).getUint16(10, true) : 1)
-      const url = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href: url, download: name }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(name, blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -98,13 +97,15 @@ export default function ExtractPdfImages() {
         </section>
 
         <section className="space-y-3">
-          <Head label="Pictures">{found !== null && 'Downloaded'}</Head>
+          <Head label="Pictures">{found !== null && 'Done'}</Head>
           <Figure on={found !== null} value={found !== null ? pad(found) : '—'} label={found === null ? 'Found once you extract' : found === 1 ? 'Picture found' : 'Pictures found, in a ZIP'} />
           <p className="text-xs text-muted-foreground">JPEGs come out exactly as they were stored; other pictures as PNG. A picture used on several pages comes out once.</p>
-          <Button data-anim="download" className="w-full" disabled={busy || !pages.length} onClick={run}>
-            <Download />
-            {busy ? 'Extracting…' : `Extract from ${pages.length === count ? 'every page' : pages.length === 1 ? 'page ' + pages[0] : pages.length + ' pages'}`}
-          </Button>
+          <UseIn disabled={busy || !pages.length} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={busy || !pages.length} onClick={() => run(saveAs)}>
+              <Download />
+              {busy ? 'Extracting…' : `Extract from ${pages.length === count ? 'every page' : pages.length === 1 ? 'page ' + pages[0] : pages.length + ' pages'}`}
+            </Button>
+          </UseIn>
           {busy && <UploadProgress sent={sent} working="Taking the pictures out…" />}
         </section>
 

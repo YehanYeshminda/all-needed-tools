@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useLimits } from '@/lib/api'
 import { copyText } from '@/lib/feedback'
-import { useDropTarget } from '@/lib/incoming-files'
+import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { realtimeClient } from '@/lib/realtime'
 import { b64url, decrypt, encrypt, fromB64url, newKey, openShare, saveFile, share } from '@/lib/share'
 import { cn, formatBytes } from '@/lib/utils'
@@ -179,15 +179,10 @@ export default function Clipboard() {
     })
   }
 
-  // Pasting anywhere outside a text box sends it: text as it is, pictures and files as files.
+  // Pasting anywhere outside a text box sends it: text here, and files as files (they come from the app-wide paste, in FileDrop).
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const files = [...(e.clipboardData?.files ?? [])]
-      if (files.length) {
-        e.preventDefault()
-        return void sendFiles(files)
-      }
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]')) return
+      if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]')) return
       e.preventDefault()
       postText(e.clipboardData?.getData('text') ?? '')
     }
@@ -195,6 +190,7 @@ export default function Clipboard() {
     return () => removeEventListener('paste', onPaste)
   })
 
+  useIncomingFiles(sendFiles)
   const drop = useDropTarget(sendFiles)
 
   if (status === 'off') return <p className="text-sm text-muted-foreground">The live clipboard isn't set up on this server.</p>

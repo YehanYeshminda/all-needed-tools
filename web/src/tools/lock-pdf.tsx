@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { display, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
@@ -74,7 +75,7 @@ export default function LockPdf() {
   const locking = state === 'open'
   const busy = sent !== null
 
-  const save = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     setSent(0)
     setError('')
     try {
@@ -82,10 +83,8 @@ export default function LockPdf() {
       // The password goes in a header, never in the link.
       const blob = await upload(url, file, { onProgress: setSent, headers: { 'X-Password': encodeURIComponent(password) } })
       const name = `${stem}-${locking ? 'locked' : 'unlocked'}.pdf`
-      const href = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href, download: name }).click()
-      setTimeout(() => URL.revokeObjectURL(href), 10_000)
-      setDone(name)
+      await hand(name, blob)
+      setDone(hand === saveAs ? name : '')
       stamp('[data-anim="download"]')
     } catch (e) {
       setError((e as Error).message)
@@ -135,7 +134,7 @@ export default function LockPdf() {
                     value={password}
                     aria-invalid={!!error}
                     onChange={(e) => (setPassword(e.target.value), setError(''))}
-                    onKeyDown={(e) => e.key === 'Enter' && password && !busy && save()}
+                    onKeyDown={(e) => e.key === 'Enter' && password && !busy && run(saveAs)}
                   />
                   <InputGroupAddon align="inline-end">
                     <InputGroupButton size="icon-xs" aria-label={shown ? 'Hide the password' : 'Show the password'} aria-pressed={shown} onClick={() => setShown((s) => !s)}>
@@ -164,10 +163,20 @@ export default function LockPdf() {
                 {error}
               </p>
             )}
-            <Button data-anim="download" className="w-full" disabled={busy || (needsPassword && !password)} onClick={save}>
-              {locking ? <Lock /> : <LockOpen />}
-              {busy ? (locking ? 'Locking…' : 'Unlocking…') : locking ? 'Lock and download' : 'Unlock and download'}
-            </Button>
+            {locking ? (
+              // Nothing else here opens a locked PDF, so there's only saving it.
+              <Button data-anim="download" className="w-full" disabled={busy || !password} onClick={() => run(saveAs)}>
+                <Lock />
+                {busy ? 'Locking…' : 'Lock and download'}
+              </Button>
+            ) : (
+              <UseIn disabled={busy || (needsPassword && !password)} onClick={() => run(passOn)}>
+                <Button data-anim="download" className="w-full" disabled={busy || (needsPassword && !password)} onClick={() => run(saveAs)}>
+                  <LockOpen />
+                  {busy ? 'Unlocking…' : 'Unlock and download'}
+                </Button>
+              </UseIn>
+            )}
             {busy && <UploadProgress sent={sent} working={locking ? 'Locking…' : 'Unlocking…'} />}
             {done && !busy && <p className="font-mono text-xs break-all text-muted-foreground">Saved {done}</p>}
           </section>

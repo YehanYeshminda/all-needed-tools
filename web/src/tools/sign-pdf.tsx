@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { display, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { PdfStart, useOpenPdf } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
@@ -155,7 +156,7 @@ export default function SignPdf() {
     window.addEventListener('pointerup', up)
   }
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     if (!sig) return
     setSent(0)
     try {
@@ -164,9 +165,7 @@ export default function SignPdf() {
       form.append('signature', sig.blob, 'signature.png')
       const params = new URLSearchParams({ pages: every ? '1-' : String(page + 1), x: String(where.x), y: String(where.y), width: String(spot.w) })
       const blob = await upload(`/api/pdf/sign?${params}`, form, { onProgress: setSent })
-      const url = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href: url, download: `${doc.file.name.replace(/\.pdf$/i, '')}-signed.pdf` }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(`${doc.file.name.replace(/\.pdf$/i, '')}-signed.pdf`, blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -267,10 +266,12 @@ export default function SignPdf() {
             <ToggleGroupItem value="this" className="flex-1">Page {page + 1}</ToggleGroupItem>
             <ToggleGroupItem value="every" className="flex-1">Every page</ToggleGroupItem>
           </ToggleGroup>
-          <Button data-anim="download" className="w-full" disabled={!sig || busy || preparing} onClick={run}>
-            <Download />
-            {busy ? 'Signing…' : 'Download signed PDF'}
-          </Button>
+          <UseIn disabled={!sig || busy || preparing} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={!sig || busy || preparing} onClick={() => run(saveAs)}>
+              <Download />
+              {busy ? 'Signing…' : 'Download signed PDF'}
+            </Button>
+          </UseIn>
           {busy && <UploadProgress sent={sent} working="Signing…" />}
           <p className="text-xs text-muted-foreground">This puts a picture of your signature on the page, like signing a printout. It isn’t a certified digital signature.</p>
         </section>

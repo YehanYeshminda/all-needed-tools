@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Slider } from '@/components/ui/slider'
@@ -162,17 +163,15 @@ export default function ImageCropper() {
     setBox((b) => drag(b, 'move', d[0], d[1], W, H, 0, 0))
   }
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     setSent(0)
     try {
       const params = new URLSearchParams({ rotate: String(rotate), flip_h: String(flipH), flip_v: String(flipV), quality: String(quality) })
       if (cropped) params.set('crop', `${crop.x},${crop.y},${crop.w},${crop.h}`)
       if (format !== 'same') params.set('format', format)
       const blob = await upload(`/api/image/edit?${params}`, src.file, { onProgress: setSent })
-      const url = URL.createObjectURL(blob)
       const name = `${src.file.name.replace(/\.[^.]+$/, '')}-edited.${EXT[blob.type] ?? 'png'}`
-      Object.assign(document.createElement('a'), { href: url, download: name }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(name, blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -305,10 +304,12 @@ export default function ImageCropper() {
               </Field>
             )}
           </FieldGroup>
-          <Button data-anim="download" className="w-full" disabled={busy} onClick={run}>
-            <Download />
-            {busy ? 'Saving…' : 'Download image'}
-          </Button>
+          <UseIn disabled={busy} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={busy} onClick={() => run(saveAs)}>
+              <Download />
+              {busy ? 'Saving…' : 'Download image'}
+            </Button>
+          </UseIn>
           {busy && <UploadProgress sent={sent} working="Saving…" />}
         </section>
 

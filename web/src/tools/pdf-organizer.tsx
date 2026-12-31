@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { type Doc, Page, pageGrid, PdfStart, useOpenPdf } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { upload } from '@/lib/api'
 import { Flip, stamp, useGSAP } from '@/lib/gsap'
@@ -58,15 +59,13 @@ export default function PdfOrganizer() {
   }
   const change = (i: number, patch: (it: Item) => Partial<Item>) => setItems((prev) => prev.map((it, k) => (k === i ? { ...it, ...patch(it) } : it)))
 
-  const run = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     if (!doc) return
     setSent(0)
     try {
       const order = items.filter((it) => !it.removed).map((it) => (norm(it.turn) ? `${it.n}:${norm(it.turn)}` : `${it.n}`))
       const blob = await upload(`/api/pdf/organize?${new URLSearchParams({ order: order.join(',') })}`, doc.file, { onProgress: setSent })
-      const url = URL.createObjectURL(blob)
-      Object.assign(document.createElement('a'), { href: url, download: `${doc.file.name.replace(/\.pdf$/i, '')}-organized.pdf` }).click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await hand(`${doc.file.name.replace(/\.pdf$/i, '')}-organized.pdf`, blob)
       stamp('[data-anim="download"]')
     } catch (e) {
       toast.error((e as Error).message)
@@ -136,10 +135,12 @@ export default function PdfOrganizer() {
         <section className="space-y-3">
           <Head label="New PDF">{changed && `${removed} removed · ${turnedCount} turned`}</Head>
           <Figure on={kept.length > 0} value={pad(kept.length)} label={kept.length ? `${kept.length === 1 ? 'Page' : 'Pages'} in the new PDF` : 'Put a page back to save'} />
-          <Button data-anim="download" className="w-full" disabled={busy || !kept.length || !changed} onClick={run}>
-            <Download />
-            {busy ? 'Saving…' : changed ? 'Save PDF' : 'Change something first'}
-          </Button>
+          <UseIn disabled={busy || !kept.length || !changed} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={busy || !kept.length || !changed} onClick={() => run(saveAs)}>
+              <Download />
+              {busy ? 'Saving…' : changed ? 'Save PDF' : 'Change something first'}
+            </Button>
+          </UseIn>
           {busy && <UploadProgress sent={sent} working="Saving…" />}
         </section>
 

@@ -62,16 +62,6 @@ export default function QrReader() {
   useIncomingFiles(open)
   const drop = useDropTarget(open)
 
-  // A screenshot on the clipboard opens with Ctrl+V.
-  useEffect(() => {
-    const paste = (e: ClipboardEvent) => {
-      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
-      if (files.length) open(files)
-    }
-    addEventListener('paste', paste)
-    return () => removeEventListener('paste', paste)
-  })
-
   function copy(text: string) {
     copyText(text).then(() => {
       toast.success('Copied to clipboard')
@@ -86,7 +76,7 @@ export default function QrReader() {
         <UploadProgress sent={sent} working="Looking for QR codes…" />
       </Panel>
     ) : (
-      <Dropzone accept={ACCEPT} title="Drop a picture of a QR code" hint={<>A photo or a screenshot. Or copy a screenshot and press <kbd className="font-mono">Ctrl V</kbd> here.</>} onFiles={open} />
+      <Dropzone accept={ACCEPT} title="Drop a picture of a QR code" hint="A photo or a screenshot." onFiles={open} />
     )
   }
 

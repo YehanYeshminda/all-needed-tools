@@ -1,5 +1,6 @@
 import { Upload } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
+import { MOD } from '@/components/search-command'
 import { gsap, useGSAP } from '@/lib/gsap'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -74,6 +75,8 @@ export function Dropzone({ accept, multiple, title, hint, onFiles }: Props) {
       <span aria-hidden className={cn(buttonVariants({ variant: 'outline' }), 'border-2 font-bold')}>
         Browse files
       </span>
+      {/* The app-wide paste (FileDrop) gives them to the tool that's open. */}
+      <span className="-mt-3 text-xs text-muted-foreground pointer-coarse:hidden">or paste with {MOD} V</span>
       <input
         type="file"
         className="sr-only"

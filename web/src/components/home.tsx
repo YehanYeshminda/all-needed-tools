@@ -287,7 +287,7 @@ function HeroSearch({ onFound }: { onFound: (found: Tool[] | null) => void }) {
   )
 }
 
-/** Dropping works anywhere on the page; this is the visible cue, and a click opens the file picker. */
+/** Dropping and pasting work anywhere on the page; this is the visible cue, and a click opens the file picker. */
 function DropCue() {
   return (
     <label className="group flex cursor-pointer items-center gap-3 text-sm focus-within:underline">
@@ -295,7 +295,7 @@ function DropCue() {
         <ArrowDown aria-hidden className="size-5" />
       </span>
       <span className="flex flex-col">
-        <span className="font-bold group-hover:underline">Or drop a file anywhere</span>
+        <span className="font-bold group-hover:underline">Drop or paste a file anywhere</span>
         <span className="font-mono text-[0.7rem] text-muted-foreground uppercase">{dropFormats}</span>
       </span>
       <input

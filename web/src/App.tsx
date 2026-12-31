@@ -55,7 +55,7 @@ export default function App() {
               <ToolTabs />
             </Strip>
           ) : (
-            <Band kicker={`${pad(tools.length)} tools`} title="All tools" description="Pick a tool, or drop a file anywhere on this page and we'll open it in the one that fits." meta={dropFormats}>
+            <Band kicker={`${pad(tools.length)} tools`} title="All tools" description="Pick a tool, or drop or paste a file anywhere on this page and we'll open it in the one that fits." meta={dropFormats}>
               <ToolTabs />
             </Band>
           )}

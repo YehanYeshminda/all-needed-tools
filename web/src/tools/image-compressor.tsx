@@ -7,6 +7,7 @@ import { Dropzone } from '@/components/dropzone'
 import { Figure, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -177,7 +178,7 @@ export default function ImageCompressor() {
   const saved = has && before ? Math.round((1 - after / before) * 100) : 0
   const savedOf = (i: Item) => (jobs[i.id]?.result ? Math.round((1 - jobs[i.id].result!.size / i.file.size) * 100) : 0)
 
-  async function downloadZip() {
+  async function zipAll(hand: typeof saveAs) {
     const files: Record<string, Uint8Array> = {}
     for (const i of done) {
       const { blob, ext } = jobs[i.id].result!
@@ -188,9 +189,7 @@ export default function ImageCompressor() {
     }
     // Images are already compressed, so the ZIP just stores them.
     const zip = zipSync(files, { level: 0 })
-    const url = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }))
-    Object.assign(document.createElement('a'), { href: url, download: 'compressed-images.zip' }).click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    hand('compressed-images.zip', new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }))
   }
 
   const startOver = () => (setItems([]), setJobs({}), setScope('all'))
@@ -318,17 +317,21 @@ export default function ImageCompressor() {
             )}
           </p>
           {batch ? (
-            <Button data-anim="download" className="w-full" disabled={working || !done.length} onClick={downloadZip}>
-              <FileArchive />
-              {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
-            </Button>
+            <UseIn disabled={working || !done.length} onClick={() => zipAll(passOn)}>
+              <Button data-anim="download" className="w-full" disabled={working || !done.length} onClick={() => zipAll(saveAs)}>
+                <FileArchive />
+                {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
+              </Button>
+            </UseIn>
           ) : result ? (
-            <Button data-anim="download" className="w-full" asChild>
-              <a href={result.url} download={outName(current.file, result.ext)}>
-                <Download />
-                Download {result.ext.toUpperCase()}
-              </a>
-            </Button>
+            <UseIn onClick={() => passOn(outName(current.file, result.ext), result.blob)}>
+              <Button data-anim="download" className="w-full" asChild>
+                <a href={result.url} download={outName(current.file, result.ext)}>
+                  <Download />
+                  Download {result.ext.toUpperCase()}
+                </a>
+              </Button>
+            </UseIn>
           ) : (
             <Button className="w-full" disabled>
               <Download />

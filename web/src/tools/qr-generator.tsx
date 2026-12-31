@@ -2,6 +2,7 @@ import { Download, LoaderCircle, QrCode } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
+import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -168,12 +169,14 @@ export default function QrGenerator() {
 
         <div className="mt-auto">
           {qr ? (
-            <Button data-anim="download" className="w-full" asChild>
-              <a href={qr.url} download={`qr-code.${qr.ext}`}>
-                <Download />
-                Download {qr.ext.toUpperCase()}
-              </a>
-            </Button>
+            <UseIn onClick={() => passOn(`qr-code.${qr.ext}`, qr.url)}>
+              <Button data-anim="download" className="w-full" asChild>
+                <a href={qr.url} download={`qr-code.${qr.ext}`}>
+                  <Download />
+                  Download {qr.ext.toUpperCase()}
+                </a>
+              </Button>
+            </UseIn>
           ) : (
             <Button className="w-full" disabled>
               <Download />

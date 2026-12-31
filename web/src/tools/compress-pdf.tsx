@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { display, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription } from '@/components/ui/field'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -61,8 +62,6 @@ export default function CompressPdf() {
     return () => ctrl.abort()
   }, [file, level, outcome])
 
-  const url = useRef<string | null>(null)
-  useEffect(() => () => { if (url.current) URL.revokeObjectURL(url.current) }, [done])
   useGSAP(() => void (done && stamp('[data-anim="download"]')), { dependencies: [done], scope: root })
 
   if (!file) return <Dropzone accept={ACCEPT} title="Drop a PDF here" hint="Pictures inside it are shrunk and the rest is packed tighter. Text stays sharp." onFiles={open} />
@@ -70,13 +69,7 @@ export default function CompressPdf() {
   // Anything short of nothing left stays under 100%.
   const saved = done ? Math.min(99, Math.round((1 - done.size / file.size) * 100)) : 0
   const smaller = !!done && done.size < file.size
-  const stem = file.name.replace(/\.pdf$/i, '')
-  function download() {
-    if (!done) return
-    if (url.current) URL.revokeObjectURL(url.current)
-    url.current = URL.createObjectURL(done)
-    Object.assign(document.createElement('a'), { href: url.current, download: `${stem}-compressed.pdf` }).click()
-  }
+  const name = `${file.name.replace(/\.pdf$/i, '')}-compressed.pdf`
 
   const bar = (label: string, size: number | null, tone: string) => (
     <div className="space-y-1.5">
@@ -135,10 +128,12 @@ export default function CompressPdf() {
         <section className="space-y-3">
           <Head label="Result">{done && `${formatBytes(file.size)} → ${formatBytes(done.size)}`}</Head>
           <Figure on={smaller} value={smaller ? `−${saved}%` : '—'} label={!done ? 'Working it out' : smaller ? `Saves ${formatBytes(file.size - done.size)}` : 'No smaller'} />
-          <Button data-anim="download" className="w-full" disabled={!smaller} onClick={download}>
-            <Download />
-            Download smaller PDF
-          </Button>
+          <UseIn disabled={!smaller} onClick={() => done && passOn(name, done)}>
+            <Button data-anim="download" className="w-full" disabled={!smaller} onClick={() => done && saveAs(name, done)}>
+              <Download />
+              Download smaller PDF
+            </Button>
+          </UseIn>
         </section>
 
         <div className="mt-auto grid grid-cols-2 gap-2">

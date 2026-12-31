@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -97,13 +98,11 @@ export default function TableConverter() {
       setBusy(false)
     }
   }
-  const download = contextSafe(async () => {
+  const run = contextSafe(async (hand: typeof saveAs) => {
     const blob = await convert()
     if (!blob) return
     const name = `${file?.name.replace(/\.[^.]+$/, '') || 'table'}${preview && preview.sheets.length > 1 ? `-${preview.sheets[sheet]}` : ''}.${EXT[target]}`
-    const url = URL.createObjectURL(blob)
-    Object.assign(document.createElement('a'), { href: url, download: name }).click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    await hand(name, blob)
     stamp('[data-anim="download"]')
   })
   async function copy() {
@@ -216,10 +215,12 @@ export default function TableConverter() {
           <p className="text-xs text-muted-foreground">
             {target === 'json' ? (header ? 'A list of objects, one per row, named by the first row. Numbers and true/false stay typed.' : 'A list of lists, one per row.') : target === 'csv' ? 'Excel in much of Europe expects semicolons.' : 'One sheet, the first row in bold and kept in view while scrolling. Numbers stay numbers.'}
           </p>
-          <Button data-anim="download" className="w-full" disabled={!preview || busy} onClick={download}>
-            <Download />
-            {busy ? 'Converting…' : `Download .${EXT[target]}`}
-          </Button>
+          <UseIn disabled={!preview || busy} onClick={() => run(passOn)}>
+            <Button data-anim="download" className="w-full" disabled={!preview || busy} onClick={() => run(saveAs)}>
+              <Download />
+              {busy ? 'Converting…' : `Download .${EXT[target]}`}
+            </Button>
+          </UseIn>
           {target !== 'xlsx' && (
             <Button variant="outline" className="w-full" disabled={!preview || busy} onClick={copy}>
               {copied ? <Check /> : <Copy />}

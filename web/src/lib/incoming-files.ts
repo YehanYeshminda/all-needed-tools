@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useState, type DragEvent } from 'react'
+import { ANY_FILE } from '@/lib/formats'
 import { navigate, usePath } from '@/lib/router'
 
-// Hands files dropped anywhere in the app to the tool the user picked.
+// Hands files dropped or pasted anywhere in the app, or made by another tool, to the tool the user picked.
 let pending: { path: string; files: File[] } | null = null
 const listeners = new Set<() => void>()
 
@@ -10,6 +11,9 @@ export function openWithFiles(path: string, files: File[]) {
   listeners.forEach((l) => l()) // the tool is already open
   navigate(path) // or it picks them up when it mounts
 }
+
+/** Whether the tool on the current page takes files. */
+export const takesFiles = () => listeners.size > 0
 
 /** Calls `onFiles` when files are sent to the tool on the current page. */
 export function useIncomingFiles(onFiles: (files: File[]) => void) {
@@ -28,11 +32,12 @@ export function useIncomingFiles(onFiles: (files: File[]) => void) {
   }, [path])
 }
 
-/** Whether a file matches an <input accept="…"> string such as "image/*,.pdf". */
+/** Whether a file matches an <input accept="…"> string such as "image/*,.pdf", or ANY_FILE. */
 export function accepts(accept: string, file: File) {
   const name = file.name.toLowerCase()
   return accept.split(',').some((a) => {
     a = a.trim().toLowerCase()
+    if (a === ANY_FILE) return true
     if (a.startsWith('.')) return name.endsWith(a)
     if (a.endsWith('/*')) return file.type.startsWith(a.slice(0, -1))
     return file.type === a

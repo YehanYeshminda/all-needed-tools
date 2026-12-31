@@ -11,6 +11,8 @@ export const SVGS = '.svg,image/svg+xml'
 export const YAML_FILES = '.yaml,.yml,.json,application/yaml,text/yaml,application/json'
 export const TABLES = '.csv,.tsv,.txt,.json,.xlsx,.xls,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'
 
+export const ANY_FILE = '*'
+
 export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 /** The image compressor's "Max width" choices, also offered as its default in Settings. */

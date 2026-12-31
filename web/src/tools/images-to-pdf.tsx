@@ -5,6 +5,7 @@ import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
 import { display, Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription } from '@/components/ui/field'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -94,6 +95,7 @@ export default function ImagesToPdf() {
     update(next)
   }
 
+  const name = items.length === 1 ? `${items[0].file.name.replace(/\.[^.]+$/, '')}.pdf` : 'pictures.pdf'
   const make = contextSafe(async () => {
     setSent(0)
     const form = new FormData()
@@ -234,12 +236,14 @@ export default function ImagesToPdf() {
           </dl>
           {tooBig && <p className="text-xs text-destructive">That’s over the limit. Remove some pictures to continue.</p>}
           {result ? (
-            <Button data-anim="download" className="w-full" asChild>
-              <a href={result} download={items.length === 1 ? `${items[0].file.name.replace(/\.[^.]+$/, '')}.pdf` : 'pictures.pdf'}>
-                <Download />
-                Download PDF
-              </a>
-            </Button>
+            <UseIn onClick={() => passOn(name, result)}>
+              <Button data-anim="download" className="w-full" asChild>
+                <a href={result} download={name}>
+                  <Download />
+                  Download PDF
+                </a>
+              </Button>
+            </UseIn>
           ) : (
             <Button className="w-full" disabled={busy || tooBig} onClick={make}>
               <FileStack />
