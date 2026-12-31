@@ -2,11 +2,13 @@ import { ArrowLeft, Check, Copy, Download, Eraser, FileUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { ResultText } from '@/components/result-text'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAnswer, useLimits } from '@/lib/api'
 import { copyText, showSpot } from '@/lib/feedback'
+import { readText } from '@/lib/files'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { YAML_FILES as ACCEPT } from '@/lib/formats'
@@ -30,7 +32,7 @@ export default function YamlJson() {
   async function open([file]: File[]) {
     if (!file || !accepts(ACCEPT, file)) return toast.error('Open a .yaml, .yml or .json file.')
     if (limits && file.size > limits.text_bytes) return toast.error(`That file is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.text_bytes)}.`)
-    setText(await file.text())
+    setText(await readText(file))
     setName(file.name)
   }
   useIncomingFiles(open)
@@ -69,7 +71,7 @@ export default function YamlJson() {
               Use as input
             </Button>
           </Head>
-          <Textarea aria-label="Result" readOnly spellCheck={false} placeholder="The other format appears here." className={cn(box, 'border-border')} value={answer?.result ?? ''} />
+          <ResultText aria-label="Result" placeholder="The other format appears here." className={cn(box, 'border-border')} value={answer?.result ?? ''} />
         </section>
       </div>
 

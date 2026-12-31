@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { Panel } from '@/components/editorial'
@@ -74,6 +74,22 @@ export function useOpenPdf(what: string, onOpen?: (doc: Doc) => void) {
     }
   }
   return { doc, setDoc, reading, error, open }
+}
+
+/** The page in view (from 0) drawn sharp enough to read, as a picture's URL; its small picture until that's here. */
+export function usePagePicture(doc: Doc | null, page: number) {
+  const [sharp, setSharp] = useState<{ file: File; page: number; url: string } | null>(null)
+  useEffect(() => () => { if (sharp) URL.revokeObjectURL(sharp.url) }, [sharp])
+  useEffect(() => {
+    if (!doc) return
+    const ctrl = new AbortController()
+    upload(`/api/pdf/images?${new URLSearchParams({ pages: String(page + 1), format: 'webp', dpi: '110', quality: '80' })}`, doc.file, { signal: ctrl.signal })
+      .then((blob) => setSharp({ file: doc.file, page, url: URL.createObjectURL(blob) }))
+      .catch(() => {}) // the small picture stays
+    return () => ctrl.abort()
+  }, [doc, page])
+  // Only this PDF's page: another PDF opened since keeps its small picture until its own is drawn.
+  return doc && (sharp?.file === doc.file && sharp.page === page ? sharp.url : doc.thumbs[page])
 }
 
 /** Before a PDF is open: the drop zone, then the upload while its pages are read. */

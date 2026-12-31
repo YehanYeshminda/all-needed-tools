@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldDescription } from '@/components/ui/field'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { upload, useLimits } from '@/lib/api'
+import { noteMoving } from '@/lib/files'
 import { Flip, gsap, stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -71,6 +72,7 @@ export default function ImagesToPdf() {
   })
 
   function add(files: File[]) {
+    noteMoving(files)
     const pictures = files.filter((f) => accepts(ACCEPT, f))
     if (pictures.length < files.length) toast.error('Only JPG, PNG, WebP and GIF pictures can go in. Other files were skipped.')
     const max = limits?.pdf_max_images ?? Infinity // the server checks again either way

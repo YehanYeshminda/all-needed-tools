@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
+import { noteMoving } from '@/lib/files'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { getSettings, type Settings } from '@/lib/settings'
@@ -48,6 +49,7 @@ export default function ImageResizer() {
   const root = useRef<HTMLDivElement>(null)
 
   async function open(files: File[]) {
+    noteMoving(files)
     const file = files.find((f) => accepts(ACCEPT, f))
     if (!file) return toast.error('Choose a JPEG, PNG, WebP or GIF image.')
     if (limits && file.size > limits.image_bytes) return toast.error(`That file is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.image_bytes)}.`)

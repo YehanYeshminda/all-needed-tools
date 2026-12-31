@@ -323,7 +323,7 @@ pub async fn images_handler(Query(p): Query<ImagesParams>, body: Bytes) -> Respo
     }
 }
 
-fn images(bytes: &Bytes, p: &ImagesParams) -> Result<(&'static str, Vec<u8>), String> {
+pub(crate) fn images(bytes: &Bytes, p: &ImagesParams) -> Result<(&'static str, Vec<u8>), String> {
     let sizes = page_sizes(bytes)?;
     let count = sizes.len() as u32;
     let pages = if p.pages.trim().is_empty() { (1..=count).collect() } else { parse_pages(&p.pages, count)? };

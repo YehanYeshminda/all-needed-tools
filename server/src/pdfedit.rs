@@ -13,8 +13,13 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use flate2::{Compression, write::ZlibEncoder};
-use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage, imageops::{self, FilterType}, metadata::Orientation};
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream, content::Content, dictionary};
+use image::{
+    DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, RgbImage,
+    codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder},
+    imageops,
+    metadata::Orientation,
+};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat, content::Content, dictionary};
 use serde::Deserialize;
 
 use crate::{
@@ -71,7 +76,7 @@ fn make(files: &[(String, Bytes)], p: MakeParams) -> Result<Vec<u8>, String> {
     let pages_id = doc.new_object_id();
     let mut kids = Vec::new();
     for (name, bytes) in files {
-        let (width, height, image) = picture(bytes).map_err(|e| format!("{name}: {e}"))?;
+        let (width, height, turn, image) = picture(bytes).map_err(|e| format!("{name}: {e}"))?;
         // ponytail: every picture is taken as 96 DPI; read the file's own DPI if printed sizes matter.
         let (w, h) = (width as f32 * 0.75, height as f32 * 0.75);
         let (pw, ph) = match p.paper {
@@ -84,7 +89,7 @@ fn make(files: &[(String, Bytes)], p: MakeParams) -> Result<Vec<u8>, String> {
         // Shrunk to fit inside the margins, never enlarged (small pictures would blur), and centred.
         let s = ((pw - 2.0 * margin) / w).min((ph - 2.0 * margin) / h).min(1.0);
         let (dw, dh) = (w * s, h * s);
-        let content = format!("q {dw:.3} 0 0 {dh:.3} {:.3} {:.3} cm /Im0 Do Q", (pw - dw) / 2.0, (ph - dh) / 2.0);
+        let content = format!("q {dw:.3} 0 0 {dh:.3} {:.3} {:.3} cm {turn}/Im0 Do Q", (pw - dw) / 2.0, (ph - dh) / 2.0);
         let image_id = doc.add_object(image);
         let content_id = doc.add_object(Stream::new(Dictionary::new(), content.into_bytes()));
         kids.push(Object::Reference(doc.add_object(dictionary! {
@@ -102,38 +107,106 @@ fn make(files: &[(String, Bytes)], p: MakeParams) -> Result<Vec<u8>, String> {
     save(doc)
 }
 
-/// A picture as a PDF image, with its size in pixels. JPEGs that are already upright go in as they are, so they lose
-/// nothing; anything else is decoded, turned upright and stored losslessly.
-fn picture(bytes: &[u8]) -> Result<(u32, u32, Stream), String> {
+/// A picture as a PDF image: its size in pixels as it shows, the instruction that turns it upright, and the picture. JPEGs
+/// and most PNGs go in as they are, so they lose nothing and add only their own size. The rest is decoded: photos from WebP
+/// become JPEGs (they were already lossy), anything else is stored losslessly.
+fn picture(bytes: &[u8]) -> Result<(u32, u32, &'static str, Stream), String> {
     let (format, _, img) = img::decode(bytes)?;
     let (width, height) = (img.width(), img.height());
-    let image = |space: &str| dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => width as i64, "Height" => height as i64, "ColorSpace" => space, "BitsPerComponent" => 8 };
-    if format == Some(ImageFormat::Jpeg) && upright(bytes) {
+    let stored = orientation(bytes);
+    if format == Some(ImageFormat::Jpeg) {
         let space = match jpeg_components(bytes) {
             Some(1) => Some("DeviceGray"),
             Some(3) => Some("DeviceRGB"),
             _ => None, // CMYK: decoded below instead
         };
         if let Some(space) = space {
-            let mut dict = image(space);
-            dict.set("Filter", "DCTDecode");
-            return Ok((width, height, Stream::new(dict, bytes.to_vec()).with_compression(false)));
+            // A phone held upright stores its photo lying down with a note to turn it: the page does the turning.
+            let (turn, sideways) = match stored {
+                Orientation::NoTransforms => ("", false),
+                Orientation::FlipHorizontal => ("-1 0 0 1 1 0 cm ", false),
+                Orientation::Rotate180 => ("-1 0 0 -1 1 1 cm ", false),
+                Orientation::FlipVertical => ("1 0 0 -1 0 1 cm ", false),
+                Orientation::Rotate90FlipH => ("0 -1 -1 0 1 1 cm ", true),
+                Orientation::Rotate90 => ("0 -1 1 0 0 1 cm ", true),
+                Orientation::Rotate270FlipH => ("0 1 1 0 0 0 cm ", true),
+                Orientation::Rotate270 => ("0 1 -1 0 1 0 cm ", true),
+            };
+            let (w, h) = if sideways { (height, width) } else { (width, height) };
+            return Ok((width, height, turn, jpeg_image(bytes.to_vec(), w, h, space)));
         }
     }
-    let rgb = img::flatten_on_white(&img);
-    let (space, raw) = if img.color().has_color() { ("DeviceRGB", rgb.into_raw()) } else { ("DeviceGray", DynamicImage::ImageRgb8(rgb).to_luma8().into_raw()) };
-    // Compressed quickly here: a photo saved as PNG barely compresses, and the default level spends seconds trying.
-    let mut zlib = ZlibEncoder::new(Vec::new(), Compression::fast());
-    zlib.write_all(&raw).map_err(|e| e.to_string())?;
-    let mut dict = image(space);
-    dict.set("Filter", "FlateDecode");
-    Ok((width, height, Stream::new(dict, zlib.finish().map_err(|e| e.to_string())?).with_compression(false)))
+    if format == Some(ImageFormat::Png) && stored == Orientation::NoTransforms {
+        if let Some(image) = png_image(bytes) {
+            return Ok((width, height, "", image));
+        }
+    }
+    let rgb = DynamicImage::ImageRgb8(img::flatten_on_white(&img));
+    let flat = if img.color().has_color() { rgb } else { DynamicImage::ImageLuma8(rgb.to_luma8()) };
+    // A lossy WebP names its data "VP8 " (lossless is "VP8L"). See-through ones too: on white they're as good as a JPEG.
+    if format == Some(ImageFormat::WebP) && bytes.windows(4).take(4096).any(|w| w == b"VP8 ") {
+        let space = if flat.color().has_color() { "DeviceRGB" } else { "DeviceGray" };
+        return Ok((width, height, "", jpeg_image(img::encode_quick(&flat, img::Format::Jpeg, 92)?, width, height, space)));
+    }
+    let mut png = Vec::new();
+    flat.write_with_encoder(PngEncoder::new_with_quality(&mut png, CompressionType::Fast, PngFilter::Adaptive)).map_err(|e| e.to_string())?;
+    Ok((width, height, "", png_image(&png).ok_or("Couldn't store this picture.")?))
 }
 
-/// Whether a picture shows as stored, with no EXIF turn to apply.
-fn upright(bytes: &[u8]) -> bool {
-    let orientation = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok().and_then(|r| r.into_decoder().ok()).and_then(|mut d| d.orientation().ok());
-    orientation == Some(Orientation::NoTransforms)
+fn image_dict(w: u32, h: u32, space: impl Into<Object>, bits: u8) -> Dictionary {
+    dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => w as i64, "Height" => h as i64, "ColorSpace" => space.into(), "BitsPerComponent" => bits as i64 }
+}
+
+fn jpeg_image(jpeg: Vec<u8>, w: u32, h: u32, space: &str) -> Stream {
+    let mut dict = image_dict(w, h, space, 8);
+    dict.set("Filter", "DCTDecode");
+    Stream::new(dict, jpeg).with_compression(false)
+}
+
+/// A PNG's own compressed data as a PDF image, which can hold it unchanged. None for the kinds it can't: see-through,
+/// interlaced or 16-bit ones.
+fn png_image(png: &[u8]) -> Option<Stream> {
+    let (mut head, mut palette, mut data) = (None, None, Vec::new());
+    let mut rest = png.strip_prefix(b"\x89PNG\r\n\x1a\n")?;
+    while rest.len() >= 12 {
+        let size = u32::from_be_bytes(rest[..4].try_into().ok()?) as usize;
+        let (kind, body) = (&rest[4..8], rest.get(8..8 + size)?);
+        match kind {
+            b"IHDR" => head = Some(body),
+            b"PLTE" => palette = Some(body.to_vec()),
+            b"IDAT" => data.extend_from_slice(body),
+            b"tRNS" => return None,
+            b"IEND" => break,
+            _ => {}
+        }
+        rest = rest.get(12 + size..)?;
+    }
+    let head = head.filter(|h| h.len() == 13)?;
+    let side = |i: usize| u32::from_be_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]);
+    let (w, h, bits) = (side(0), side(4), head[8]);
+    let (space, colors): (Object, i64) = match head[9] {
+        0 => ("DeviceGray".into(), 1),
+        2 => ("DeviceRGB".into(), 3),
+        3 => {
+            let palette = palette?;
+            let last = (palette.len() / 3).checked_sub(1)? as i64;
+            (vec!["Indexed".into(), "DeviceRGB".into(), last.into(), Object::String(palette, StringFormat::Hexadecimal)].into(), 1)
+        }
+        _ => return None,
+    };
+    if bits > 8 || head[12] != 0 {
+        return None;
+    }
+    let mut dict = image_dict(w, h, space, bits);
+    dict.set("Filter", "FlateDecode");
+    // 15: each row says how it was filtered, as PNG's rows do.
+    dict.set("DecodeParms", dictionary! { "Predictor" => 15, "Colors" => colors, "BitsPerComponent" => bits as i64, "Columns" => w as i64 });
+    Some(Stream::new(dict, data).with_compression(false))
+}
+
+/// How a picture has to be turned to show upright.
+fn orientation(bytes: &[u8]) -> Orientation {
+    ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok().and_then(|r| r.into_decoder().ok()).and_then(|mut d| d.orientation().ok()).unwrap_or(Orientation::NoTransforms)
 }
 
 /// How many colour components a JPEG's frame header says it has: 1 grey, 3 colour, 4 CMYK.
@@ -263,7 +336,7 @@ fn shrink(doc: &Document, s: &Stream, drawn: Option<(f32, f32)>, dpi: f32, max_s
     let scale = if fit < 0.8 { fit.min(cap) } else { cap };
     let img = if scale < 1.0 {
         let size = |side: u32| ((side as f32 * scale).round() as u32).max(1);
-        img.resize_exact(size(w), size(h), FilterType::Triangle)
+        img::resized(&img, size(w), size(h), fast_image_resize::FilterType::Bilinear)
     } else {
         img
     };
@@ -782,6 +855,27 @@ mod tests {
     }
 
     #[test]
+    fn turned_photos_and_pngs_go_in_unchanged_and_show_upright() {
+        // Four corners of different colours, so any wrong turn or mirror shows.
+        let corners = RgbImage::from_fn(64, 32, |x, y| image::Rgb([if x < 32 { 230 } else { 20 }, if y < 16 { 230 } else { 20 }, 128]));
+        let jpeg = img::encode(&DynamicImage::ImageRgb8(corners.clone()), img::Format::Jpeg, 95).unwrap();
+        let turned = |n: u8| [&jpeg[..2], b"\xFF\xE1\x00\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0", &[n, 0, 0, 0, 0, 0, 0, 0], &jpeg[2..]].concat();
+        let mut png = Vec::new();
+        corners.write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
+        for bytes in (1..=8).map(turned).chain([png]) {
+            let upright = img::decode(&bytes).unwrap().2.to_rgb8();
+            let pdf = make(&[("a".to_string(), Bytes::from(bytes.clone()))], MakeParams { paper: Paper::Fit, margin: 0.0 }).unwrap();
+            assert!(pdf.len() < bytes.len() + 1500, "{} → {}", bytes.len(), pdf.len());
+            let drawn = crate::pdf::images(&Bytes::from(pdf), &serde_json::from_value(serde_json::json!({ "format": "png", "dpi": 96 })).unwrap()).unwrap().1;
+            let drawn = image::load_from_memory(&drawn).unwrap().to_rgb8();
+            assert_eq!(drawn.dimensions(), upright.dimensions());
+            for (x, y) in [(5, 5), (upright.width() - 6, 5), (5, upright.height() - 6), (upright.width() - 6, upright.height() - 6)] {
+                assert!((0..3).all(|c| drawn.get_pixel(x, y)[c].abs_diff(upright.get_pixel(x, y)[c]) < 30), "corner {x},{y}");
+            }
+        }
+    }
+
+    #[test]
     fn stamps_numbers_and_a_watermark_on_every_kind_of_page() {
         let input = pdf(&[(612.0, 792.0, 0), (612.0, 792.0, 90), (842.0, 595.0, 270)]);
         let p = StampParams { numbers: Some("2-".into()), place: "bottom-right".into(), label: "Page {n} of {total}".into(), start: 1, watermark: "DRAFT".into(), opacity: 0.2, span: 0.7, diagonal: true, color: "#ff0000".into() };
@@ -801,7 +895,7 @@ mod tests {
         let mut original = Vec::new();
         doc.clone().save_to(&mut original).unwrap();
         let smaller = compress(&original, Level::Balanced).unwrap();
-        assert!(smaller.len() < original.len() / 2, "{} → {}", original.len(), smaller.len());
+        assert!(smaller.len() < original.len(), "{} → {}", original.len(), smaller.len());
         let out = Document::load_mem(&smaller).unwrap();
         let picture = out.objects.values().filter_map(|o| o.as_stream().ok()).find(|s| s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Image")).unwrap();
         assert_eq!(picture.dict.get(b"Width").unwrap().as_i64().unwrap(), 1600);

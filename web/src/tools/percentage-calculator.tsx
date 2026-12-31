@@ -103,7 +103,7 @@ export default function PercentageCalculator() {
           <Head label="Tips" />
           <p>Put a minus in the last one to take a share off: 80 with −20 % more is a 20% discount, 64.</p>
           <p>A change is worked out from where it started: 80 to 100 is up 25%, but 100 back to 80 is down 20%.</p>
-          <p className="text-muted-foreground">A comma works as the decimal point too: 12,5 is 12.5.</p>
+          <p className="text-muted-foreground">Write numbers your way: 1,250.5 and 1.250,5 are the same, 12,5 is 12.5, and 250,000 is a quarter of a million.</p>
         </section>
         <Button variant="outline" className="mt-auto" onClick={() => setPairs(EMPTY)}>
           <Eraser />

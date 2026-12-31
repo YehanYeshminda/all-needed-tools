@@ -462,6 +462,7 @@ pub async fn yaml(body: String) -> Response {
                 let at = e.location();
                 // serde_yaml's guard against anchors that multiply ("billion laughs"), in words.
                 let msg = match e.to_string() {
+                    m if m.contains("cannot start any token") && at.as_ref().and_then(|l| body.lines().nth(l.line().saturating_sub(1))).is_some_and(|l| l.trim_start_matches(' ').starts_with('\t')) => "YAML can't be indented with tabs. Use spaces.".to_string(),
                     m if m.contains("repetition limit") => "This YAML repeats its anchors (*name) too many times to write out.".to_string(),
                     m => m,
                 };

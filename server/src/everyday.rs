@@ -134,10 +134,24 @@ pub async fn loan(Json(r): Json<LoanRequest>) -> Response {
     Json(json!({ "payment": payment, "monthly": payment + extra, "interest": interest, "total": amount + interest, "months": months, "saved_months": n - months, "years": rows })).into_response()
 }
 
-/// "1,234.5", "1234,5" and "1 234.5" are all 1234.5.
+/// A number however it's grouped: "1,234.5", "1.234,5", "1 234.5", "1234,5" and "1,234,567" all read as they look. A lone
+/// comma before exactly three digits groups thousands ("250,000"), unless the number starts with 0 ("0,125").
 fn number(text: &str) -> Option<f64> {
-    let t: String = text.chars().filter(|c| !c.is_whitespace() && *c != '_').collect();
-    let t = if t.contains('.') { t.replace(',', "") } else { t.replace(',', ".") };
+    let t: String = text.chars().filter(|c| !c.is_whitespace() && !matches!(c, '_' | '\'' | '’')).collect();
+    let grouped = |sep: char| {
+        let mut parts = t.trim_start_matches(['-', '+']).split(sep);
+        let first = parts.next().unwrap_or("");
+        (1..=3).contains(&first.len()) && !first.starts_with('0') && parts.all(|p| p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let t = match (t.rfind(','), t.rfind('.')) {
+        // Both: the last one is the decimal point.
+        (Some(comma), Some(dot)) if comma > dot => t.replace('.', "").replace(',', "."),
+        (Some(_), Some(_)) => t.replace(',', ""),
+        (Some(_), None) if grouped(',') => t.replace(',', ""),
+        (Some(_), None) => t.replace(',', "."),
+        (None, Some(_)) if t.matches('.').count() > 1 && grouped('.') => t.replace('.', ""),
+        _ => t,
+    };
     t.parse().ok().filter(|v: &f64| v.is_finite())
 }
 
@@ -360,7 +374,10 @@ mod tests {
         assert!((v["units"][2]["value"].as_f64().unwrap() - 373.15).abs() < 1e-9);
         assert_eq!(v["kinds"].as_array().unwrap().len(), 8);
         assert_eq!(number("1,234.5"), Some(1234.5));
-        assert_eq!(number("2,5"), Some(2.5));
+        for (text, value) in [("2,5", 2.5), ("1,200", 1200.0), ("250,000", 250_000.0), ("-1,234,567", -1_234_567.0), ("1.234,5", 1234.5), ("1.234.567", 1_234_567.0), ("1.234", 1.234), ("0,125", 0.125), ("1234,567", 1234.567), ("1 234 567,8", 1_234_567.8), ("1’234.5", 1234.5)] {
+            assert_eq!(number(text), Some(value), "{text}");
+        }
+        assert_eq!(number("1,2,3"), None);
         assert_eq!(get("length", "m", "abc").await["error"], "Type a number, like 12 or 3.5.");
     }
 

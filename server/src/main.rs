@@ -32,7 +32,11 @@ use axum::{
     routing::{any, delete, get, patch, post, put},
 };
 use serde_json::{Value, json};
-use tower_http::services::{ServeDir, ServeFile};
+use tower::Layer;
+use tower_http::{
+    compression::{CompressionLayer, Predicate, predicate::{NotForContentType, SizeAbove}},
+    services::{ServeDir, ServeFile},
+};
 
 /// Request size limit for the tools that take text: JSON formatter, QR generator, word counter, text compare and the rest.
 const BODY_LIMIT: usize = 5 * 1024 * 1024;
@@ -81,6 +85,9 @@ async fn main() {
     tokio::spawn(supabase::sweep_forever());
     let dist = std::env::var("STATIC_DIR").unwrap_or_else(|_| "../web/dist".into());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
+
+    // The site's own files go out compressed, about a quarter of the size. Fonts and pictures already are.
+    let packs_well = SizeAbove::new(1024).and(NotForContentType::IMAGES).and(NotForContentType::const_new("font/"));
 
     let app = Router::new()
         .route("/api/health", get(health))
@@ -155,7 +162,7 @@ async fn main() {
         .route("/go/{id}", get(links::go))
         .route("/h/{id}", any(hooks::capture).layer(DefaultBodyLimit::max(hooks::MAX_BODY)))
         .route("/h/{id}/{*rest}", any(hooks::capture).layer(DefaultBodyLimit::max(hooks::MAX_BODY)))
-        .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html"))))
+        .fallback_service(CompressionLayer::new().compress_when(packs_well).layer(ServeDir::new(&dist).fallback(ServeFile::new(format!("{dist}/index.html")))))
         .layer(map_response(cache));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();

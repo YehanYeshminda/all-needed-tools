@@ -123,6 +123,7 @@
 @layer components {
   .markdown { line-height: 1.65; overflow-wrap: anywhere; }
   .markdown > * + * { margin-top: 0.9em; }
+  .markdown > * { content-visibility: auto; contain-intrinsic-block-size: auto 3em; } /* a long one's parts are laid out as they come into view */
   .markdown :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.4em; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
   .markdown > :first-child { margin-top: 0; }
   .markdown h1 { font-size: 1.75rem; }

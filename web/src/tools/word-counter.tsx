@@ -5,6 +5,7 @@ import { dropping, Figure, Head, Spec, useFitScreen, workbench } from '@/compone
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { OFFLINE, statusMessage, useLimits } from '@/lib/api'
+import { readText } from '@/lib/files'
 import { TEXT_FILES as ACCEPT } from '@/lib/formats'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -43,7 +44,7 @@ export default function WordCounter() {
   async function open([file]: File[]) {
     if (!file || !accepts(ACCEPT, file)) return toast.error('Open a plain text file, like .txt or .md.')
     if (file.size > max) return toast.error(`That file is ${formatBytes(file.size)}. The limit is ${formatBytes(max)}.`)
-    setText(await file.text())
+    setText(await readText(file))
     setName(file.name)
   }
   useIncomingFiles(open)

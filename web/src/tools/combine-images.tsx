@@ -12,6 +12,7 @@ import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
+import { noteMoving } from '@/lib/files'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -51,6 +52,7 @@ export default function CombineImages() {
 
   const max = limits?.watermark_max_photos ?? Infinity // the server checks again either way
   function add(files: File[]) {
+    noteMoving(files)
     const pictures = files.filter((f) => accepts(ACCEPT, f))
     if (pictures.length < files.length) toast.error('Only JPG, PNG, WebP and GIF pictures can be combined. Other files were skipped.')
     const room = max - items.length

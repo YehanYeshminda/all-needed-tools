@@ -1,14 +1,17 @@
-import { Check, Copy, Eraser, FileUp, LoaderCircle } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Check, Copy, Download, Eraser, FileUp, LoaderCircle } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { ResultText } from '@/components/result-text'
 import { UploadProgress } from '@/components/upload-progress'
+import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ApiError, upload, useLimits } from '@/lib/api'
 import { copyText, showSpot } from '@/lib/feedback'
+import { readText } from '@/lib/files'
 import { JSON_FILES as ACCEPT } from '@/lib/formats'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
@@ -19,6 +22,7 @@ type JsonError = { message: string; line?: number; column?: number }
 
 export default function JsonFormatter() {
   const [input, setInput] = useState('')
+  const [name, setName] = useState('') // of the file that was opened
   const [output, setOutput] = useState('')
   const [indent, setIndent] = useState(() => getSettings().json.indent as string)
   const [error, setError] = useState<JsonError | null>(null)
@@ -39,7 +43,8 @@ export default function JsonFormatter() {
       setError({ message: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.text_bytes)}.` })
       return setAttempt((a) => ({ n: a.n + 1, ok: false }))
     }
-    setInput(await file.text())
+    setInput(await readText(file))
+    setName(file.name)
     setOutput('')
     setError(null)
   }
@@ -99,7 +104,11 @@ export default function JsonFormatter() {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })
-  const lines = output ? output.split('\n').length : 0
+  // Measured only when they change: each of these walks the whole text.
+  const lines = useMemo(() => (output ? output.split('\n').length : 0), [output])
+  const outBytes = useMemo(() => new Blob([output]).size, [output])
+  const inBytes = useMemo(() => new Blob([input]).size, [input])
+  const save = (hand: typeof saveAs) => hand(`${name.replace(/\.[^.]*$/, '') || 'formatted'}.json`, new Blob([output], { type: 'application/json' }))
   const box = 'field-sizing-fixed min-h-0 flex-1 resize-none font-mono text-sm'
 
   return (
@@ -129,7 +138,7 @@ export default function JsonFormatter() {
         </section>
         <section className="relative flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label="Output">{lines > 0 && `${lines.toLocaleString()} ${lines === 1 ? 'line' : 'lines'}`}</Head>
-          <Textarea id="json-output" aria-label="Formatted JSON" readOnly spellCheck={false} placeholder="Formatted JSON appears here" className={cn(box, 'border-border')} value={output} />
+          <ResultText id="json-output" aria-label="Formatted JSON" placeholder="Formatted JSON appears here" className={cn(box, 'border-border')} value={output} />
           {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-12 z-10 rounded-lg border bg-background p-2.5 shadow-md" />}
         </section>
       </div>
@@ -153,7 +162,7 @@ export default function JsonFormatter() {
         </section>
 
         <section className="space-y-3">
-          <Head label="Result">{output && `${formatBytes(new Blob([input]).size)} → ${formatBytes(new Blob([output]).size)}`}</Head>
+          <Head label="Result">{output && `${formatBytes(inBytes)} → ${formatBytes(outBytes)}`}</Head>
           {/* Valid: the line count in the category colour. Invalid: where the mistake is, in red. */}
           {error ? (
             <div data-anim="error">
@@ -169,6 +178,12 @@ export default function JsonFormatter() {
             {copied ? <Check data-anim="copied" className="text-emerald-600 dark:text-emerald-400" /> : <Copy />}
             {copied ? 'Copied' : 'Copy output'}
           </Button>
+          <UseIn disabled={!output} onClick={() => save(passOn)}>
+            <Button variant="outline" className="w-full" disabled={!output} onClick={() => save(saveAs)}>
+              <Download />
+              Download .json
+            </Button>
+          </UseIn>
         </section>
 
         <div className="mt-auto grid grid-cols-2 gap-2">
@@ -187,7 +202,7 @@ export default function JsonFormatter() {
               />
             </label>
           </Button>
-          <Button variant="outline" disabled={!input} onClick={() => (setInput(''), setOutput(''), setError(null))}>
+          <Button variant="outline" disabled={!input} onClick={() => (setInput(''), setName(''), setOutput(''), setError(null))}>
             <Eraser />
             Clear
           </Button>

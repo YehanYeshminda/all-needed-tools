@@ -12,6 +12,7 @@ import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
 import { copyText } from '@/lib/feedback'
+import { readText } from '@/lib/files'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -62,7 +63,7 @@ export default function Base64() {
   function pick(f: File) {
     if (f.size > max) return toast.error(`That file is ${formatBytes(f.size)}. The limit is ${formatBytes(max)}.`)
     if (mode === 'encode') setFile(f)
-    else f.text().then(setText) // a file of Base64 to decode
+    else readText(f).then(setText) // a file of Base64 to decode
   }
   useIncomingFiles(([f]) => f && pick(f))
   const drop = useDropTarget(([f]) => f && pick(f))

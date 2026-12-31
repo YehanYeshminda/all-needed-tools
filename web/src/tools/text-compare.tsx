@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Toggle } from '@/components/ui/toggle'
 import { OFFLINE, statusMessage, useLimits } from '@/lib/api'
+import { readText } from '@/lib/files'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { TEXT_FILES as ACCEPT } from '@/lib/formats'
@@ -62,7 +63,7 @@ export default function TextCompare() {
     const texts = files.filter((f) => accepts(ACCEPT, f))
     if (!texts.length) return toast.error('Open plain text files, like .txt or .md.')
     if (texts.some((f) => f.size > max)) return toast.error(`Files over ${formatBytes(max)} can't be compared.`)
-    const [a, b] = await Promise.all(texts.slice(0, 2).map((f) => f.text()))
+    const [a, b] = await Promise.all(texts.slice(0, 2).map(readText))
     // Two files go one on each side; one goes where it was asked, or to the first empty side.
     if (b !== undefined && !side) setText({ before: a, after: b })
     else setText((t) => ({ ...t, [side ?? (t.before ? 'after' : 'before')]: a }))
@@ -163,7 +164,7 @@ export default function TextCompare() {
                     {row.count.toLocaleString()} unchanged lines
                   </button>
                 ) : (
-                  <div key={`${row.line.old}-${row.line.new}`} className={cn('grid', tint[row.line.kind])} style={{ gridTemplateColumns: `${digits} ${digits} 1.5rem minmax(0,1fr)` }}>
+                  <div key={`${row.line.old}-${row.line.new}`} className={cn('grid [contain-intrinsic-block-size:auto_1.6em] [content-visibility:auto]', tint[row.line.kind])} style={{ gridTemplateColumns: `${digits} ${digits} 1.5rem minmax(0,1fr)` }}>
                     <span className="pr-2 text-right text-muted-foreground tabular-nums select-none">{row.line.old}</span>
                     <span className="pr-2 text-right text-muted-foreground tabular-nums select-none">{row.line.new}</span>
                     <span className="text-center select-none">{sign[row.line.kind]}</span>

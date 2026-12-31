@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAnswer, useLimits } from '@/lib/api'
 import { copyText } from '@/lib/feedback'
+import { readText } from '@/lib/files'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { TEXT_FILES as ACCEPT } from '@/lib/formats'
@@ -55,7 +56,7 @@ export default function MarkdownPreview() {
   async function open([file]: File[]) {
     if (!file || !accepts(ACCEPT, file)) return toast.error('Open a Markdown or text file, like .md or .txt.')
     if (limits && file.size > limits.text_bytes) return toast.error(`That file is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.text_bytes)}.`)
-    setText(await file.text())
+    setText(await readText(file))
     setName(file.name)
   }
   useIncomingFiles(open)

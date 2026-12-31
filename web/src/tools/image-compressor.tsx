@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isAbort, upload, useLimits } from '@/lib/api'
+import { noteMoving } from '@/lib/files'
 import { IMAGES as ACCEPT, WIDTHS } from '@/lib/formats'
 import { gsap, stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
@@ -43,6 +44,7 @@ export default function ImageCompressor() {
   const optsOf = (i: Item) => i.own ?? opts
 
   function add(files: File[]) {
+    noteMoving(files)
     const images = files.filter((f) => accepts(ACCEPT, f))
     if (images.length < files.length) toast.error('Only JPEG, PNG, WebP and GIF images can be compressed. Other files were skipped.')
     const max = limits?.image_bytes ?? Infinity // the server checks again either way

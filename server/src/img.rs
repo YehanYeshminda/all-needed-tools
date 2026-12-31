@@ -12,9 +12,10 @@ use axum::{
 };
 use image::{
     DynamicImage, GenericImageView, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits, Rgb, RgbImage,
-    imageops::{self, FilterType},
+    imageops,
     metadata::Orientation,
 };
+use fast_image_resize::{self as fir, ResizeAlg, ResizeOptions, Resizer};
 use oxipng::{BitDepth, ColorType, RGBA8, RawImage};
 use serde::Deserialize;
 use serde_json::json;
@@ -172,17 +173,48 @@ fn resize(input: &[u8], p: &ResizeParams) -> Result<(Format, Vec<u8>), String> {
         (None, Some(th)) => Some((scaled(w, th, h), th, Fit::Stretch)),
         (Some(tw), Some(th)) => Some((tw, th, p.fit)),
     };
+    let lanczos = fir::FilterType::Lanczos3;
     let img = match target {
         None => img,
         Some((tw, th, _)) if tw > MAX_SIDE || th > MAX_SIDE || tw as u64 * th as u64 * 4 > MAX_DECODED_BYTES => {
             return Err(format!("{tw} × {th} is too big. Keep each side under {} px and the image under 64 megapixels.", MAX_SIDE + 1));
         }
-        Some((tw, th, Fit::Contain)) => img.resize(tw, th, FilterType::Lanczos3),
-        Some((tw, th, Fit::Cover)) => img.resize_to_fill(tw, th, FilterType::Lanczos3),
-        Some((tw, th, Fit::Stretch)) => img.resize_exact(tw, th, FilterType::Lanczos3),
+        Some((tw, th, Fit::Contain)) => fit_within(&img, tw, th, lanczos),
+        Some((tw, th, Fit::Cover)) => scale(&img, tw, th, ResizeOptions::new().resize_alg(ResizeAlg::Convolution(lanczos)).fit_into_destination(None)),
+        Some((tw, th, Fit::Stretch)) => resized(&img, tw, th, lanczos),
     };
     let format = p.format.unwrap_or(default_out);
     Ok((format, encode(&img, format, p.quality)?))
+}
+
+fn scale(img: &DynamicImage, w: u32, h: u32, options: ResizeOptions) -> DynamicImage {
+    let mut out = DynamicImage::new(w.max(1), h.max(1), img.color());
+    match Resizer::new().resize(img, &mut out, &options) {
+        Ok(()) => out,
+        Err(_) => img.resize_exact(w.max(1), h.max(1), imageops::FilterType::Lanczos3), // a pixel type it doesn't take
+    }
+}
+
+/// The image at exactly this size. Uses the processor's vector instructions: many times quicker than the image crate's own.
+pub(crate) fn resized(img: &DynamicImage, w: u32, h: u32, filter: fir::FilterType) -> DynamicImage {
+    scale(img, w, h, ResizeOptions::new().resize_alg(ResizeAlg::Convolution(filter)))
+}
+
+/// The image as big as fits in this box, up or down, keeping its shape.
+pub(crate) fn fit_within(img: &DynamicImage, w: u32, h: u32, filter: fir::FilterType) -> DynamicImage {
+    let ratio = (w as f64 / img.width() as f64).min(h as f64 / img.height() as f64);
+    let side = |v: u32| ((v as f64 * ratio).round() as u32).max(1);
+    resized(img, side(img.width()), side(img.height()), filter)
+}
+
+/// How many jobs that each hold `bytes` to run at once: as many as fit in about 1 GB, one a core at most.
+pub(crate) fn at_once(bytes: f64) -> usize {
+    ((1e9 / bytes.max(1.0)) as usize).clamp(1, crate::pdf::cores())
+}
+
+/// A picture's stored size, from its header alone.
+pub(crate) fn dimensions(input: &[u8]) -> Option<(u32, u32)> {
+    ImageReader::new(Cursor::new(input)).with_guessed_format().ok()?.into_dimensions().ok()
 }
 
 /// The image upright, its file type, and the format to write when none is asked for (GIF becomes PNG).
@@ -221,7 +253,7 @@ fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
     let (in_format, default_out, mut img) = decode(input)?;
     let resized = match p.max_width {
         Some(w) if w > 0 && w < img.width() => {
-            img = img.resize(w, u32::MAX, FilterType::Lanczos3);
+            img = fit_within(&img, w, u32::MAX, fir::FilterType::Lanczos3);
             true
         }
         _ => false,
@@ -249,8 +281,8 @@ fn decode_err(e: ImageError) -> String {
     }
 }
 
-/// mozjpeg with its default max-compression profile (progressive + trellis quantization).
-/// Like `encode`, but JPEGs skip mozjpeg's slow search for the smallest file: a little bigger, many times quicker.
+/// Like `encode`, but JPEGs skip mozjpeg's slow search for the smallest file. Measured on a 12-megapixel photo: 0.2 s instead
+/// of 2.2 s, looks the same, about a fifth bigger. For tools that redraw the picture as you work, not the compressor.
 pub(crate) fn encode_quick(img: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, String> {
     match format {
         Format::Jpeg => encode_jpeg(img, quality.clamp(1, 100) as f32, true),
@@ -258,6 +290,7 @@ pub(crate) fn encode_quick(img: &DynamicImage, format: Format, quality: u8) -> R
     }
 }
 
+/// mozjpeg with its default max-compression profile (progressive + trellis quantization), unless `quick`.
 fn encode_jpeg(img: &DynamicImage, quality: f32, quick: bool) -> Result<Vec<u8>, String> {
     // Grey pictures (scans, mostly) are written as grey: one channel instead of three.
     let (space, pixels) = if img.color().has_color() {
@@ -269,6 +302,7 @@ fn encode_jpeg(img: &DynamicImage, quality: f32, quick: bool) -> Result<Vec<u8>,
     let mut c = mozjpeg::Compress::new(space);
     if quick {
         c.set_fastest_defaults();
+        c.set_optimize_coding(true); // 4% smaller for next to no time
     }
     c.set_size(img.width() as usize, img.height() as usize);
     c.set_quality(quality);

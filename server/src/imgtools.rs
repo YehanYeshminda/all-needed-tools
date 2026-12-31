@@ -2,6 +2,7 @@
 //! pictures, and finding an image's main colours.
 
 use std::{
+    collections::HashSet,
     io::{Cursor, Write},
     sync::{Arc, LazyLock},
 };
@@ -13,6 +14,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use fast_image_resize as fir;
 use hayro::{PixmapSettings, RenderCache, RenderSettings, hayro_interpret::InterpreterSettings, hayro_syntax::Pdf, vello_cpu::color::palette::css::TRANSPARENT};
 use image::{
     DynamicImage, ExtendedColorType, GenericImageView, ImageEncoder, Rgba, RgbaImage,
@@ -20,9 +22,10 @@ use image::{
         ico::{IcoEncoder, IcoFrame},
         png::PngEncoder,
     },
-    imageops::{self, FilterType},
+    imageops,
 };
 use lopdf::{Document, Stream, dictionary};
+use rayon::prelude::*;
 use resvg::{
     tiny_skia::{Color, Pixmap, Transform},
     usvg::{FontdbResolver, ImageHrefResolver, Options, Resolvers, Tree},
@@ -49,7 +52,12 @@ fn json_response(result: Result<Value, Response>) -> Response {
 
 fn zip_of(files: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>, String> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut used = HashSet::new();
     for (name, bytes) in files {
+        // Files can share a name (every pasted screenshot is image.png), which a ZIP can't hold: the later ones get a number.
+        let name = name.replace(['/', '\\', ':'], "-");
+        let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, ""));
+        let name = std::iter::once(name.clone()).chain((2..).map(|n| format!("{stem} ({n}).{ext}"))).find(|n| used.insert(n.to_lowercase())).unwrap_or_default();
         // Pictures are already compressed: stored as they are. The rest (a manifest) is tiny either way.
         zip.start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Stored)).map_err(|e| e.to_string())?;
         zip.write_all(&bytes).map_err(|e| e.to_string())?;
@@ -77,7 +85,7 @@ fn read_codes(bytes: &[u8]) -> Result<Value, String> {
     let mut codes = Vec::new();
     for side in [2000, u32::MAX] {
         let scale = (side as f32 / w.max(h) as f32).min(1.0);
-        let gray = if scale < 1.0 { img.resize(side, side, FilterType::Triangle).to_luma8() } else { img.to_luma8() };
+        let gray = if scale < 1.0 { img::fit_within(&img, side, side, fir::FilterType::Bilinear).to_luma8() } else { img.to_luma8() };
         for grid in rqrr::PreparedImage::prepare(gray).detect_grids() {
             if let Ok((_, text)) = grid.decode() {
                 let corners: Vec<[f32; 2]> = grid.bounds.iter().map(|p| [p.x as f32 / scale, p.y as f32 / scale]).collect();
@@ -111,7 +119,7 @@ pub async fn palette(Query(p): Query<PaletteParams>, body: Bytes) -> Response {
 fn main_colors(bytes: &[u8], count: usize) -> Result<Value, String> {
     let (_, _, img) = img::decode(bytes)?;
     // A small copy holds the same colours in the same amounts.
-    let pixels: Vec<[f32; 3]> = img.thumbnail(160, 160).to_rgba8().pixels().filter(|p| p[3] > 127).map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
+    let pixels: Vec<[f32; 3]> = img::fit_within(&img, 160, 160, fir::FilterType::Box).to_rgba8().pixels().filter(|p| p[3] > 127).map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
     if pixels.is_empty() {
         return Err("This image is see-through all over: it has no colours to pick.".into());
     }
@@ -228,7 +236,7 @@ fn hex(s: &str) -> Option<Rgba<u8>> {
 /// The logo centred in a square, on the background, cut to the shape with smooth edges.
 fn icon(logo: &DynamicImage, side: u32, padding: f32, background: Option<Rgba<u8>>, shape: Shape) -> RgbaImage {
     let inner = (side as f32 * (1.0 - 2.0 * padding.clamp(0.0, 0.3))).round().max(1.0) as u32;
-    let logo = logo.resize(inner, inner, FilterType::Lanczos3).to_rgba8();
+    let logo = img::fit_within(logo, inner, inner, fir::FilterType::Lanczos3).to_rgba8();
     let mut canvas = RgbaImage::from_pixel(side, side, background.unwrap_or(Rgba([0, 0, 0, 0])));
     imageops::overlay(&mut canvas, &logo, ((side - logo.width()) / 2) as i64, ((side - logo.height()) / 2) as i64);
     let radius = match shape {
@@ -315,9 +323,12 @@ pub async fn watermark(Query(p): Query<WatermarkParams>, mut form: Multipart) ->
     }
     let job = move || {
         let logo = logo.map(|b| img::decode(&b).map(|(_, _, l)| l).map_err(|e| format!("The logo: {e}"))).transpose()?;
+        // Each photo is held as itself, a copy to draw on and the mark, 11 bytes a pixel: as many at once as fit.
+        let biggest = photos.iter().filter_map(|(_, b)| img::dimensions(b)).map(|(w, h)| w as f64 * h as f64).fold(1.0, f64::max);
+        let marked = photos.chunks(img::at_once(biggest * 11.0)).flat_map(|some| some.par_iter().map(|(name, bytes)| mark(bytes, logo.as_ref(), &p).map_err(|e| format!("{name}: {e}"))).collect::<Vec<_>>());
         let mut done = Vec::new();
-        for (name, bytes) in &photos {
-            let (format, out) = mark(bytes, logo.as_ref(), &p).map_err(|e| format!("{name}: {e}"))?;
+        for ((name, _), result) in photos.iter().zip(marked) {
+            let (format, out) = result?;
             let ext = match format {
                 img::Format::Jpeg => "jpg",
                 img::Format::Png => "png",
@@ -447,7 +458,7 @@ fn text_layer(text: &[u8], w: u32, h: u32, p: &WatermarkParams) -> Result<RgbaIm
 /// The logo on a see-through layer the photo's size: once, or in rows across it.
 fn logo_layer(logo: &DynamicImage, w: u32, h: u32, p: &WatermarkParams) -> RgbaImage {
     let mw = (w as f32 * p.size.clamp(0.02, 1.0)).round().max(1.0) as u32;
-    let mark = logo.resize(mw, (h as f32 * 0.9) as u32, FilterType::Lanczos3).to_rgba8();
+    let mark = img::fit_within(logo, mw, (h as f32 * 0.9) as u32, fir::FilterType::Lanczos3).to_rgba8();
     let (mw, mh) = (mark.width() as f32, mark.height() as f32);
     let mut layer = RgbaImage::new(w, h);
     let spots: Vec<(f32, f32)> = if p.place == "tile" {
@@ -515,10 +526,7 @@ pub async fn combine(Query(p): Query<CombineParams>, form: Multipart) -> Respons
 }
 
 fn combined(files: &[(String, Bytes)], p: &CombineParams) -> Result<(img::Format, Vec<u8>), String> {
-    let mut decoded = Vec::new();
-    for (name, bytes) in files {
-        decoded.push(img::decode(bytes).map_err(|e| format!("{name}: {e}"))?);
-    }
+    let decoded: Vec<_> = files.par_iter().map(|(name, bytes)| img::decode(bytes).map_err(|e| format!("{name}: {e}"))).collect::<Result<_, _>>()?;
     let format = p.format.unwrap_or(decoded[0].1);
     let pics: Vec<DynamicImage> = decoded.into_iter().map(|(_, _, i)| i).collect();
     let cols = match p.layout {
@@ -545,20 +553,22 @@ fn combined(files: &[(String, Bytes)], p: &CombineParams) -> Result<(img::Format
     let scale = (MAX_COMBINED_PIXELS / (width * height)).sqrt().min(16383.0 / width.max(height)).min(1.0);
     let px = |v: f64| (v * scale).round().max(1.0) as u32;
     let mut canvas = RgbaImage::from_pixel(px(width), px(height), hex(&p.background).unwrap_or(Rgba([0, 0, 0, 0])));
+    let fitted: Vec<RgbaImage> = pics
+        .into_par_iter()
+        .zip(&sizes)
+        .map(|(pic, &(w, h))| if (px(w), px(h)) == pic.dimensions() { pic.to_rgba8() } else { img::resized(&pic, px(w), px(h), fir::FilterType::Lanczos3).to_rgba8() })
+        .collect();
     let mut y = gap;
     for (r, (row, row_h)) in rows.iter().zip(&heights).enumerate() {
         let mut x = gap;
         for (c, &(w, h)) in row.iter().enumerate() {
-            let pic = &pics[r * cols + c];
-            let (pw, ph) = (px(w), px(h));
-            let fitted = if (pw, ph) == pic.dimensions() { pic.to_rgba8() } else { imageops::resize(pic, pw, ph, FilterType::Lanczos3) };
             // Shorter pictures in a grid row sit in the middle of it.
-            imageops::overlay(&mut canvas, &fitted, px(x) as i64, px(y + (row_h - h) / 2.0) as i64);
+            imageops::overlay(&mut canvas, &fitted[r * cols + c], px(x) as i64, px(y + (row_h - h) / 2.0) as i64);
             x += w + gap;
         }
         y += row_h + gap;
     }
-    Ok((format, img::encode(&DynamicImage::ImageRgba8(canvas), format, 90)?))
+    Ok((format, img::encode_quick(&DynamicImage::ImageRgba8(canvas), format, 90)?))
 }
 
 // ---- Hide parts of a picture ----
@@ -617,8 +627,8 @@ fn hidden(input: &[u8], p: &BlurParams) -> Result<(img::Format, Vec<u8>), String
         let part = imageops::crop_imm(&canvas, x, y, bw, bh).to_image();
         let done = match p.style {
             Hide::Pixelate => {
-                let small = imageops::resize(&part, (bw as f32 / cell).ceil() as u32, (bh as f32 / cell).ceil() as u32, FilterType::Triangle);
-                imageops::resize(&small, bw, bh, FilterType::Nearest)
+                let small = imageops::resize(&part, (bw as f32 / cell).ceil() as u32, (bh as f32 / cell).ceil() as u32, imageops::FilterType::Triangle);
+                imageops::resize(&small, bw, bh, imageops::FilterType::Nearest)
             }
             Hide::Blur => imageops::fast_blur(&part, cell),
             Hide::Black => RgbaImage::from_pixel(bw, bh, Rgba([0, 0, 0, 255])),
@@ -626,7 +636,7 @@ fn hidden(input: &[u8], p: &BlurParams) -> Result<(img::Format, Vec<u8>), String
         imageops::replace(&mut canvas, &done, x as i64, y as i64);
     }
     let out = if img.color().has_alpha() { DynamicImage::ImageRgba8(canvas) } else { DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(canvas).to_rgb8()) };
-    Ok((format, img::encode(&out, format, 92)?))
+    Ok((format, img::encode_quick(&out, format, 92)?))
 }
 
 // ---- SVG to a picture ----
@@ -675,6 +685,13 @@ fn rasterize(bytes: &[u8], p: &SvgParams) -> Result<(img::Format, Vec<u8>), Stri
 mod tests {
     use super::*;
     use image::ImageFormat;
+
+    #[test]
+    fn a_zip_takes_files_with_the_same_name() {
+        let zip = zip_of(["image.png", "Image.png", "a/b.png", "image.png"].map(|n| (n.to_string(), vec![1])).to_vec()).unwrap();
+        let names: Vec<String> = zip::ZipArchive::new(Cursor::new(zip)).unwrap().file_names().map(|n| n.unwrap().into_owned()).collect();
+        assert_eq!(names, ["image.png", "Image (2).png", "a-b.png", "image (3).png"]);
+    }
 
     fn encoded(img: &DynamicImage, format: ImageFormat) -> Vec<u8> {
         let mut out = Vec::new();

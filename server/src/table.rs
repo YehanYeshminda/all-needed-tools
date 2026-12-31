@@ -99,7 +99,12 @@ fn read(bytes: &[u8], sheet: usize) -> Result<Table, String> {
             // Excel's "Unicode text" export.
             String::from_utf16_lossy(&utf16.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect::<Vec<_>>())
         } else {
-            String::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes).to_vec()).map_err(|_| "This isn't CSV, JSON or an Excel file, or its text isn't UTF-8.")?
+            match String::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes).to_vec()) {
+                Ok(text) => text,
+                // Excel's plain "CSV" on Windows, where é is one byte. Anything with a zero byte isn't text at all.
+                Err(_) if !bytes.contains(&0) => encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned(),
+                Err(_) => return Err("This isn't CSV, JSON or an Excel file.".into()),
+            }
         };
         let trimmed = text.trim_start();
         if trimmed.starts_with('[') || trimmed.starts_with('{') { from_json(trimmed)? } else { from_csv(&text)? }

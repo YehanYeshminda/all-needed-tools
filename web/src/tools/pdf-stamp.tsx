@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, Plus, RotateCcw } from 'lucide-rea
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { dropping, Head, useFitScreen, workbench } from '@/components/editorial'
-import { PageStrip, parsePages, PdfStart, useOpenPdf } from '@/components/pdf-pages'
+import { PageStrip, parsePages, PdfStart, useOpenPdf, usePagePicture } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -55,6 +55,7 @@ export default function PdfStamp() {
   useFitScreen(root, !!doc)
   const wmWidth = useMemo(() => textWidth(watermark.trim()), [watermark])
 
+  const picture = usePagePicture(doc, Math.min(shown, (doc?.pages.length ?? 1) - 1))
   if (!doc) return <PdfStart reading={reading} error={error} hint="Then choose where the numbers go, and any watermark." onFiles={open} />
 
   const count = doc.pages.length
@@ -115,7 +116,7 @@ export default function PdfStamp() {
           <PageStrip doc={doc} page={page} onPick={setShown} />
           <div className="flex min-w-0 flex-1 items-center justify-center">
             <svg viewBox={`0 0 ${w} ${h}`} className="max-h-full max-w-full bg-white shadow-md" style={{ aspectRatio: `${w} / ${h}`, height: '100%' }} role="img" aria-label={`Preview of page ${page + 1}`}>
-              {doc.thumbs[page] && <image href={doc.thumbs[page]!} width={w} height={h} preserveAspectRatio="none" />}
+              {picture && <image href={picture} width={w} height={h} preserveAspectRatio="none" />}
               {text && (
                 <text x={w / 2} y={h / 2} textAnchor="middle" dominantBaseline="central" fontFamily="Helvetica, Arial, sans-serif" fontSize={wmSize} fill={color} opacity={opacity / 100} transform={`rotate(${-angle} ${w / 2} ${h / 2})`}>
                   {text}

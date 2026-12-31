@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, Eraser, ImageUp, Plus, RotateCcw }
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { dropping, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
-import { PageStrip, PdfStart, useOpenPdf } from '@/components/pdf-pages'
+import { PageStrip, PdfStart, useOpenPdf, usePagePicture } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,6 @@ export default function SignPdf() {
   const limits = useLimits()
   const { doc, setDoc, reading, error, open } = useOpenPdf('signed')
   const [shown, setShown] = useState(0) // the page in view, from 0
-  const [sharp, setSharp] = useState<{ file: File; page: number; url: string } | null>(null) // that page drawn large enough to read
   const [mode, setMode] = useState<Mode>('draw')
   const [ink, setInk] = useState<keyof typeof INKS>('#111111')
   const [drawn, setDrawn] = useState(false)
@@ -43,19 +42,10 @@ export default function SignPdf() {
   const drop = useDropTarget(open)
   useFitScreen(root, !!doc)
   useEffect(() => () => { if (sig) URL.revokeObjectURL(sig.url) }, [sig])
-  useEffect(() => () => { if (sharp) URL.revokeObjectURL(sharp.url) }, [sharp])
 
   const count = doc?.pages.length ?? 0
   const page = Math.min(shown, Math.max(count - 1, 0))
-  // The page in view, drawn sharp enough to see where the signature goes; the small picture shows until it's here.
-  useEffect(() => {
-    if (!doc) return
-    const ctrl = new AbortController()
-    upload(`/api/pdf/images?${new URLSearchParams({ pages: String(page + 1), format: 'webp', dpi: '110', quality: '80' })}`, doc.file, { signal: ctrl.signal })
-      .then((blob) => setSharp({ file: doc.file, page, url: URL.createObjectURL(blob) }))
-      .catch(() => {}) // the small picture stays
-    return () => ctrl.abort()
-  }, [doc, page])
+  const picture = usePagePicture(doc, page)
 
   // The pad draws at the screen's sharpness.
   useEffect(() => {
@@ -134,8 +124,6 @@ export default function SignPdf() {
   const h = sig ? (spot.w * sig.ratio * pw) / ph : 0 // the signature's height, as a share of the page's
   const where = { x: clamp(spot.x, 0, 1 - spot.w), y: clamp(spot.y, 0, 1 - h) }
   const busy = sent !== null
-  // Only this PDF's page: another PDF opened since keeps its small picture until its own is drawn.
-  const picture = sharp?.file === doc.file && sharp.page === page ? sharp.url : doc.thumbs[page]
 
   // Dragging the signature moves it; its corner sizes it. Both stay on the page.
   function grab(how: 'move' | 'size', e: PointerEvent) {

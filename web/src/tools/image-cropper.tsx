@@ -11,6 +11,7 @@ import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { upload, useLimits } from '@/lib/api'
+import { noteMoving } from '@/lib/files'
 import { stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
@@ -78,6 +79,7 @@ export default function ImageCropper() {
   const { contextSafe } = useGSAP({ scope: root })
 
   async function open(files: File[]) {
+    noteMoving(files)
     const file = files.find((f) => accepts(ACCEPT, f))
     if (!file) return toast.error('Choose a JPEG, PNG, WebP or GIF image.')
     if (limits && file.size > limits.image_bytes) return toast.error(`That file is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.image_bytes)}.`)

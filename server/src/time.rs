@@ -76,14 +76,19 @@ fn read(text: &str, zone: Tz) -> Option<(DateTime<Utc>, String)> {
     if let Ok(at) = DateTime::parse_from_rfc2822(text) {
         return Some((at.to_utc(), "RFC 2822 date and time".into()));
     }
-    // No offset given: it's a time on the clock in `zone`.
-    const FORMATS: [&str; 6] = ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d %H:%M"];
-    let naive = FORMATS.iter().find_map(|f| NaiveDateTime::parse_from_str(text, f).ok()).or_else(|| {
-        ["%Y-%m-%d", "%Y/%m/%d", "%d %B %Y", "%B %d, %Y", "%d %b %Y", "%b %d, %Y"].iter().find_map(|f| NaiveDate::parse_from_str(text, f).ok()).and_then(|d| d.and_hms_opt(0, 0, 0))
+    // No offset given: it's a time on the clock in `zone`. Commas don't matter: "Dec 31, 2026, 14:30".
+    let plain = text.replace(',', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    // 31/12/2026 and 12/31/2026 can only be read one way; 5/6/2026 is taken as 5 June, and the answer says so.
+    const DATES: [(&str, &str); 10] = [("%Y-%m-%d", ""), ("%Y/%m/%d", ""), ("%d/%m/%Y", "day/month/year"), ("%m/%d/%Y", "month/day/year"), ("%d-%m-%Y", "day-month-year"), ("%d.%m.%Y", "day.month.year"), ("%d %B %Y", ""), ("%d %b %Y", ""), ("%B %d %Y", ""), ("%b %d %Y", "")];
+    const TIMES: [&str; 8] = [" %H:%M:%S%.f", " %H:%M", "T%H:%M:%S%.f", "T%H:%M", " %I:%M:%S %p", " %I:%M %p", " %I:%M:%S%p", " %I:%M%p"];
+    let (naive, order) = DATES.iter().find_map(|(date, order)| {
+        let timed = TIMES.iter().find_map(|time| NaiveDateTime::parse_from_str(&plain, &format!("{date}{time}")).ok());
+        let at = timed.or_else(|| NaiveDate::parse_from_str(&plain, date).ok()?.and_hms_opt(0, 0, 0))?;
+        (at.year() > 999).then_some((at, order)) // "31/12/26" isn't the year 26
     })?;
     // A clock time skipped by a daylight-saving change reads as the hour after it.
     let at = zone.from_local_datetime(&naive).earliest().or_else(|| zone.from_local_datetime(&(naive + chrono::Duration::hours(1))).earliest())?;
-    Some((at.to_utc(), format!("Date and time in {}", zone.name())))
+    Some((at.to_utc(), format!("{} in {}", if order.is_empty() { "Date and time" } else { order }, zone.name())))
 }
 
 /// "in 3 days", "2 hours ago", "now".
@@ -123,6 +128,11 @@ mod tests {
         assert_eq!(at("2025-12-08 18:50", "Asia/Colombo"), (ms, "Date and time in Asia/Colombo".into()));
         assert_eq!(at("2025-12-08T08:20", "America/New_York").0, ms);
         assert_eq!(at("8 December 2025", "UTC").0, ms - 48_000_000);
+        assert_eq!(at("08/12/2025 18:50", "Asia/Colombo"), (ms, "day/month/year in Asia/Colombo".into()));
+        for text in ["12/25/2025 1:20 PM", "25/12/2025 13:20", "25.12.2025 13:20", "Dec 25, 2025, 1:20pm", "25 Dec 2025 13:20:00", "2025/12/25 13:20"] {
+            assert_eq!(at(text, "UTC").0, ms + 17 * 86_400_000, "{text}");
+        }
+        assert!(read("31/12/26", Tz::UTC).is_none());
         // 02:30 doesn't exist in New York on 2026-03-08: the clocks jump to 03:00.
         assert!(read("2026-03-08 02:30", "America/New_York".parse().unwrap()).is_some());
         assert!(read("next tuesday", Tz::UTC).is_none());
