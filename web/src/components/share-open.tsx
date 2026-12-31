@@ -40,10 +40,10 @@ export function ShareOpen({ id }: { id: string }) {
   if (error)
     return (
       <div className="max-w-xl space-y-4">
-        <p role="alert" className="border-2 border-destructive px-3 py-2 text-sm text-destructive">
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
-        <Link href="/send-files" className="font-semibold underline decoration-2 underline-offset-4">
+        <Link href="/send-files" className="font-semibold underline underline-offset-4">
           Send something yourself
         </Link>
       </div>
@@ -52,11 +52,11 @@ export function ShareOpen({ id }: { id: string }) {
 
   const isSecret = info.kind === 'secret'
   return (
-    <div data-cat="Share" className="max-w-xl space-y-4">
+    <div className="max-w-xl space-y-4">
       <Head label={isSecret ? 'A secret for you' : 'A file for you'}>{!isSecret && formatBytes(info.size)}</Head>
       {secret !== null ? (
         <>
-          <pre className="max-h-[50svh] overflow-auto border-2 border-foreground p-3 font-mono text-sm break-all whitespace-pre-wrap">{secret}</pre>
+          <pre className="max-h-[50svh] overflow-auto rounded-lg border p-3 font-mono text-sm break-all whitespace-pre-wrap">{secret}</pre>
           <Button
             onClick={() =>
               copyText(secret).then(() => {
@@ -68,7 +68,7 @@ export function ShareOpen({ id }: { id: string }) {
             {copied ? <Check /> : <Copy />}
             {copied ? 'Copied' : 'Copy'}
           </Button>
-          <p className="bg-(--cat) px-3 py-2 text-sm text-(--cat-fg)">It's been deleted from our server. Copy it now: this page is the only place it's left.</p>
+          <p className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">It's been deleted from our server. Copy it now: this page is the only place it's left.</p>
         </>
       ) : (
         <>

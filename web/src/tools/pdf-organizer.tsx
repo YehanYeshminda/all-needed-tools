@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Download, Plus, RotateCcw, RotateCcwSquare, RotateCwSquare, Undo2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { type Doc, Page, pageGrid, PdfStart, useOpenPdf } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
@@ -84,9 +84,9 @@ export default function PdfOrganizer() {
 
   return (
     // Exactly a screen tall on wide screens: the pages on the left (scrolling on their own), the changes on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`Pages · ${pad(items.length)}`}>Drag to reorder · numbers are the original pages</Head>
+        <Head label={`Pages · ${items.length}`}>Drag to reorder · numbers are the original pages</Head>
         {reading && <UploadProgress sent={reading.sent} working="Drawing the pages…" />}
         <ol ref={list} className={pageGrid}>
           {items.map((it, i) => (
@@ -109,7 +109,7 @@ export default function PdfOrganizer() {
                 setDragIndex(null)
                 setOverIndex(null)
               }}
-              className={cn('cursor-grab transition-[opacity,box-shadow] active:cursor-grabbing', dragIndex === i && 'opacity-40', overIndex === i && dragIndex !== null && dragIndex !== i && (dragIndex < i ? 'shadow-[6px_0_0_var(--cat)]' : 'shadow-[-6px_0_0_var(--cat)]'))}
+              className={cn('cursor-grab transition-[opacity,box-shadow] active:cursor-grabbing', dragIndex === i && 'opacity-40', overIndex === i && dragIndex !== null && dragIndex !== i && (dragIndex < i ? 'shadow-[4px_0_0_var(--ring)]' : 'shadow-[-4px_0_0_var(--ring)]'))}
             >
               <Page n={it.n} size={doc.pages[it.n - 1]} thumb={doc.thumbs[it.n - 1]} fill={it.removed ? 'off' : 'none'} turn={it.turn} note={it.removed ? 'Removed' : norm(it.turn) ? `Turned ${norm(it.turn)}°` : undefined} />
               <div className="mt-1 flex justify-center">
@@ -134,7 +134,7 @@ export default function PdfOrganizer() {
       <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="New PDF">{changed && `${removed} removed · ${turnedCount} turned`}</Head>
-          <Figure on={kept.length > 0} value={pad(kept.length)} label={kept.length ? `${kept.length === 1 ? 'Page' : 'Pages'} in the new PDF` : 'Put a page back to save'} />
+          <Figure on={kept.length > 0} value={kept.length} label={kept.length ? `${kept.length === 1 ? 'Page' : 'Pages'} in the new PDF` : 'Put a page back to save'} />
           <UseIn disabled={busy || !kept.length || !changed} onClick={() => run(passOn)}>
             <Button data-anim="download" className="w-full" disabled={busy || !kept.length || !changed} onClick={() => run(saveAs)}>
               <Download />

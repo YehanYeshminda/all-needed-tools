@@ -1,6 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
-import { display, Head, workbench } from '@/components/editorial'
+import { Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAnswer } from '@/lib/api'
@@ -37,7 +37,7 @@ export default function UnitConverter() {
     <div className={workbench}>
       <section className="flex min-h-0 flex-col gap-3">
         <Head label="Amount">{from?.name}</Head>
-        <Input aria-label={`Amount in ${from?.name ?? 'the chosen unit'}`} inputMode="decimal" spellCheck={false} className={cn(display, 'h-16 text-3xl tracking-[-0.02em] md:text-4xl')} value={value} onChange={(e) => setValue(e.target.value)} />
+        <Input aria-label={`Amount in ${from?.name ?? 'the chosen unit'}`} inputMode="decimal" spellCheck={false} className={"h-12 text-xl md:text-xl"} value={value} onChange={(e) => setValue(e.target.value)} />
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -49,10 +49,10 @@ export default function UnitConverter() {
           {units.map((u) => {
             const text = show(u.value)
             return (
-              <li key={u.id} className={cn('flex items-center gap-2', u.id === unit && 'bg-(--cat) text-(--cat-fg)')}>
+              <li key={u.id} className={cn('flex items-center gap-2 rounded-md', u.id === unit && 'bg-accent text-accent-foreground')}>
                 <button type="button" aria-pressed={u.id === unit} className="flex min-w-0 flex-1 items-baseline justify-between gap-4 px-3 py-2 text-left" onClick={() => (setUnit(u.id), setValue(String(Number(u.value.toPrecision(12)))))}>
                   <span className="text-sm">{u.name}</span>
-                  <span className="truncate font-mono text-lg tabular-nums">{text}</span>
+                  <span className="truncate text-base font-semibold tabular-nums">{text}</span>
                 </button>
                 <Button variant="ghost" size="icon-xs" className="mr-2" aria-label={`Copy ${u.name}`} onClick={() => copy(text)}>
                   {copied === text ? <Check /> : <Copy />}
@@ -73,7 +73,7 @@ export default function UnitConverter() {
                 type="button"
                 aria-pressed={kind === k.id}
                 onClick={() => (setKind(k.id), setUnit(START[k.id] ?? ''), setValue('1'))}
-                className={cn('border-2 px-2.5 py-2 text-left text-sm', kind === k.id ? 'border-foreground bg-(--cat) font-semibold text-(--cat-fg)' : 'border-foreground/15 hover:border-foreground')}
+                className={cn('rounded-md border px-2.5 py-2 text-left text-sm', kind === k.id ? 'border-ring bg-accent font-semibold text-accent-foreground' : 'bg-background hover:border-input')}
               >
                 {k.name}
               </button>

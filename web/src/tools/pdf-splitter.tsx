@@ -1,7 +1,7 @@
 import { Download, Plus, RotateCcw } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { compact, Page, pageGrid, parsePages, PdfStart, range, useOpenPdf, usePicked } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
@@ -91,11 +91,11 @@ export default function PdfSplitter() {
       {...drop.props}
       className={cn(
         workbench,
-        drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
+        drop.over && dropping,
       )}
     >
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`Pages · ${pad(count)}`}>
+        <Head label={`Pages · ${count}`}>
           <span className="min-w-0 truncate" title={doc.file.name}>
             {doc.file.name}
           </span>
@@ -113,7 +113,7 @@ export default function PdfSplitter() {
                   thumb={doc.thumbs[i]}
                   // Extracting: picked pages fill with the category colour. Splitting: files alternate colour and ink.
                   fill={file === undefined ? 'none' : mode === 'extract' || file % 2 === 0 ? 'cat' : 'ink'}
-                  note={mode === 'split' && file !== undefined && files[file][0] === n ? `File ${pad(file + 1)}` : undefined}
+                  note={mode === 'split' && file !== undefined && files[file][0] === n ? `File ${file + 1}` : undefined}
                   onClick={mode === 'extract' ? (shift) => toggle(n, shift, count) : undefined}
                 />
               </li>
@@ -175,7 +175,7 @@ export default function PdfSplitter() {
           <Head label="Result">
             {fileOf.size} of {count} pages
           </Head>
-          <Figure on={!!figure} value={figure ? pad(figure) : '—'} label={figure ? figureLabel : mode === 'extract' ? 'Pick some pages' : 'Set how to split'} />
+          <Figure on={!!figure} value={figure ? figure : '—'} label={figure ? figureLabel : mode === 'extract' ? 'Pick some pages' : 'Set how to split'} />
           <UseIn disabled={busy || !figure} onClick={() => run(passOn)}>
             <Button data-anim="download" className="w-full" disabled={busy || !figure} onClick={() => run(saveAs)}>
               <Download />

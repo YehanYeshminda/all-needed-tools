@@ -2,7 +2,7 @@ import { Download, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
@@ -89,7 +89,7 @@ export default function SvgToPng() {
 
   return (
     // Exactly a screen tall on wide screens: the picture on the left, its size and format on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="@container flex min-h-0 flex-col gap-3">
         <Head label="Picture">
           <span className="min-w-0 truncate" title={file.name}>
@@ -97,11 +97,11 @@ export default function SvgToPng() {
           </span>
           {result && <span className="shrink-0">{`${result.w} × ${result.h} · ${formatBytes(result.blob.size)}`}</span>}
         </Head>
-        <div className={cn('relative flex items-center justify-center border-2 border-foreground p-3 [container-type:size]', fitPreview)} style={fitHeight(result ? result.w / result.h : 0, '1.75rem')}>
+        <div className={cn('relative flex items-center justify-center [container-type:size]', fitPreview)} style={fitHeight(result ? result.w / result.h : 0, '0rem')}>
           {result && <FadeImg key={file.name} src={result.url} alt={`${file.name} as a picture`} className={cn('block max-h-full max-w-full object-contain transition-opacity', checkers, busy && 'opacity-70')} />}
-          {busy && <UploadProgress sent={sent} working="Drawing…" className="absolute inset-x-4 bottom-4 bg-background p-3" />}
+          {busy && <UploadProgress sent={sent} working="Drawing…" className="absolute inset-x-3 bottom-3 rounded-lg border bg-background p-2.5 shadow-md" />}
           {error && !busy && (
-            <p role="alert" className="absolute inset-x-4 bottom-4 bg-background p-3 text-sm text-destructive">
+            <p role="alert" className="absolute inset-x-3 bottom-3 rounded-lg border bg-background p-2.5 shadow-md">
               {error}
             </p>
           )}
@@ -113,7 +113,7 @@ export default function SvgToPng() {
           <Head label="Width">{width ? `${width} px` : 'Its own size'}</Head>
           <div className="grid grid-cols-5 gap-1">
             {WIDTHS.map((w) => (
-              <button key={w} type="button" aria-pressed={width === w} onClick={() => setWidth(w)} className={cn('border-2 px-1 py-1.5 font-mono text-xs', width === w ? 'border-foreground bg-(--cat) font-semibold text-(--cat-fg)' : 'border-foreground/15 hover:border-foreground')}>
+              <button key={w} type="button" aria-pressed={width === w} onClick={() => setWidth(w)} className={cn('rounded-md border px-1 py-1.5 text-sm', width === w ? 'border-ring bg-accent font-semibold text-accent-foreground' : 'bg-background hover:border-input')}>
                 {w || 'Own'}
               </button>
             ))}

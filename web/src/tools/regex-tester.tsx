@@ -1,6 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -17,7 +17,7 @@ type Answer = { count: number; matches: (Span & { groups: (Span | null)[] })[]; 
 const FLAGS = [
   ['i', 'Ignore case'],
   ['m', '^ $ per line'],
-  ['s', '. matches new lines'],
+  ['s', '. matches \\n'],
   ['x', 'Spaces ignored'],
 ] as const
 
@@ -28,7 +28,7 @@ function marked(text: string, matches: Answer['matches']) {
   matches.forEach((m, i) => {
     // Skips empty matches, and ones from a moment ago that no longer line up with the text being typed.
     if (m.end <= m.start || m.start < at || text.slice(m.start, m.end) !== m.text) return
-    out.push(text.slice(at, m.start), <mark key={i} className={i % 2 ? 'bg-foreground text-background' : 'bg-(--cat) text-(--cat-fg)'}>{m.text}</mark>)
+    out.push(text.slice(at, m.start), <mark key={i} className={i % 2 ? 'rounded-[3px] bg-primary/45 text-foreground' : 'rounded-[3px] bg-primary/22 text-foreground'}>{m.text}</mark>)
     at = m.end
   })
   out.push(text.slice(at))
@@ -60,13 +60,13 @@ export default function RegexTester() {
       <section className="flex min-h-0 flex-col gap-5">
         <div className="space-y-3">
           <Head label="Pattern">Rust regex syntax</Head>
-          <label className="flex items-center border-2 border-foreground font-mono text-lg focus-within:ring-3 focus-within:ring-ring/50">
+          <label className="flex items-center rounded-lg border border-input bg-background font-mono text-base focus-within:ring-3 focus-within:ring-ring/50">
             <span aria-hidden className="pl-3 text-muted-foreground">/</span>
             <input aria-label="Pattern" spellCheck={false} autoComplete="off" placeholder="(\w+)@(\w+)\.com" aria-invalid={!!error} className="min-w-0 flex-1 bg-transparent px-1 py-2 outline-none placeholder:text-muted-foreground/60" value={pattern} onChange={(e) => setPattern(e.target.value)} />
             <span aria-hidden className="pr-3 text-muted-foreground">/{flags}</span>
           </label>
           {error && (
-            <pre role="alert" className="scrollbar-ink overflow-x-auto font-mono text-xs whitespace-pre text-destructive">
+            <pre role="alert" className="overflow-x-auto font-mono text-xs whitespace-pre text-destructive">
               {error}
             </pre>
           )}
@@ -89,7 +89,7 @@ export default function RegexTester() {
                 </Button>
               )}
             </Head>
-            <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto border-2 border-foreground bg-muted/40 px-3 py-2 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap', !text && 'font-sans text-muted-foreground')}>
+            <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background px-3 py-2 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap', !text && 'font-sans text-muted-foreground')}>
               {!text ? 'The text appears here with every match marked.' : view === 'replaced' ? (answer?.replaced ?? text) : answer ? marked(text, answer.matches) : text}
             </output>
           </div>
@@ -127,7 +127,7 @@ export default function RegexTester() {
               {answer.matches.slice(0, 200).map((m, i) => (
                 <li key={i} className="space-y-0.5 py-1.5">
                   <div className="flex gap-2">
-                    <span className="shrink-0 text-muted-foreground">{pad(i + 1)}</span>
+                    <span className="shrink-0 text-muted-foreground">{i + 1}</span>
                     <span className="min-w-0 flex-1 truncate" title={m.text}>
                       {m.text || '(empty)'}
                     </span>

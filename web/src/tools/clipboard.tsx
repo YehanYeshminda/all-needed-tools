@@ -2,7 +2,7 @@ import type { RealtimeClient } from '@supabase/realtime-js'
 import { Check, Copy, Download, FileUp, RefreshCw, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Head, workbench } from '@/components/editorial'
+import { dropping, Head, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -196,7 +196,7 @@ export default function Clipboard() {
   if (status === 'off') return <p className="text-sm text-muted-foreground">The live clipboard isn't set up on this server.</p>
 
   return (
-    <div {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
         <Head label="Send">{text && `${text.length.toLocaleString()} characters`}</Head>
         <Textarea
@@ -239,7 +239,7 @@ export default function Clipboard() {
           <ul className="min-h-0 flex-1 divide-y overflow-y-auto border-b">
             {items.map((item) => (
               <li key={item.id} className="space-y-1.5 px-2 py-2.5">
-                <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span>{item.from}</span>
                   <span>{new Date(item.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
                   <span className="ml-auto" />
@@ -255,10 +255,10 @@ export default function Clipboard() {
                 </div>
                 {item.file ? (
                   <p className="flex gap-3 text-sm">
-                    <span className="min-w-0 flex-1 truncate font-mono" title={item.file.name}>
+                    <span className="min-w-0 flex-1 truncate" title={item.file.name}>
                       {item.file.name}
                     </span>
-                    <span className="font-mono text-xs text-muted-foreground">{formatBytes(item.file.size)}</span>
+                    <span className="text-xs text-muted-foreground">{formatBytes(item.file.size)}</span>
                   </p>
                 ) : (
                   <pre className="max-h-40 overflow-auto font-mono text-sm break-words whitespace-pre-wrap">{item.text}</pre>

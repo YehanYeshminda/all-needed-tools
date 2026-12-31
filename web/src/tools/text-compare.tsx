@@ -1,7 +1,7 @@
 import { ArrowLeftRight, ChevronsUpDown, Eraser } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, Spec, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, Spec, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Toggle } from '@/components/ui/toggle'
@@ -40,8 +40,8 @@ function rows(lines: Line[], open: number[]) {
   return out
 }
 
-const tint = { same: '', removed: 'bg-destructive/10', added: 'bg-[#19c37d]/15' }
-const mark = { same: '', removed: 'bg-destructive/30', added: 'bg-[#19c37d]/45' }
+const tint = { same: '', removed: 'bg-destructive/10', added: 'bg-success/12' }
+const mark = { same: '', removed: 'bg-destructive/25', added: 'bg-success/30' }
 const sign = { same: '', removed: '−', added: '+' }
 
 export default function TextCompare() {
@@ -104,7 +104,7 @@ export default function TextCompare() {
   const input = (side: Side, label: string, placeholder: string) => (
     <div className="flex min-h-0 flex-col gap-2">
       <Head label={label}>
-        <label className="cursor-pointer uppercase underline-offset-4 hover:text-foreground hover:underline">
+        <label className="cursor-pointer underline-offset-4 hover:text-foreground hover:underline">
           Open file
           <input
             type="file"
@@ -130,7 +130,7 @@ export default function TextCompare() {
 
   return (
     // Exactly a screen tall on wide screens: the two texts and how they differ on the left, the summary on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-4">
         <div className="grid shrink-0 gap-3 sm:grid-cols-2 lg:h-[38%]">
           {input('before', 'Original', 'Paste the original text, or drop two files on the page.')}
@@ -139,18 +139,18 @@ export default function TextCompare() {
 
         <div className="flex min-h-64 flex-1 flex-col gap-2 lg:min-h-0">
           <Head label="Differences">
-            <span className="bg-destructive/30 px-1 text-foreground">− removed</span>
-            <span className="bg-[#19c37d]/45 px-1 text-foreground">+ added</span>
+            <span className="bg-destructive/25 px-1 text-foreground">− removed</span>
+            <span className="rounded-sm bg-success/30 px-1 text-foreground">+ added</span>
           </Head>
           {error ? (
             <p role="alert" className="border-l-2 border-destructive bg-destructive/5 px-4 py-3 text-sm text-destructive">
               {error}
             </p>
           ) : !result ? (
-            <p className="flex flex-1 items-center justify-center border-2 border-dashed border-foreground/30 p-6 text-center text-sm text-muted-foreground">Put text in both boxes and every line that differs shows here, with the changed words marked.</p>
+            <p className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-input/70 p-6 text-center text-sm text-muted-foreground">Put text in both boxes and every line that differs shows here, with the changed words marked.</p>
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto border-2 border-foreground font-mono text-[0.8rem] leading-relaxed">
-              {identical && <p className="border-b bg-[#19c37d] px-3 py-1.5 text-xs text-[#111] uppercase">No differences{text.before !== text.after ? ', apart from what’s ignored' : ''}</p>}
+            <div className="min-h-0 flex-1 overflow-auto rounded-lg border bg-background font-mono text-[0.8rem] leading-relaxed">
+              {identical && <p className="border-b bg-success/12 px-3 py-1.5 font-sans text-sm font-semibold text-success">No differences{text.before !== text.after ? ', apart from what’s ignored' : ''}</p>}
               {shown.slice(0, MAX_ROWS).map((row) =>
                 'fold' in row ? (
                   <button
@@ -188,7 +188,7 @@ export default function TextCompare() {
           <Head label="Match">{result && (identical ? 'Identical' : `${(result.removed + result.added).toLocaleString()} lines differ`)}</Head>
           <Figure on={!!result} value={result ? `${match}%` : '—'} label="Of the lines are the same" />
           <dl className="divide-y border-b text-sm">
-            <Spec label="Added" className="px-0 py-1.5" valueClassName={cn(result?.added && 'font-bold text-[#11975f] dark:text-[#19c37d]')}>
+            <Spec label="Added" className="px-0 py-1.5" valueClassName={cn(result?.added && 'font-bold text-success')}>
               +{(result?.added ?? 0).toLocaleString()}
             </Spec>
             <Spec label="Removed" className="px-0 py-1.5" valueClassName={cn(result?.removed && 'font-bold text-destructive')}>

@@ -56,7 +56,7 @@ export default function UrlEncoder() {
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </Head>
-          <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto border-2 border-foreground bg-muted/40 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap', !result && 'text-muted-foreground')}>
+          <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap', !result && 'text-muted-foreground')}>
             {result || (mode === 'encode' ? 'Spaces become %20, & becomes %26, and so on.' : '%20 becomes a space again, and so on.')}
           </output>
           {error && (

@@ -23,14 +23,14 @@ export async function passOn(name: string, result: Blob | string) {
   suggestTools(files.map(([n, bytes]) => new File([bytes as Uint8Array<ArrayBuffer>], n, { type: TYPES[n.split('.').pop()!] })), location.pathname)
 }
 
-/** Puts "Use in…" beside a tool's Download button, its child. */
+/** Puts "Use in another tool" under a tool's Download button, its child. */
 export function UseIn({ children, ...props }: ComponentProps<typeof Button>) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+    <div className="grid gap-2">
       {children}
-      <Button variant="outline" title="Open the result in another tool, without saving it first" {...props}>
+      <Button variant="outline" className="w-full" title="Open the result there, without saving it first" {...props}>
         <Forward />
-        Use in…
+        Use in another tool
       </Button>
     </div>
   )

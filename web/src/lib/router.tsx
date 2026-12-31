@@ -1,6 +1,4 @@
 import { useSyncExternalStore, type ComponentProps } from 'react'
-import { flushSync } from 'react-dom'
-import { reducedMotion } from '@/lib/gsap'
 
 // Tiny History API router: enough for flat tool URLs, no library needed.
 const subscribe = (cb: () => void) => {
@@ -10,22 +8,15 @@ const subscribe = (cb: () => void) => {
 
 export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname)
 
-/** Goes to `to`. Given `from`, the element clicked, that element grows into the new page's strip (both are named
- * "grow" for the browser's View Transition; see index.css). The new page itself is there at once. */
-export function navigate(to: string, from?: HTMLElement) {
+export function navigate(to: string) {
   if (to === location.pathname) return
-  const go = () => {
-    history.pushState(null, '', to)
-    dispatchEvent(new PopStateEvent('popstate'))
-    scrollTo(0, 0)
-  }
-  if (!from || !document.startViewTransition || reducedMotion()) return go()
-  from.style.viewTransitionName = 'grow'
-  document.startViewTransition(() => flushSync(go))
+  history.pushState(null, '', to)
+  dispatchEvent(new PopStateEvent('popstate'))
+  scrollTo(0, 0)
 }
 
-/** <a> that navigates without a page reload; modifier-clicks still open new tabs. `grow`: it grows into the page it opens. */
-export function Link({ href, onClick, grow, ...props }: ComponentProps<'a'> & { href: string; grow?: boolean }) {
+/** <a> that navigates without a page reload; modifier-clicks still open new tabs. */
+export function Link({ href, onClick, ...props }: ComponentProps<'a'> & { href: string }) {
   return (
     <a
       href={href}
@@ -33,7 +24,7 @@ export function Link({ href, onClick, grow, ...props }: ComponentProps<'a'> & { 
         onClick?.(e)
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
         e.preventDefault()
-        navigate(href, grow ? e.currentTarget : undefined)
+        navigate(href)
       }}
       {...props}
     />

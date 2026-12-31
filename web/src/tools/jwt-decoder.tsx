@@ -66,13 +66,13 @@ export default function JwtDecoder() {
             {copied === label ? 'Copied' : 'Copy'}
           </Button>
         </Head>
-        <output className={cn('max-h-[50svh] min-h-0 flex-1 overflow-y-auto border-2 border-foreground bg-muted/40 px-3 py-2 font-mono lg:max-h-none text-sm leading-relaxed break-all whitespace-pre-wrap', !text && 'border-dashed border-foreground/30 bg-transparent font-sans text-muted-foreground')}>{text || `The token’s ${label.toLowerCase()} appears here.`}</output>
+        <output className={cn('max-h-[50svh] min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background px-3 py-2 font-mono lg:max-h-none text-sm leading-relaxed break-all whitespace-pre-wrap', !text && 'font-sans text-muted-foreground')}>{text || `The token’s ${label.toLowerCase()} appears here.`}</output>
       </div>
     )
   }
 
   // What the token's times say, most pressing first.
-  const status = !jwt ? null : jwt.expired ? ['Expired', 'bg-destructive text-white'] : jwt.early ? ['Not yet', ''] : jwt.expired === false ? ['Valid', ''] : ['No expiry', '']
+  const status = !jwt ? null : jwt.expired ? ['Expired', 'bg-destructive/10 text-destructive'] : jwt.early ? ['Not yet', ''] : jwt.expired === false ? ['Valid', ''] : ['No expiry', '']
 
   return (
     // Exactly a screen tall on wide screens: the token and what's in it on the left, its times and signature on the right.
@@ -138,7 +138,7 @@ export default function JwtDecoder() {
             </FieldDescription>
           </Field>
           {jwt?.verified != null && (
-            <p role="status" className={cn('px-3 py-2 text-sm font-semibold', jwt.verified ? 'bg-(--cat) text-(--cat-fg)' : 'bg-destructive text-white')}>
+            <p role="status" className={cn('rounded-lg px-3 py-2 text-sm font-semibold', jwt.verified ? 'bg-success/12 text-success' : 'bg-destructive/10 text-destructive')}>
               {jwt.verified ? 'Signature checks out' : 'Signature doesn’t match this secret'}
             </p>
           )}

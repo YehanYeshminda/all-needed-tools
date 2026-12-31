@@ -1,7 +1,7 @@
 import { Check, Copy, Download, FileUp, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -122,12 +122,12 @@ export default function TableConverter() {
 
   return (
     // Exactly a screen tall on wide screens: what came in and the table it makes on the left, what to turn it into on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
         <Head label={file ? 'File' : 'Paste or drop'}>{file ? formatBytes(file.size) : 'CSV, TSV or JSON text, or a CSV, JSON or Excel file'}</Head>
         {file ? (
-          <div className="flex items-center gap-3 border-2 border-foreground px-3 py-2.5">
-            <p className="min-w-0 flex-1 truncate font-mono text-sm" title={file.name}>
+          <div className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2.5">
+            <p className="min-w-0 flex-1 truncate text-sm" title={file.name}>
               {file.name}
             </p>
             <Button variant="ghost" size="icon-xs" aria-label="Remove the file" onClick={() => (setFile(null), setTo(null))}>
@@ -145,14 +145,15 @@ export default function TableConverter() {
         )}
 
         <Head label="Table">{preview && `${dataRows.toLocaleString()} ${dataRows === 1 ? 'row' : 'rows'} × ${preview.columns.toLocaleString()} ${preview.columns === 1 ? 'column' : 'columns'}`}</Head>
-        <div className="max-h-[65svh] min-h-64 flex-1 overflow-auto border-2 border-foreground lg:max-h-none lg:min-h-0">
+        <div className="max-h-[65svh] min-h-64 flex-1 overflow-auto rounded-lg border bg-background lg:max-h-none lg:min-h-0">
           {preview && preview.columns > 0 ? (
             <table className="w-max min-w-full border-collapse font-mono text-xs">
-              <thead className="sticky top-0 bg-(--cat) text-(--cat-fg)">
+              <thead className="sticky top-0 bg-sidebar">
                 <tr>
                   <th className="w-10 px-2 py-1.5 text-right font-normal opacity-60">#</th>
                   {Array.from({ length: columns }, (_, c) => (
-                    <th key={c} className="max-w-60 truncate px-2 py-1.5 text-left font-semibold">
+                    // Over numbers, the name lines up with them.
+                    <th key={c} className={cn('max-w-60 truncate px-2 py-1.5 font-semibold', typeof rest[0]?.[c] === 'number' ? 'text-right' : 'text-left')}>
                       {head ? cell(head[c]) || `column_${c + 1}` : `Column ${c + 1}`}
                     </th>
                   ))}
@@ -160,7 +161,7 @@ export default function TableConverter() {
               </thead>
               <tbody>
                 {rest.map((row, r) => (
-                  <tr key={r} className="border-b border-foreground/10 even:bg-muted/40">
+                  <tr key={r} className="border-b last:border-0">
                     <td className="px-2 py-1 text-right text-muted-foreground tabular-nums">{r + 1}</td>
                     {Array.from({ length: columns }, (_, c) => (
                       <td key={c} className={cn('max-w-60 truncate px-2 py-1', typeof row?.[c] === 'number' && 'text-right tabular-nums')} title={cell(row?.[c] ?? null)}>
@@ -184,7 +185,7 @@ export default function TableConverter() {
           {preview && preview.sheets.length > 1 && (
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sheet">
               {preview.sheets.map((name, i) => (
-                <button key={i} type="button" aria-pressed={sheet === i} onClick={() => setSheet(i)} className={cn('max-w-full truncate border-2 px-2 py-1 text-xs', sheet === i ? 'border-foreground bg-(--cat) font-semibold text-(--cat-fg)' : 'border-foreground/15 hover:border-foreground')}>
+                <button key={i} type="button" aria-pressed={sheet === i} onClick={() => setSheet(i)} className={cn('max-w-full truncate rounded-md border px-2 py-1 text-xs', sheet === i ? 'border-ring bg-accent font-semibold text-accent-foreground' : 'bg-background hover:border-input')}>
                   {name}
                 </button>
               ))}

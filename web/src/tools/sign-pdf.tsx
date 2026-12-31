@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, Download, Eraser, ImageUp, Plus, RotateCcw } from 'lucide-react'
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { display, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
-import { PdfStart, useOpenPdf } from '@/components/pdf-pages'
+import { dropping, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
+import { PageStrip, PdfStart, useOpenPdf } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -178,7 +178,7 @@ export default function SignPdf() {
 
   return (
     // Exactly a screen tall on wide screens: the page with the signature on it on the left, the signature itself on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="@container flex min-h-0 flex-col gap-3">
         <Head label={`Page ${page + 1} of ${count}`}>
           <span className="min-w-0 truncate" title={doc.file.name}>
@@ -193,23 +193,26 @@ export default function SignPdf() {
             </Button>
           </span>
         </Head>
-        {/* A size container, so the page is as big as fits, in its own shape. */}
-        <div className={cn('flex items-center justify-center bg-muted/50 p-4 [container-type:size]', fitPreview)} style={fitHeight(pw / ph, '2rem')}>
-          <div ref={sheet} className="relative border-2 border-foreground bg-white shadow-[6px_6px_0_var(--foreground)] select-none" style={{ aspectRatio: `${pw} / ${ph}`, width: `min(100cqw, ${pw / ph} * 100cqh)` }}>
-            {picture && <img src={picture} alt={`Page ${page + 1}`} draggable={false} className="absolute inset-0 size-full" />}
-            {sig && (
-              <div
-                role="group"
-                tabIndex={0}
-                aria-label="Your signature. Drag it to move it, its corner to size it."
-                onPointerDown={(e) => grab('move', e)}
-                className="absolute cursor-move touch-none outline-2 outline-offset-2 outline-(--cat) outline-dashed"
-                style={{ left: pct(where.x), top: pct(where.y), width: pct(spot.w), height: pct(h) }}
-              >
-                <img src={sig.url} alt="" draggable={false} className="size-full" />
-                <span aria-hidden onPointerDown={(e) => grab('size', e)} className="absolute -right-2.5 -bottom-2.5 size-4 cursor-nwse-resize border-2 border-foreground bg-(--cat)" />
-              </div>
-            )}
+        <div className="flex min-h-0 flex-1 gap-5">
+          <PageStrip doc={doc} page={page} onPick={setShown} />
+          {/* A size container, so the page is as big as fits, in its own shape. */}
+          <div className={cn('flex w-full min-w-0 items-center justify-center [container-type:size]', fitPreview)} style={fitHeight(pw / ph)}>
+            <div ref={sheet} className="relative bg-white shadow-md select-none" style={{ aspectRatio: `${pw} / ${ph}`, width: `min(100cqw, ${pw / ph} * 100cqh)` }}>
+              {picture && <img src={picture} alt={`Page ${page + 1}`} draggable={false} className="absolute inset-0 size-full" />}
+              {sig && (
+                <div
+                  role="group"
+                  tabIndex={0}
+                  aria-label="Your signature. Drag it to move it, its corner to size it."
+                  onPointerDown={(e) => grab('move', e)}
+                  className="absolute cursor-move touch-none outline-2 outline-offset-2 outline-primary"
+                  style={{ left: pct(where.x), top: pct(where.y), width: pct(spot.w), height: pct(h) }}
+                >
+                  <img src={sig.url} alt="" draggable={false} className="size-full" />
+                  <span aria-hidden onPointerDown={(e) => grab('size', e)} className="absolute -right-2 -bottom-2 size-3 cursor-nwse-resize border-2 border-primary bg-white" />
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -224,13 +227,13 @@ export default function SignPdf() {
           {mode === 'draw' ? (
             <>
               <div className="relative">
-                <canvas ref={pad} onPointerDown={stroke} aria-label="Draw your signature here" className="block h-32 w-full cursor-crosshair touch-none border-2 border-foreground bg-white" />
-                {!drawn && <p className={cn(display, 'pointer-events-none absolute inset-0 grid place-items-center text-2xl text-black/20')}>Sign here</p>}
+                <canvas ref={pad} onPointerDown={stroke} aria-label="Draw your signature here" className="block h-32 w-full cursor-crosshair touch-none rounded-lg border border-input bg-white" />
+                {!drawn && <p className={"pointer-events-none absolute inset-0 grid place-items-center text-lg text-black/45"}>Sign here</p>}
                 <span aria-hidden className="pointer-events-none absolute inset-x-4 bottom-7 border-b border-dashed border-black/30" />
               </div>
               <div className="flex items-center gap-1.5">
                 {Object.entries(INKS).map(([value, name]) => (
-                  <button key={value} type="button" aria-pressed={ink === value} aria-label={`${name} ink`} title={name} onClick={() => setInk(value as keyof typeof INKS)} className={cn('size-7 border-2 border-foreground/30', ink === value && 'border-foreground ring-2 ring-foreground ring-offset-2 ring-offset-background')} style={{ background: value }} />
+                  <button key={value} type="button" aria-pressed={ink === value} aria-label={`${name} ink`} title={name} onClick={() => setInk(value as keyof typeof INKS)} className={cn('size-6 rounded-full border border-input', ink === value && 'ring-2 ring-foreground ring-offset-2 ring-offset-background')} style={{ background: value }} />
                 ))}
                 <Button variant="ghost" size="sm" className="ml-auto" disabled={!drawn} onClick={wipe}>
                   <Eraser />

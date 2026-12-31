@@ -2,7 +2,7 @@ import { Check, Copy, Download, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
@@ -89,7 +89,7 @@ export default function FaviconMaker() {
 
   return (
     // Exactly a screen tall on wide screens: the icon where people will see it on the left, the settings on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-6 lg:overflow-y-auto">
         <Head label="In a browser tab">
           <span className="min-w-0 truncate" title={logo.file.name}>
@@ -102,7 +102,7 @@ export default function FaviconMaker() {
             ['bg-[#dee1e6]', 'bg-white text-[#1f1f1f]'],
             ['bg-[#1f1f1f]', 'bg-[#3c3c3c] text-[#e8e8e8]'],
           ].map(([bar, tab]) => (
-            <div key={bar} className={cn('flex items-end gap-1 border-2 border-foreground px-3 pt-3', bar)}>
+            <div key={bar} className={cn('flex items-end gap-1 overflow-hidden rounded-lg border px-3 pt-3', bar)}>
               <div className={cn('flex w-56 items-center gap-2 rounded-t-lg px-3 py-2 text-sm', tab)}>
                 {icon(16)}
                 <span className="truncate">Your website</span>
@@ -113,7 +113,7 @@ export default function FaviconMaker() {
         </div>
 
         <Head label="On a phone's home screen" />
-        <div className="flex flex-wrap items-end gap-8 bg-[linear-gradient(135deg,#2b4eff,#19c37d)] p-6">
+        <div className="flex flex-wrap items-end gap-8 rounded-lg bg-[#3d4756] p-6">
           <figure className="flex flex-col items-center gap-1.5 text-xs text-white">
             {icon(60, { shape: 'rounded', solid: true })}
             iPhone
@@ -127,7 +127,7 @@ export default function FaviconMaker() {
         <Head label="Every size" />
         <div className={cn('flex flex-wrap items-end gap-6 p-4', checkers)}>
           {[16, 32, 48, 96, 192].map((size) => (
-            <figure key={size} className="flex flex-col items-center gap-1.5 font-mono text-[0.65rem] text-muted-foreground">
+            <figure key={size} className="flex flex-col items-center gap-1.5 text-xs text-muted-foreground">
               {icon(size)}
               {size}px
             </figure>
@@ -172,7 +172,7 @@ export default function FaviconMaker() {
           {sent !== null && <UploadProgress sent={sent} working="Making the icons…" />}
           <p className="text-xs text-muted-foreground">favicon.ico, PNGs at 16, 32, 180, 192 and 512 px, and site.webmanifest. Put them in your site’s root folder, and this in its &lt;head&gt;:</p>
           <div className="relative">
-            <pre className="overflow-x-auto border-2 border-foreground bg-muted/40 p-3 pr-10 font-mono text-[0.65rem] leading-relaxed">{SNIPPET}</pre>
+            <pre className="overflow-x-auto rounded-lg bg-muted p-3 pr-10 font-mono text-xs leading-relaxed">{SNIPPET}</pre>
             <Button variant="ghost" size="icon-xs" className="absolute top-1.5 right-1.5" aria-label="Copy the HTML" onClick={copy}>
               {copied ? <Check /> : <Copy />}
             </Button>

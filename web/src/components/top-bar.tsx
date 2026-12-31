@@ -1,91 +1,95 @@
-import { Moon, Sun } from 'lucide-react'
+import { Menu, Moon, RefreshCw, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
-import { useRef } from 'react'
-import { display, gutter } from '@/components/editorial'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { SearchCommand } from '@/components/search-command'
+import { ToolNav } from '@/components/tools-page'
 import { Button } from '@/components/ui/button'
-import { checkHealth, useHealth, type Health } from '@/lib/api'
-import { gsap, useGSAP } from '@/lib/gsap'
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { checkHealth, useHealth } from '@/lib/api'
 import { Link, usePath } from '@/lib/router'
-import { cn } from '@/lib/utils'
-import { APP_NAME, tools } from '@/tools'
+import { APP_NAME } from '@/tools'
 
-const navLink =
-  'underline-offset-[6px] decoration-2 outline-none hover:underline focus-visible:underline data-active:underline'
+// From 1280px the tools are always beside the page; below that they'd leave too little room, so they open from a button.
+const wide = matchMedia('(min-width: 80rem)')
+const subscribe = (cb: () => void) => {
+  wide.addEventListener('change', cb)
+  return () => wide.removeEventListener('change', cb)
+}
 
-/** Wordmark, Tools, Settings, search, server status, theme. The tools section adds its own sidebar. */
-export function TopBar() {
-  const path = usePath()
-  const inTools = path === '/tools' || tools.some((t) => t.path === path)
+/** The sidebar, or the top bar on smaller screens: the name, search, every tool, and light or dark. */
+export function Frame() {
+  return useSyncExternalStore(subscribe, () => wide.matches) ? <Sidebar /> : <TopBar />
+}
 
+const Name = () => (
+  <Link href="/" className="rounded-sm text-lg font-bold tracking-[-0.01em] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    {APP_NAME}
+  </Link>
+)
+
+function Sidebar() {
   return (
-    <header className="sticky top-0 z-30 border-b-2 border-foreground bg-background">
-      <div className={cn(gutter, 'flex h-[62px] items-center gap-4 md:gap-7')}>
-        <Link href="/" className={cn(display, 'text-base tracking-[-0.01em] whitespace-nowrap outline-none focus-visible:underline sm:text-lg')}>
-          {APP_NAME}
-        </Link>
-        <nav aria-label="Main" className="flex items-center gap-4 text-sm font-semibold md:gap-5">
-          <Link href="/tools" aria-current={path === '/tools' ? 'page' : undefined} data-active={inTools || undefined} className={navLink}>
-            Tools
-          </Link>
-          <Link href="/settings" aria-current={path === '/settings' ? 'page' : undefined} data-active={path === '/settings' || undefined} className={navLink}>
-            Settings
-          </Link>
-        </nav>
-        <div className="ml-auto flex items-center gap-2 md:gap-4">
-          <SearchCommand />
-          <ServerStatus />
-          <ThemeToggle />
-        </div>
+    <aside className="sticky top-0 z-30 flex h-svh w-64 shrink-0 flex-col gap-3 border-r bg-sidebar pt-2.5">
+      <div className="flex h-9 items-center justify-between pr-2 pl-5">
+        <Name />
+        <ThemeToggle />
       </div>
+      <div className="px-3">
+        <SearchCommand />
+      </div>
+      <ToolNav />
+    </aside>
+  )
+}
+
+function TopBar() {
+  const [open, setOpen] = useState(false)
+  const path = usePath()
+  useEffect(() => setOpen(false), [path]) // a tool was picked
+  return (
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-sidebar px-2 md:px-4">
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="All tools">
+            <Menu className="size-5" />
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="top-0 left-0 flex h-svh w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-3 rounded-none bg-sidebar p-0 pt-2.5 sm:max-w-72 data-closed:zoom-out-100 data-open:zoom-in-100">
+          <DialogTitle className="flex h-9 items-center px-5 text-lg font-bold">{APP_NAME}</DialogTitle>
+          <DialogDescription className="sr-only">Every tool, by category</DialogDescription>
+          <ToolNav />
+        </DialogContent>
+      </Dialog>
+      <Name />
+      <div className="ml-auto min-w-0 flex-1 pl-2 sm:max-w-sm">
+        <SearchCommand />
+      </div>
+      <ThemeToggle />
     </header>
-  )
-}
-
-/** Latency readout; click to check again. */
-function ServerStatus() {
-  const health = useHealth()
-  const label = !health ? 'Checking server' : health.ok ? `Server online, ${health.ms} ms` : 'Server offline'
-  return (
-    <button
-      onClick={checkHealth}
-      aria-label={`${label}. Check again`}
-      title={health?.ok ? `Server online · v${health.version}. Click to check again.` : `${label}. Click to check again.`}
-      className="hidden h-9 items-center gap-2 px-1 font-mono text-xs uppercase outline-none hover:underline focus-visible:underline sm:flex"
-    >
-      <StatusDot health={health} />
-      <span role="status">{!health ? '…' : health.ok ? `${health.ms} ms` : 'offline'}</span>
-    </button>
-  )
-}
-
-/** Square status light; `pulse` adds a slow ping while the server is up. */
-export function StatusDot({ health, pulse }: { health: Health | null; pulse?: boolean }) {
-  const color = !health ? 'bg-muted-foreground/50' : health.ok ? 'bg-[#19c37d]' : 'bg-destructive'
-  return (
-    <span className="relative flex size-2 shrink-0">
-      {pulse && health?.ok && <span className={cn('absolute inset-0 animate-ping [animation-duration:2s]', color)} />}
-      <span className={cn('relative size-2', color)} />
-    </span>
   )
 }
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme()
   const dark = resolvedTheme === 'dark'
-  const button = useRef<HTMLButtonElement>(null)
-
-  // The new icon spins in whenever the theme flips.
-  useGSAP(
-    () => {
-      gsap.fromTo('svg', { rotate: -90, scale: 0.6 }, { rotate: 0, scale: 1, duration: 0.3, ease: 'back.out(2)' })
-    },
-    { dependencies: [dark], scope: button },
-  )
-
   return (
-    <Button ref={button} variant="ghost" size="icon" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
+    <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
       {dark ? <Sun /> : <Moon />}
     </Button>
+  )
+}
+
+/** Shown on every page while the server can't be reached; nothing at all while it can. */
+export function Offline() {
+  const health = useHealth()
+  if (!health || health.ok) return null
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-destructive/10 px-4 py-2 text-sm md:px-6">
+      <span className="flex-1">The server can’t be reached, so tools won’t give results until it’s back.</span>
+      <Button variant="outline" size="sm" onClick={checkHealth}>
+        <RefreshCw />
+        Check again
+      </Button>
+    </div>
   )
 }

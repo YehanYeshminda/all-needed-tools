@@ -57,9 +57,9 @@ export default function TimezoneConverter() {
       <section className="flex min-h-0 flex-col gap-3">
         <Head label="When">{from === HOME ? 'Your time' : `Time in ${from.split('/').pop()?.replace(/_/g, ' ')}`}</Head>
         <div className="flex flex-wrap items-center gap-2">
-          <Input type="date" aria-label="Date" className="h-11 w-auto font-mono" value={date} onChange={(e) => e.target.value && setAt({ date: e.target.value, time })} />
-          <Input type="time" aria-label="Time" className="h-11 w-auto font-mono" value={time} onChange={(e) => e.target.value && setAt({ date, time: e.target.value })} />
-          <Button variant="outline" className="h-11" onClick={() => (setAt(now()), setFrom(HOME))}>
+          <Input type="date" aria-label="Date" className="w-auto" value={date} onChange={(e) => e.target.value && setAt({ date: e.target.value, time })} />
+          <Input type="time" aria-label="Time" className="w-auto" value={time} onChange={(e) => e.target.value && setAt({ date, time: e.target.value })} />
+          <Button variant="outline" onClick={() => (setAt(now()), setFrom(HOME))}>
             <RotateCcw />
             Now
           </Button>
@@ -78,10 +78,10 @@ export default function TimezoneConverter() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold" title={r.zone}>
                     {r.city}
-                    {r.zone === from && <span className="ml-2 font-mono text-[0.65rem] font-normal text-muted-foreground uppercase">{r.zone === HOME ? 'you' : 'main'}</span>}
+                    {r.zone === from && <span className="ml-2 text-xs font-normal text-muted-foreground">{r.zone === HOME ? 'you' : 'main'}</span>}
                   </p>
-                  <p className={cn(display, 'text-3xl leading-none tracking-[-0.02em] tabular-nums')}>{r.time}</p>
-                  <p className="font-mono text-[0.7rem] text-muted-foreground">
+                  <p className={cn(display, 'text-2xl leading-tight tabular-nums')}>{r.time}</p>
+                  <p className="text-xs text-muted-foreground">
                     {dayName(r.date)}
                     {r.shift !== 0 && <span className="text-foreground"> ({r.shift > 0 ? '+' : '−'}1 day)</span>} · UTC{r.offset} {/^[A-Z]/.test(r.abbreviation) && r.abbreviation}
                   </p>
@@ -112,9 +112,9 @@ export default function TimezoneConverter() {
                       aria-label={h ? `Set to ${h[0]} in ${r.city}` : 'Skipped by a clock change'}
                       onClick={() => setAt({ date, time: `${String(i).padStart(2, '0')}:${time.slice(3)}` })}
                       className={cn(
-                        'h-7 font-mono text-[0.65rem] tabular-nums outline-offset-[-2px]',
-                        local >= 9 && local < 18 ? 'bg-(--cat)/45' : local >= 7 && local < 22 ? 'bg-muted' : 'bg-[#1d2547] text-white/75',
-                        i === hour && 'outline-2 outline-foreground',
+                        'h-7 rounded-[3px] text-xs tabular-nums outline-offset-[-2px]',
+                        local >= 9 && local < 18 ? 'bg-primary/22 dark:bg-ring/30' : local >= 7 && local < 22 ? 'bg-muted' : 'bg-[#3d4756] text-white dark:bg-black/40 dark:text-muted-foreground',
+                        i === hour && 'outline-2 outline-ring',
                         h?.[1] !== 0 && 'italic',
                       )}
                     >
@@ -150,10 +150,10 @@ export default function TimezoneConverter() {
         <section className="space-y-2">
           <Head label="Key" />
           <ul className="space-y-1.5 text-xs">
-            <li className="flex items-center gap-2"><span className="h-4 w-6 bg-(--cat)/45" />Work hours, 9 to 6</li>
-            <li className="flex items-center gap-2"><span className="h-4 w-6 bg-muted" />Morning and evening</li>
-            <li className="flex items-center gap-2"><span className="h-4 w-6 bg-[#1d2547]" />Night</li>
-            <li className="flex items-center gap-2"><span className="w-6 text-center font-mono italic">07</span>The day before or after</li>
+            <li className="flex items-center gap-2"><span className="h-4 w-6 rounded-[3px] bg-primary/22 dark:bg-ring/30" />Work hours, 9 to 6</li>
+            <li className="flex items-center gap-2"><span className="h-4 w-6 rounded-[3px] bg-muted" />Morning and evening</li>
+            <li className="flex items-center gap-2"><span className="h-4 w-6 rounded-[3px] bg-[#3d4756] dark:bg-black/40" />Night</li>
+            <li className="flex items-center gap-2"><span className="w-6 text-center italic">07</span>The day before or after</li>
           </ul>
         </section>
         <p className="mt-auto text-xs text-muted-foreground">Daylight saving is counted for the date you pick, so a meeting set for March shows March’s clocks.</p>

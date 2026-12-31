@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Panel } from '@/components/editorial'
+import { Panel } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { upload, useLimits } from '@/lib/api'
 import { cn, formatBytes } from '@/lib/utils'
@@ -79,14 +79,14 @@ export function useOpenPdf(what: string, onOpen?: (doc: Doc) => void) {
 /** Before a PDF is open: the drop zone, then the upload while its pages are read. */
 export function PdfStart({ reading, error, hint, onFiles }: { reading: { file: File; sent: number } | null; error: string; hint: string; onFiles: (files: File[]) => void }) {
   return reading ? (
-    <Panel label="Reading pages" aside={<span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{reading.file.name}</span>}>
+    <Panel label="Reading pages" aside={<span className="min-w-0 truncate text-sm text-muted-foreground">{reading.file.name}</span>}>
       <UploadProgress sent={reading.sent} working="Drawing the pages…" />
     </Panel>
   ) : (
-    <div className="space-y-4">
+    <div className="flex flex-1 flex-col gap-4">
       <Dropzone accept={ACCEPT} title="Drop a PDF here" hint={hint} onFiles={onFiles} />
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-center text-sm text-destructive">
           {error}
         </p>
       )}
@@ -120,28 +120,21 @@ export function usePicked() {
 }
 
 /** A grid of page tiles that scrolls on its own. */
-export const pageGrid = 'grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] content-start gap-x-3 gap-y-5 overflow-y-auto pt-1 pr-1'
+export const pageGrid = 'grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] content-start gap-x-3 gap-y-5 overflow-y-auto pt-1 pr-1'
 
-const fills = {
-  none: 'bg-background text-muted-foreground border-foreground/35',
-  cat: 'bg-(--cat) text-(--cat-fg) border-foreground',
-  ink: 'bg-foreground text-background border-foreground',
-  off: 'border-dashed bg-background text-muted-foreground/50 border-foreground/35',
-}
-// With a picture of the page: picked pages are printed over in the category colour, ink ones get a heavier frame,
-// and pages left out fade.
-const framed = {
-  none: 'border-foreground/35',
-  cat: 'border-foreground',
-  ink: 'border-foreground ring-2 ring-foreground',
-  off: 'border-dashed border-foreground/35 [&>img]:opacity-30',
+// A page's tile: picked pages are ringed in the accent, pages left out fade.
+const looks = {
+  none: 'border-input/60',
+  cat: 'border-transparent ring-2 ring-ring',
+  ink: 'border-transparent ring-2 ring-ring',
+  off: 'border-dashed border-input/60 text-muted-foreground [&>img]:opacity-30',
 }
 
 type PageProps = {
   n: number
   size: [number, number]
   thumb?: string | null
-  fill: keyof typeof fills
+  fill: keyof typeof looks
   /** A quarter turn or more, clockwise, on top of how the page already shows. */
   turn?: number
   note?: string
@@ -150,21 +143,37 @@ type PageProps = {
   onClick?: (shift: boolean) => void
 }
 
+/** Every page small, down the side of the one in view, to go straight to it. Wide screens only, where there's room beside it;
+ * nothing for a PDF of one page. */
+export function PageStrip({ doc, page, onPick }: { doc: Doc; page: number; onPick: (page: number) => void }) {
+  if (doc.pages.length < 2) return null
+  return (
+    <ol aria-label="Pages" className="hidden w-20 shrink-0 space-y-3 overflow-y-auto p-1 lg:block">
+      {doc.pages.map(([w, h], i) => (
+        <li key={i}>
+          <button type="button" aria-label={`Page ${i + 1}`} aria-current={i === page ? 'page' : undefined} onClick={() => onPick(i)} className="group block w-full space-y-1 text-center text-xs text-muted-foreground outline-none aria-[current=page]:font-semibold aria-[current=page]:text-foreground">
+            <span
+              className="block w-full bg-white bg-contain bg-center bg-no-repeat shadow-sm ring-1 ring-border group-hover:ring-ring group-focus-visible:ring-3 group-focus-visible:ring-ring/50 group-aria-[current=page]:ring-2 group-aria-[current=page]:ring-ring"
+              style={{ aspectRatio: `${w} / ${h}`, backgroundImage: doc.thumbs[i] ? `url(${doc.thumbs[i]})` : undefined }}
+            />
+            {i + 1}
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /** A page drawn to its shape, showing its picture (or just its number). A button when it can be picked. */
 export function Page({ n, size, thumb, fill, turn = 0, note, pressed = fill !== 'none', onClick }: PageProps) {
   const sideways = turn % 180 !== 0
   const [w, h] = sideways ? [size[1], size[0]] : size
-  // Scaled to fit a 100 × 130 px cell, so landscape pages lie down.
-  const s = Math.min(100 / (w || 1), 130 / (h || 1))
+  // Scaled to fit a 136 × 176 px cell, so landscape pages lie down.
+  const s = Math.min(136 / (w || 1), 176 / (h || 1))
   const [pw, ph] = [Math.max(18, w * s), Math.max(18, h * s)]
   const paper = (
     <span
-      className={cn(
-        'relative isolate flex items-center justify-center overflow-hidden border-2 text-lg tabular-nums transition-[background-color,color,border-color,box-shadow,translate,width,height] duration-200',
-        display,
-        thumb ? framed[fill] : fills[fill],
-        onClick && 'group-hover:-translate-y-1',
-      )}
+      className={cn('relative isolate flex items-center justify-center overflow-hidden rounded-sm border bg-background text-sm tabular-nums transition-[border-color,box-shadow,width,height] duration-200', looks[fill], onClick && fill !== 'cat' && fill !== 'ink' && 'group-hover:border-ring')}
       style={{ width: pw, height: ph }}
     >
       {thumb ? (
@@ -177,16 +186,15 @@ export function Page({ n, size, thumb, fill, turn = 0, note, pressed = fill !== 
             className="absolute top-1/2 left-1/2 max-w-none bg-white transition-[transform,opacity] duration-200"
             style={{ width: sideways ? ph : pw, height: sideways ? pw : ph, transform: `translate(-50%, -50%) rotate(${turn}deg)` }}
           />
-          <span className={cn('absolute inset-0 bg-(--cat) mix-blend-multiply transition-opacity duration-200', fill === 'cat' ? 'opacity-100' : 'opacity-0')} />
-          <span className="absolute bottom-0 left-0 min-w-6 bg-foreground px-1 text-center text-sm leading-5 text-background">{n}</span>
+          <span className={cn('absolute bottom-1 left-1 min-w-5 rounded-sm px-1 text-center text-xs leading-5 font-semibold', fill === 'cat' || fill === 'ink' ? 'bg-primary text-primary-foreground' : 'bg-white/90 text-[#1a1f26] shadow-[0_0_0_1px_rgb(0_0_0/0.12)]')}>{n}</span>
         </>
       ) : (
         n
       )}
     </span>
   )
-  const label = <span className="h-4 font-mono text-[0.65rem] whitespace-nowrap uppercase">{note}</span>
-  const cell = 'group flex h-[9.5rem] w-full flex-col items-center justify-end gap-1.5'
+  const label = <span className="h-4 text-xs whitespace-nowrap text-muted-foreground">{note}</span>
+  const cell = 'group flex h-[12.75rem] w-full flex-col items-center justify-end gap-1.5'
   return onClick ? (
     <button type="button" aria-pressed={pressed} aria-label={`Page ${n}`} onClick={(e) => onClick(e.shiftKey)} className={cn(cell, 'cursor-pointer outline-none focus-visible:[&>span:first-child]:ring-3 focus-visible:[&>span:first-child]:ring-ring/50')}>
       {paper}

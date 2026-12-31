@@ -1,7 +1,7 @@
 import { Check, Copy, Eraser, FileUp, LoaderCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
@@ -104,7 +104,7 @@ export default function JsonFormatter() {
 
   return (
     // Exactly a screen tall on wide screens: input and output side by side, the settings on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <div className="grid min-h-0 gap-x-6 gap-y-6 lg:grid-cols-2">
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label="Input">
@@ -129,8 +129,8 @@ export default function JsonFormatter() {
         </section>
         <section className="relative flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label="Output">{lines > 0 && `${lines.toLocaleString()} ${lines === 1 ? 'line' : 'lines'}`}</Head>
-          <Textarea id="json-output" aria-label="Formatted JSON" readOnly spellCheck={false} placeholder="Formatted JSON appears here" className={cn(box, 'bg-muted/40')} value={output} />
-          {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-12 z-10 border bg-background/90 p-2 shadow-sm" />}
+          <Textarea id="json-output" aria-label="Formatted JSON" readOnly spellCheck={false} placeholder="Formatted JSON appears here" className={cn(box, 'border-border')} value={output} />
+          {busy && <UploadProgress sent={sent} working="Formatting…" className="absolute inset-x-3 top-12 z-10 rounded-lg border bg-background p-2.5 shadow-md" />}
         </section>
       </div>
 
@@ -157,7 +157,7 @@ export default function JsonFormatter() {
           {/* Valid: the line count in the category colour. Invalid: where the mistake is, in red. */}
           {error ? (
             <div data-anim="error">
-              <Figure on className="bg-destructive text-white" value={error.line ? `${error.line}:${error.column}` : '!'} label={error.line ? 'Mistake at line : column' : 'Not formatted'} />
+              <Figure on className="bg-destructive/10 text-destructive" value={error.line ? `${error.line}:${error.column}` : '!'} label={error.line ? 'Mistake at line : column' : 'Not formatted'} />
               <p role="alert" className="mt-2 text-xs text-destructive">
                 {error.message}
               </p>

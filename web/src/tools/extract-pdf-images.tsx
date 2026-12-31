@@ -1,7 +1,7 @@
 import { Download, Plus, RotateCcw } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { compact, Page, pageGrid, parsePages, PdfStart, useOpenPdf, usePicked } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
@@ -56,9 +56,9 @@ export default function ExtractPdfImages() {
 
   return (
     // Exactly a screen tall on wide screens: the pages on the left (scrolling on their own), the pick and the download on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`Pages · ${pad(count)}`}>
+        <Head label={`Pages · ${count}`}>
           <span className="min-w-0 truncate" title={doc.file.name}>
             {doc.file.name}
           </span>
@@ -98,7 +98,7 @@ export default function ExtractPdfImages() {
 
         <section className="space-y-3">
           <Head label="Pictures">{found !== null && 'Done'}</Head>
-          <Figure on={found !== null} value={found !== null ? pad(found) : '—'} label={found === null ? 'Found once you extract' : found === 1 ? 'Picture found' : 'Pictures found, in a ZIP'} />
+          <Figure on={found !== null} value={found !== null ? found : '—'} label={found === null ? 'Found once you extract' : found === 1 ? 'Picture found' : 'Pictures found, in a ZIP'} />
           <p className="text-xs text-muted-foreground">JPEGs come out exactly as they were stored; other pictures as PNG. A picture used on several pages comes out once.</p>
           <UseIn disabled={busy || !pages.length} onClick={() => run(passOn)}>
             <Button data-anim="download" className="w-full" disabled={busy || !pages.length} onClick={() => run(saveAs)}>

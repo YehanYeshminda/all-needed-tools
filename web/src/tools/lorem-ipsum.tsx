@@ -42,7 +42,7 @@ export default function LoremIpsum() {
             {copied ? 'Copied' : 'Copy'}
           </Button>
         </Head>
-        <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto border-2 border-foreground px-4 py-3 leading-relaxed whitespace-pre-wrap md:px-6 md:py-5', html ? 'bg-muted/40 font-mono text-sm break-all' : 'text-pretty md:text-lg')}>
+        <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background px-4 py-3 leading-relaxed whitespace-pre-wrap md:px-6 md:py-5', html ? 'font-mono text-sm break-all' : 'text-pretty md:text-lg')}>
           {data?.text}
         </output>
         {error && (

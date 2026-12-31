@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, Download, Plus, RotateCcw } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
-import { parsePages, PdfStart, useOpenPdf } from '@/components/pdf-pages'
+import { dropping, Head, useFitScreen, workbench } from '@/components/editorial'
+import { PageStrip, parsePages, PdfStart, useOpenPdf } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -96,7 +96,7 @@ export default function PdfStamp() {
 
   return (
     // Exactly a screen tall on wide screens: one page as it will look on the left, the settings on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
         <Head label={`Page ${page + 1} of ${count}`}>
           <span className="min-w-0 truncate" title={doc.file.name}>
@@ -111,20 +111,23 @@ export default function PdfStamp() {
             </Button>
           </span>
         </Head>
-        <div className="flex min-h-80 flex-1 items-center justify-center bg-muted/50 p-4 lg:min-h-0">
-          <svg viewBox={`0 0 ${w} ${h}`} className="max-h-full max-w-full border-2 border-foreground bg-white shadow-[6px_6px_0_var(--foreground)]" style={{ aspectRatio: `${w} / ${h}`, height: '100%' }} role="img" aria-label={`Preview of page ${page + 1}`}>
-            {doc.thumbs[page] && <image href={doc.thumbs[page]!} width={w} height={h} preserveAspectRatio="none" />}
-            {text && (
-              <text x={w / 2} y={h / 2} textAnchor="middle" dominantBaseline="central" fontFamily="Helvetica, Arial, sans-serif" fontSize={wmSize} fill={color} opacity={opacity / 100} transform={`rotate(${-angle} ${w / 2} ${h / 2})`}>
-                {text}
-              </text>
-            )}
-            {pageLabel && (
-              <text x={nx} y={ny} fontFamily="Helvetica, Arial, sans-serif" fontSize={NUMBER_SIZE} fill="#000">
-                {pageLabel}
-              </text>
-            )}
-          </svg>
+        <div className="flex min-h-80 flex-1 gap-5 lg:min-h-0">
+          <PageStrip doc={doc} page={page} onPick={setShown} />
+          <div className="flex min-w-0 flex-1 items-center justify-center">
+            <svg viewBox={`0 0 ${w} ${h}`} className="max-h-full max-w-full bg-white shadow-md" style={{ aspectRatio: `${w} / ${h}`, height: '100%' }} role="img" aria-label={`Preview of page ${page + 1}`}>
+              {doc.thumbs[page] && <image href={doc.thumbs[page]!} width={w} height={h} preserveAspectRatio="none" />}
+              {text && (
+                <text x={w / 2} y={h / 2} textAnchor="middle" dominantBaseline="central" fontFamily="Helvetica, Arial, sans-serif" fontSize={wmSize} fill={color} opacity={opacity / 100} transform={`rotate(${-angle} ${w / 2} ${h / 2})`}>
+                  {text}
+                </text>
+              )}
+              {pageLabel && (
+                <text x={nx} y={ny} fontFamily="Helvetica, Arial, sans-serif" fontSize={NUMBER_SIZE} fill="#000">
+                  {pageLabel}
+                </text>
+              )}
+            </svg>
+          </div>
         </div>
         {reading && <UploadProgress sent={reading.sent} working="Drawing the pages…" />}
       </section>
@@ -139,7 +142,7 @@ export default function PdfStamp() {
           {numbers && (
             <div className="grid grid-cols-[auto_1fr] gap-3">
               {/* Where on the page: a little page with six spots. */}
-              <div role="radiogroup" aria-label="Position" className="grid aspect-[1/1.3] w-16 grid-cols-3 grid-rows-[auto_1fr_auto] gap-1 border-2 border-foreground p-1">
+              <div role="radiogroup" aria-label="Position" className="grid aspect-[1/1.3] w-16 grid-cols-3 grid-rows-[auto_1fr_auto] gap-1 rounded-lg border p-1">
                 {PLACES.map((p, i) => (
                   <button
                     key={p}
@@ -148,7 +151,7 @@ export default function PdfStamp() {
                     aria-checked={place === p}
                     aria-label={p.replace('-', ' ')}
                     onClick={() => setPlace(p)}
-                    className={cn('h-3 border border-foreground/40 transition-colors hover:bg-foreground/20', place === p && 'border-foreground bg-(--cat)', i >= 3 && 'row-start-3')}
+                    className={cn('h-3 rounded-[2px] border border-input/70 transition-colors hover:bg-muted', place === p && 'border-primary bg-primary dark:border-ring dark:bg-ring', i >= 3 && 'row-start-3')}
                   />
                 ))}
               </div>
@@ -182,7 +185,7 @@ export default function PdfStamp() {
             <div className="space-y-3">
               <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Colour">
                 {Object.entries(COLORS).map(([value, name]) => (
-                  <button key={value} type="button" role="radio" aria-checked={color === value} aria-label={name} title={name} onClick={() => setColor(value as keyof typeof COLORS)} className={cn('size-7 border-2 border-foreground/30', color === value && 'border-foreground ring-2 ring-foreground ring-offset-2 ring-offset-background')} style={{ background: value }} />
+                  <button key={value} type="button" role="radio" aria-checked={color === value} aria-label={name} title={name} onClick={() => setColor(value as keyof typeof COLORS)} className={cn('size-6 rounded-full border border-input', color === value && 'ring-2 ring-foreground ring-offset-2 ring-offset-background')} style={{ background: value }} />
                 ))}
                 <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="ml-auto" value={span} onValueChange={(v) => v && setSpan(v as keyof typeof SPANS)} aria-label="Size">
                   {Object.entries(SPANS).map(([value, name]) => (

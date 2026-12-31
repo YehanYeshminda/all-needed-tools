@@ -1,78 +1,40 @@
 import { type ComponentProps, type CSSProperties, type ReactNode, type RefObject, useEffect, useRef } from 'react'
-import { SqueezeText } from '@/components/squeeze-text'
 import { reducedMotion } from '@/lib/gsap'
 import { cn } from '@/lib/utils'
 
-// The app's page language (the "poster" look): heavy wide uppercase titles, mono labels, ink rules, flat colour blocks.
+// The pieces every page is made of. The look is a quiet desktop app: sentence case, one accent, and hairlines only where
+// two areas meet.
 
-/** Small uppercase mono label, used above sections and figures. */
-export const eyebrow = 'font-mono text-xs tracking-[0.08em] uppercase'
+/** A small heading above a list or a block. */
+export const eyebrow = 'text-sm font-semibold'
 
-/** Heavy, wide, uppercase: the poster display face. Add a size. */
-export const display = 'font-black font-stretch-125% uppercase'
+/** Big figures and results. Add a size. */
+export const display = 'font-semibold tracking-[-0.015em]'
 
-/** Side padding shared by full-width sections, matching the top bar. */
-export const gutter = 'px-4 md:px-8 xl:px-12'
+type HeaderProps = { title: string; description?: string; meta?: ReactNode; action?: ReactNode }
 
-type BandProps = Omit<ComponentProps<'section'>, 'title'> & {
-  kicker: ReactNode
-  title: string
-  description: string
-  meta?: ReactNode
-  action?: ReactNode
-}
-
-/**
- * A page's full-width header block, in its category's colour (data-cat) or ink.
- * Children go along its bottom edge (the tool tabs on narrow screens). Its colour glides to the
- * next tool's when you switch, and the title squeezes under the mouse.
- */
-export function Band({ kicker, title, description, meta, action, children, className, ...props }: BandProps) {
+/** The line at the top of a page: its name, what it's for, and what you can do with the page itself on the right. */
+export function PageHeader({ title, description, meta, action }: HeaderProps) {
   return (
-    <section className={cn('group/band bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))] transition-colors duration-300', className)} {...props}>
-      <div className={cn(gutter, 'flex items-start justify-between gap-5 pt-7 pb-6')}>
-        <div className="min-w-0 space-y-3">
-          <p className={cn(eyebrow, 'flex items-center gap-2')}>{kicker}</p>
-          <SqueezeText key={title} lines={[title]} label={title} className={cn(display, 'text-[clamp(2rem,5vw,4.5rem)] leading-[0.9] tracking-[-0.03em] text-balance')} />
-          <p className="max-w-3xl text-pretty md:text-[1.05rem]">
-            {description}
-            {meta && <span className="ml-2 font-mono text-xs uppercase">{meta}</span>}
-          </p>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-/**
- * A tool page's header: one line in its category's colour, so the tool itself starts near the top of the screen.
- * On phones the description drops to a second line. Children go along its bottom edge (the tool tabs on narrow screens).
- */
-export function Strip({ kicker, title, description, meta, action, children, className, ...props }: BandProps) {
-  return (
-    <section className={cn('bg-[var(--cat,var(--foreground))] text-[var(--cat-fg,var(--background))] transition-colors duration-300', className)} {...props}>
-      <div className={cn(gutter, 'flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 py-2.5 md:flex-nowrap')}>
-        <p className={cn(eyebrow, 'hidden shrink-0 sm:block')}>{kicker}</p>
-        {/* On phones a long name ("Page numbers & watermark") wraps beside the pin instead of running off the screen. */}
-        <h1 className={cn(display, 'min-w-0 flex-1 text-xl leading-none tracking-[-0.02em] text-balance md:flex-none md:text-2xl')}>{title}</h1>
-        <p className="order-last w-full text-sm text-pretty md:order-none md:w-auto md:min-w-0 md:flex-1 md:basis-0 md:truncate" title={description}>
+    <header className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-0.5 border-b px-4 py-2 md:flex-nowrap md:px-6">
+      {/* On phones a long name ("Page numbers & watermark") wraps beside the pin instead of running off the screen. */}
+      <h1 className="min-w-0 flex-1 text-lg leading-tight font-semibold text-balance md:flex-none">{title}</h1>
+      {description && (
+        <p className="order-last w-full text-sm text-pretty text-muted-foreground md:order-none md:w-auto md:min-w-0 md:flex-1 md:basis-0 md:truncate" title={description}>
           {description}
         </p>
-        {meta && <span className="hidden shrink-0 font-mono text-xs whitespace-nowrap uppercase lg:block">{meta}</span>}
-        <div className="ml-auto flex shrink-0 items-center">{action}</div>
-      </div>
-      {children}
-    </section>
+      )}
+      {meta && <span className="hidden shrink-0 text-sm whitespace-nowrap text-muted-foreground lg:block">{meta}</span>}
+      {action}
+    </header>
   )
 }
 
-/** A labelled block with a hairline under its label. */
+/** A labelled block. */
 export function Panel({ label, aside, className, children, ...props }: Omit<ComponentProps<'section'>, 'title'> & { label: ReactNode; aside?: ReactNode }) {
   return (
-    <section className={cn('space-y-5', className)} {...props}>
-      <header className="flex min-h-9 items-center justify-between gap-3 border-b-2 border-foreground pb-2">
+    <section className={cn('space-y-4', className)} {...props}>
+      <header className="flex min-h-8 items-center justify-between gap-3">
         <h2 className={eyebrow}>{label}</h2>
         {aside}
       </header>
@@ -86,30 +48,32 @@ export function Spec({ label, children, className, valueClassName }: { label: Re
   return (
     <div className={cn('flex items-baseline justify-between gap-4 px-4 py-2.5', className)}>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn('text-right font-mono text-xs tabular-nums', valueClassName)}>{children}</dd>
+      <dd className={cn('text-right tabular-nums', valueClassName)}>{children}</dd>
     </div>
   )
 }
 
-/** "01", "02"… */
-export const pad = (n: number) => String(n).padStart(2, '0')
-
-/** A slim section heading for screen-sized tools: mono label on the left, a note on the right. */
+/** A section's heading in a tool: its name on the left, a note on the right. */
 export function Head({ label, children }: { label: string; children?: ReactNode }) {
   return (
-    <header className="flex min-h-7 items-center justify-between gap-3 border-b-2 border-foreground pb-1.5">
+    <header className="flex min-h-6 items-center justify-between gap-3">
       {/* The label stays on one line; a long note wraps (or truncates) instead. */}
       <h2 className={cn(eyebrow, 'shrink-0')}>{label}</h2>
-      <span className="flex min-w-0 items-center gap-3 text-right font-mono text-xs text-muted-foreground">{children}</span>
+      <span className="flex min-w-0 items-center gap-3 text-right text-sm text-muted-foreground tabular-nums">{children}</span>
     </header>
   )
 }
 
-/** A screen-sized tool: on wide screens it fills the screen below the top bar and the tool's strip (4rem + 3.5rem + 2rem
- * padding above and below), the work on the left and a 300px column of settings on the right. That column scrolls down
- * but never sideways: a pop animation overshooting its edge would otherwise flash a scrollbar. On phones it's one column
- * exactly the screen's width (`grid-cols-1`), so a long line of code scrolls in its own box instead of widening the page. */
-export const workbench = 'grid scroll-mt-24 grid-cols-1 gap-x-10 gap-y-6 transition-shadow lg:h-[max(34rem,calc(100svh-11.5rem))] lg:grid-cols-[minmax(0,1fr)_300px] lg:[&>aside]:overflow-x-hidden'
+/** A tool with something open: the desk on the left, where the file or text lies, and its options in a white column on the
+ * right. It reaches the edges of the page (<main> has that much padding), and on wide screens it's exactly as tall as the
+ * screen below the page's header (3.5rem) and, below 1280px, the top bar (another 3.5rem). The options scroll down but never
+ * sideways: a pop animation overshooting their edge would otherwise flash a scrollbar. On phones it's one column exactly the
+ * screen's width (`grid-cols-1`), so a long line of code scrolls in its own box instead of widening the page. */
+export const workbench =
+  '-m-4 grid flex-1 scroll-mt-14 grid-cols-1 content-start *:p-4 md:-m-6 md:*:p-6 lg:h-[max(34rem,calc(100svh-7rem))] lg:flex-none lg:grid-cols-[minmax(0,1fr)_19rem] lg:content-stretch xl:h-[max(34rem,calc(100svh-3.5rem))] [&>aside]:border-t [&>aside]:bg-background lg:[&>aside]:overflow-x-hidden lg:[&>aside]:border-t-0 lg:[&>aside]:border-l lg:[&>aside]:p-5'
+
+/** What a drop area or a tool looks like while a file is held over it. */
+export const dropping = 'outline-2 -outline-offset-2 outline-ring'
 
 /**
  * An image tool's preview box on phones: exactly as tall as the picture needs at the column's width (plus `pad` the tool
@@ -119,33 +83,33 @@ export const workbench = 'grid scroll-mt-24 grid-cols-1 gap-x-10 gap-y-6 transit
 export const fitPreview = 'h-(--fit) max-h-[min(60svh,30rem)] min-h-40 flex-none lg:h-auto lg:max-h-none lg:min-h-0 lg:flex-1'
 export const fitHeight = (ratio: number, pad = '0rem') => ({ '--fit': ratio > 0 ? `calc((100cqw - ${pad}) / ${ratio} + ${pad})` : '20rem' }) as CSSProperties
 
-/** When `active` turns true (the first file or text is in), scrolls the band away so the whole workbench fits the screen. */
+/** When `active` turns true (the first file or text is in), scrolls the header away so the whole workbench fits the screen. */
 export function useFitScreen(root: RefObject<HTMLElement | null>, active: boolean) {
   const was = useRef(false)
   useEffect(() => {
-    if (active && !was.current) root.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    if (active && !was.current) root.current?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
     was.current = active
   }, [active, root])
 }
 
 /**
- * A workbench's main number as a poster block: in the category colour when `on`, a dashed outline while there's nothing yet.
- * The number grows with the screen but never past what the block's width holds (a 4-character "−56%" beside a short label);
- * text values longer than that get smaller. The label wraps beside it, or goes underneath when even one word won't fit.
+ * A tool's main number, with what it means beside it: tinted with the accent when `on`, grey while there's nothing yet.
+ * Text longer than a number gets smaller to stay on one line; the label wraps beside it, or goes underneath when even one
+ * word won't fit.
  */
 export function Figure({ on, value, label, className }: { on: boolean; value: ReactNode; label: ReactNode; className?: string }) {
   const length = typeof value === 'string' || typeof value === 'number' ? String(value).length : 0
   return (
-    <div className={cn('@container flex flex-wrap items-end justify-between gap-x-3 gap-y-1 px-4 py-3', on ? 'bg-(--cat) text-(--cat-fg)' : 'border-2 border-dashed border-foreground/30 text-muted-foreground', className)}>
-      <p data-anim="figure" className={cn(display, 'shrink-0 origin-bottom-left text-[min(clamp(2.75rem,8svh,4.5rem),23cqi)] leading-[0.85] tracking-[-0.03em] tabular-nums')}>
-        {length > 4.5 ? <span style={{ fontSize: `${4.5 / length}em` }}>{value}</span> : value}
+    <div className={cn('flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-lg px-4 py-3', on ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground', className)}>
+      <p data-anim="figure" className={cn(display, 'shrink-0 origin-left text-[1.75rem] leading-tight tabular-nums')}>
+        {length > 8 ? <span style={{ fontSize: `${Math.max(0.6, 8 / length)}em` }}>{value}</span> : value}
       </p>
-      <p className="ml-auto max-w-[9rem] min-w-min grow basis-0 pb-0.5 text-right font-mono text-[0.7rem] leading-tight uppercase">{label}</p>
+      <p className="ml-auto max-w-[10rem] min-w-min grow basis-0 text-right text-sm leading-snug">{label}</p>
     </div>
   )
 }
 
-/** A small "New" label for tools that came out lately (see isNew). Pass colours to sit it on a category block. */
+/** A small "New" label for tools that came out lately (see isNew). */
 export function NewTag({ className, children = 'New' }: { className?: string; children?: ReactNode }) {
-  return <span className={cn('shrink-0 bg-foreground px-1.5 py-1 font-mono text-[0.625rem] leading-none font-medium tracking-wider whitespace-nowrap text-background uppercase', className)}>{children}</span>
+  return <span className={cn('shrink-0 rounded-sm bg-accent px-1.5 py-0.5 text-xs leading-none font-medium whitespace-nowrap text-accent-foreground', className)}>{children}</span>
 }

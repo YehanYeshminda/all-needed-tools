@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download, ImagePlus, Plus, RotateCcw, X } fr
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -167,7 +167,7 @@ export default function WatermarkImage() {
 
   return (
     // Exactly a screen tall on wide screens: a photo with the mark on it on the left, the settings on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="@container flex min-h-0 flex-col gap-3">
         <Head label={photos.length > 1 ? `Photo ${photos.indexOf(photo) + 1} of ${photos.length}` : 'Photo'}>
           <span className="min-w-0 truncate" title={photo.file.name}>
@@ -195,8 +195,8 @@ export default function WatermarkImage() {
             <X />
           </Button>
         </Head>
-        <div className={cn('flex items-center justify-center bg-muted/50 p-4', fitPreview)} style={fitHeight(w / h, '2rem')}>
-          <svg viewBox={`0 0 ${w} ${h}`} className="max-h-full max-w-full border-2 border-foreground" style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label="Preview of the watermarked photo">
+        <div className={cn('flex items-center justify-center', fitPreview)} style={fitHeight(w / h)}>
+          <svg viewBox={`0 0 ${w} ${h}`} className="max-h-full max-w-full" style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label="Preview of the watermarked photo">
             <defs>
               <clipPath id="photo">
                 <rect width={w} height={h} />
@@ -223,7 +223,7 @@ export default function WatermarkImage() {
               {odd && <p role="alert" className="text-xs text-destructive">“{odd}” can’t be used: Latin letters, numbers and common symbols only. For other writing, use a logo.</p>}
               <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Colour">
                 {Object.entries(INKS).map(([value, name]) => (
-                  <button key={value} type="button" role="radio" aria-checked={ink === value} aria-label={name} title={name} onClick={() => setInk(value as keyof typeof INKS)} className={cn('size-7 border-2 border-foreground/30', ink === value && 'border-foreground ring-2 ring-foreground ring-offset-2 ring-offset-background')} style={{ background: value }} />
+                  <button key={value} type="button" role="radio" aria-checked={ink === value} aria-label={name} title={name} onClick={() => setInk(value as keyof typeof INKS)} className={cn('size-6 rounded-full border border-input', ink === value && 'ring-2 ring-foreground ring-offset-2 ring-offset-background')} style={{ background: value }} />
                 ))}
               </div>
             </div>
@@ -245,9 +245,9 @@ export default function WatermarkImage() {
             </Toggle>
           </Head>
           {!tile && (
-            <div role="radiogroup" aria-label="Position" className="grid aspect-[3/2] w-28 grid-cols-3 gap-1 border-2 border-foreground p-1">
+            <div role="radiogroup" aria-label="Position" className="grid aspect-[3/2] w-28 grid-cols-3 gap-1 rounded-lg border p-1">
               {PLACES.map((p) => (
-                <button key={p} type="button" role="radio" aria-checked={place === p} aria-label={p.replace('-', ' ')} onClick={() => setPlace(p)} className={cn('border border-foreground/40 transition-colors hover:bg-foreground/20', place === p && 'border-foreground bg-(--cat)')} />
+                <button key={p} type="button" role="radio" aria-checked={place === p} aria-label={p.replace('-', ' ')} onClick={() => setPlace(p)} className={cn('rounded-[2px] border border-input/70 transition-colors hover:bg-muted', place === p && 'border-primary bg-primary dark:border-ring dark:bg-ring')} />
               ))}
             </div>
           )}

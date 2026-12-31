@@ -2,7 +2,7 @@ import { Download, Eraser, Plus, RotateCcw, X } from 'lucide-react'
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
@@ -167,7 +167,7 @@ export default function BlurImage() {
 
   return (
     // Exactly a screen tall on wide screens: the picture with its boxes on the left, how they're hidden on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="@container flex min-h-0 flex-col gap-3">
         <Head label="Picture">
           <span className="min-w-0 truncate" title={src.file.name}>
@@ -190,7 +190,7 @@ export default function BlurImage() {
                 onPointerDown={(e) => grab(b, 'move', e)}
                 onFocus={() => setSelected(b.id)}
                 onKeyDown={(e) => keys(b, e)}
-                className={cn('absolute cursor-move border-2 border-dashed outline-none', selected === b.id ? 'border-(--cat) bg-(--cat)/10' : 'border-white shadow-[0_0_0_1px_rgb(0_0_0/0.6)]')}
+                className={cn('absolute cursor-move border-2 border-dashed outline-none', selected === b.id ? 'border-ring bg-ring/10' : 'border-white shadow-[0_0_0_1px_rgb(0_0_0/0.6)]')}
                 style={{ left: pct(b.x, W), top: pct(b.y, H), width: pct(b.w, W), height: pct(b.h, H) }}
               >
                 <button
@@ -198,15 +198,15 @@ export default function BlurImage() {
                   aria-label={`Remove box ${i + 1}`}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => remove(b.id)}
-                  className="absolute -top-3 -right-3 grid size-6 place-items-center bg-foreground text-background hover:bg-destructive [&_svg]:size-3.5"
+                  className="absolute -top-3 -right-3 grid size-6 place-items-center rounded-full bg-foreground text-background hover:bg-destructive [&_svg]:size-3.5"
                 >
                   <X />
                 </button>
-                <span aria-hidden onPointerDown={(e) => grab(b, 'size', e)} className="absolute -right-1.5 -bottom-1.5 size-3.5 cursor-nwse-resize border-2 border-foreground bg-white" />
+                <span aria-hidden onPointerDown={(e) => grab(b, 'size', e)} className="absolute -right-1.5 -bottom-1.5 size-3 cursor-nwse-resize border border-primary bg-white" />
               </div>
             ))}
           </div>
-          {busy && <UploadProgress sent={sent} working="Hiding…" className="absolute inset-x-4 bottom-4 bg-background p-3" />}
+          {busy && <UploadProgress sent={sent} working="Hiding…" className="absolute inset-x-3 bottom-3 rounded-lg border bg-background p-2.5 shadow-md" />}
           {error && !busy && (
             <p role="alert" className="absolute inset-x-4 bottom-4 bg-background p-3 text-sm text-destructive">
               {error}
@@ -217,7 +217,7 @@ export default function BlurImage() {
 
       <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto">
         <section className="space-y-3">
-          <Head label={`Boxes · ${pad(boxes.length)}`}>
+          <Head label={`Boxes · ${boxes.length}`}>
             <Button variant="ghost" size="xs" disabled={!boxes.length} onClick={() => setBoxes([])}>
               <Eraser />
               Clear
@@ -226,7 +226,7 @@ export default function BlurImage() {
           {boxes.length ? (
             <p className="text-xs text-muted-foreground">Drag a box to move it, its corner to size it. Draw more anywhere on the picture.</p>
           ) : (
-            <p className={cn(display, 'text-2xl leading-none')}>Drag over what to hide</p>
+            <p className={"text-sm"}>Drag over what to hide</p>
           )}
         </section>
 

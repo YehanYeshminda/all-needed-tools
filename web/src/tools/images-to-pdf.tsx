@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { display, Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription } from '@/components/ui/field'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { upload, useLimits } from '@/lib/api'
-import { catColor, Flip, gsap, stamp, useGSAP } from '@/lib/gsap'
+import { Flip, gsap, stamp, useGSAP } from '@/lib/gsap'
 import { accepts, useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 import { IMAGES as ACCEPT } from '@/lib/formats'
@@ -60,7 +60,6 @@ export default function ImagesToPdf() {
         targets: list.current?.querySelectorAll('[data-flip-id]'),
         duration: 0.3,
         ease: 'power3.inOut',
-        onEnter: (added) => gsap.fromTo(added, { backgroundColor: (_: number, el: Element) => catColor(el) }, { backgroundColor: 'transparent', duration: 0.7, ease: 'power2.out', clearProps: 'backgroundColor' }),
       })
     },
     { dependencies: [items], scope: root },
@@ -130,9 +129,9 @@ export default function ImagesToPdf() {
 
   return (
     // Exactly a screen tall on wide screens: the pages in order on the left (scrolling on their own), the settings on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`Pages · ${pad(items.length)}`}>Drag to reorder · one page per picture</Head>
+        <Head label={`Pages · ${items.length}`}>Drag to reorder · one page per picture</Head>
         <ol ref={list} className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-x-5 gap-y-6 overflow-y-auto pt-2 pr-1">
           {items.map(({ id, file, url }, i) => (
             <li
@@ -160,22 +159,22 @@ export default function ImagesToPdf() {
               {/* A sheet of the chosen paper, with the picture on it as it will print. */}
               <div
                 className={cn(
-                  'relative flex cursor-grab items-center justify-center overflow-hidden border-2 border-foreground bg-white transition-[translate,box-shadow] duration-200 group-hover:-translate-y-0.5 active:cursor-grabbing',
-                  paper === 'fit' ? 'aspect-square bg-muted' : wide[id] ? 'aspect-[1.3/1]' : 'aspect-[1/1.3]',
-                  overIndex === i && dragIndex !== null && dragIndex !== i && (dragIndex < i ? 'shadow-[6px_0_0_var(--cat)]' : 'shadow-[-6px_0_0_var(--cat)]'),
+                  'relative flex cursor-grab items-center justify-center overflow-hidden rounded-lg border bg-white transition-shadow duration-200 active:cursor-grabbing',
+                  paper === 'fit' ? 'aspect-square bg-background' : wide[id] ? 'aspect-[1.3/1]' : 'aspect-[1/1.3]',
+                  overIndex === i && dragIndex !== null && dragIndex !== i && (dragIndex < i ? 'shadow-[4px_0_0_var(--ring)]' : 'shadow-[-4px_0_0_var(--ring)]'),
                 )}
                 style={{ padding: paper === 'fit' ? 0 : `${Number(margin) / 6}px` }}
               >
                 <img src={url} alt="" draggable={false} className="max-h-full max-w-full object-contain" onLoad={({ currentTarget: { naturalWidth: w, naturalHeight: h } }) => setWide((all) => ({ ...all, [id]: w > h }))} />
-                <span className={cn(display, 'absolute top-0 left-0 bg-foreground px-1.5 py-0.5 text-2xl leading-none text-background tabular-nums')}>{pad(i + 1)}</span>
-                <GripVertical aria-hidden className="absolute top-1 right-1 size-4 bg-background/80 text-muted-foreground" />
+                <span className={'absolute top-1.5 left-1.5 min-w-5 rounded-sm bg-background/90 px-1 text-center text-xs leading-5 font-semibold tabular-nums shadow-[0_0_0_1px_var(--border)]'}>{i + 1}</span>
+                <GripVertical aria-hidden className="absolute top-1.5 right-1 size-4 text-muted-foreground" />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold" title={file.name}>
                   {file.name}
                 </p>
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono text-xs text-muted-foreground">{formatBytes(file.size)}</span>
+                  <span className="text-xs text-muted-foreground">{formatBytes(file.size)}</span>
                   <span className="flex">
                     <Button variant="ghost" size="icon-xs" aria-label={`Move ${file.name} earlier`} disabled={i === 0} onClick={() => move(i, i - 1)}>
                       <ArrowLeft />
@@ -192,7 +191,7 @@ export default function ImagesToPdf() {
             </li>
           ))}
           <li>
-            <label className="flex aspect-[1/1.3] cursor-pointer flex-col items-center justify-center gap-1.5 border-2 border-dashed border-foreground/50 text-sm font-semibold transition-colors hover:border-foreground hover:bg-muted focus-within:border-foreground focus-within:bg-muted">
+            <label className="flex aspect-[1/1.3] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input text-sm font-semibold text-muted-foreground transition-colors hover:border-ring hover:text-foreground focus-within:border-ring focus-within:text-foreground">
               <Plus className="size-6" />
               Add pictures
               {addInput}
@@ -226,9 +225,9 @@ export default function ImagesToPdf() {
 
         <section className="space-y-3">
           <Head label="PDF">{result ? 'Ready' : null}</Head>
-          <Figure on value={pad(items.length)} label={items.length === 1 ? 'Page' : 'Pages'} />
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
-            <dt className="text-muted-foreground uppercase">Pictures</dt>
+          <Figure on value={items.length} label={items.length === 1 ? 'Page' : 'Pages'} />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm tabular-nums">
+            <dt className="text-muted-foreground">Pictures</dt>
             <dd className={cn('text-right', tooBig && 'text-destructive')}>
               <CountUp value={total} format={formatBytes} />
               {limits && ` of ${formatBytes(limits.pdf_total_bytes)}`}

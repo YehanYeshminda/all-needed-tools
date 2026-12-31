@@ -2,7 +2,7 @@ import { Download, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { display, dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -73,11 +73,11 @@ export default function CompressPdf() {
 
   const bar = (label: string, size: number | null, tone: string) => (
     <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3 font-mono text-xs uppercase">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
         <span>{label}</span>
         <span className="tabular-nums">{size === null ? '…' : formatBytes(size)}</span>
       </div>
-      <div className="h-10 border-2 border-foreground">
+      <div className="h-6 overflow-hidden rounded-md bg-muted">
         <div className={cn('h-full transition-[width] duration-500', tone)} style={{ width: size === null ? 0 : `${Math.max(0.5, (size / file.size) * 100)}%` }} />
       </div>
     </div>
@@ -85,30 +85,30 @@ export default function CompressPdf() {
 
   return (
     // Exactly a screen tall on wide screens: before and after on the left, the level and the download on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-6">
         <Head label="Size">
           <span className="min-w-0 truncate" title={file.name}>
             {file.name}
           </span>
         </Head>
-        <div className="space-y-5">
-          {bar('Before', file.size, 'bg-foreground')}
-          {bar('After', done?.size ?? null, 'bg-(--cat)')}
-        </div>
-        <div className="@container relative flex min-h-40 flex-1 items-center justify-center border-2 border-dashed border-foreground/30 p-6 text-center">
+        {/* How it went, over the two sizes; as tall whatever it says, so the bars stay put. */}
+        <div className="flex min-h-14 flex-col justify-end">
           {busy ? (
-            <UploadProgress sent={sent} working="Shrinking the pictures…" className="w-full max-w-sm" />
+            <UploadProgress sent={sent} working="Shrinking the pictures…" />
           ) : error ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-destructive">
               {error}
             </p>
           ) : done && !smaller ? (
-            <p className="max-w-sm text-sm text-muted-foreground">This PDF is already as small as this level can make it. Try Strong, or it may have no pictures to shrink.</p>
+            <p className="text-muted-foreground">This PDF is already as small as this level can make it. Try Strong, or it may have no pictures to shrink.</p>
           ) : (
-            // Never wider than the box: "smaller" alone is about 6.2 of these.
-            <p className={cn(display, 'text-[min(clamp(3rem,12svh,7rem),15cqi)] leading-none tabular-nums')}>{saved}% smaller</p>
+            <p className={cn(display, 'text-4xl leading-none tabular-nums')}>{saved}% smaller</p>
           )}
+        </div>
+        <div className="space-y-5">
+          {bar('Before', file.size, 'bg-muted-foreground/60')}
+          {bar('After', done?.size ?? null, 'bg-primary dark:bg-ring')}
         </div>
       </section>
 

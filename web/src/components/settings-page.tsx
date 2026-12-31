@@ -1,8 +1,8 @@
-import { ArrowRight, Check, RotateCcw, X } from 'lucide-react'
+import { Check, RotateCcw, X } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
-import { display, eyebrow, Head, pad, Spec } from '@/components/editorial'
+import { display, Head, Spec } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
@@ -21,9 +21,9 @@ const SECTIONS = [
   { id: 'json-formatter', tool: '/json-formatter', group: 'Tool defaults' },
   { id: 'time-zone-converter', tool: '/time-zone-converter', group: 'Tool defaults' },
   { id: 'data', title: 'Pinned & recent', group: 'Your data' },
-].map((s, i) => {
+].map((s) => {
   const tool = tools.find((t) => t.path === s.tool)
-  return { ...s, n: pad(i + 1), tool, title: s.title ?? tool!.name }
+  return { ...s, tool, title: s.title ?? tool!.name }
 })
 const GROUPS = [...new Set(SECTIONS.map((s) => s.group))]
 
@@ -37,17 +37,16 @@ export function SettingsPage() {
   const byPath = (path: string) => tools.find((t) => t.path === path)
 
   return (
-    <div className="grid gap-12 lg:grid-cols-[11rem_minmax(0,54rem)] xl:grid-cols-[11rem_minmax(0,54rem)_minmax(16rem,28rem)] 2xl:gap-20">
-      <nav aria-label="Settings" className="hidden lg:block">
-        <div className="sticky top-24 space-y-6">
+    <div className="grid gap-10 lg:grid-cols-[10rem_minmax(0,46rem)] xl:grid-cols-[minmax(0,46rem)_minmax(17rem,24rem)] 2xl:grid-cols-[10rem_minmax(0,46rem)_minmax(17rem,24rem)] 2xl:gap-14">
+      <nav aria-label="Settings" className="hidden lg:block xl:hidden 2xl:block">
+        <div className="sticky top-20 space-y-5 xl:top-6">
           {GROUPS.map((g) => (
             <div key={g} className="space-y-1.5">
-              <p className={cn(eyebrow, 'text-muted-foreground')}>{g}</p>
+              <p className="text-xs font-semibold text-muted-foreground">{g}</p>
               <ul>
                 {SECTIONS.filter((s) => s.group === g).map((s) => (
                   <li key={s.id}>
-                    <a href={`#${s.id}`} className="flex gap-3 py-1 text-sm font-semibold outline-none hover:underline focus-visible:underline">
-                      <span className="font-mono text-xs leading-5 font-normal text-muted-foreground">{s.n}</span>
+                    <a href={`#${s.id}`} className="block py-1 text-sm outline-none hover:underline focus-visible:underline">
                       {s.title}
                     </a>
                   </li>
@@ -58,7 +57,7 @@ export function SettingsPage() {
         </div>
       </nav>
 
-      <div className="space-y-16">
+      <div className="space-y-12">
         <Section id="appearance">
           <Row label="Theme" hint="System follows your device, and switches when it does.">
             <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2">
@@ -70,20 +69,20 @@ export function SettingsPage() {
                     role="radio"
                     aria-checked={on}
                     onClick={() => setTheme(v)}
-                    className={cn('border-2 p-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring', on ? 'border-foreground' : 'border-foreground/20 hover:border-foreground/60')}
+                    className={cn('rounded-lg border p-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50', on ? 'border-ring ring-1 ring-ring' : 'hover:border-input')}
                   >
                     {/* A tiny page in that theme; System is half of each, its letters inverting over the split. */}
                     <span
                       className={cn(
-                        'flex h-14 items-end justify-between border border-foreground/15 p-2',
-                        v === 'light' && 'bg-white text-neutral-900',
-                        v === 'dark' && 'bg-neutral-900 text-white',
-                        v === 'system' && 'bg-[linear-gradient(135deg,white_50%,var(--color-neutral-900)_50%)]',
+                        'flex h-14 items-end justify-between rounded-md border p-2',
+                        v === 'light' && 'bg-white text-[#1a1f26]',
+                        v === 'dark' && 'bg-[#20242a] text-white',
+                        v === 'system' && 'bg-[linear-gradient(90deg,white_50%,#20242a_50%)]',
                       )}
                     >
                       <span className={cn(display, 'text-xl leading-none', v === 'system' && 'text-white mix-blend-difference')}>Aa</span>
                     </span>
-                    <span className="mt-1.5 flex items-center justify-between px-0.5 text-sm font-semibold capitalize">
+                    <span className="mt-1.5 flex items-center justify-between px-0.5 text-sm capitalize">
                       {v}
                       {on && <Check className="size-4" />}
                     </span>
@@ -92,8 +91,8 @@ export function SettingsPage() {
               })}
             </div>
           </Row>
-          <Row label="Accent color" hint="Buttons, highlights and focus rings.">
-            <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap gap-x-3 gap-y-2">
+          <Row label="Accent colour" hint="Buttons, highlights and focus rings.">
+            <div role="radiogroup" aria-label="Accent colour" className="flex flex-wrap gap-x-3 gap-y-2">
               {ACCENTS.map((a) => (
                 <button
                   key={a}
@@ -104,16 +103,15 @@ export function SettingsPage() {
                 >
                   {/* Each swatch sets its own data-accent, so it shows that accent's color via bg-primary. */}
                   <span
-                    data-accent={a === 'neutral' ? undefined : a}
+                    data-accent={a}
                     className={cn(
-                      'flex size-11 items-center justify-center ring-offset-2 ring-offset-background transition-shadow group-focus-visible:ring-2 group-focus-visible:ring-ring',
-                      a === 'neutral' ? 'bg-foreground text-background' : 'bg-primary text-primary-foreground',
+                      'flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-offset-2 ring-offset-background group-focus-visible:ring-3 group-focus-visible:ring-foreground/50',
                       s.accent === a && 'ring-2 ring-foreground',
                     )}
                   >
                     {s.accent === a && <Check className="size-4" />}
                   </span>
-                  <span className={cn('font-mono text-[0.65rem] uppercase', s.accent === a ? 'text-foreground' : 'text-muted-foreground')}>{a}</span>
+                  <span className={cn('text-xs capitalize', s.accent === a ? 'text-foreground' : 'text-muted-foreground')}>{a}</span>
                 </button>
               ))}
             </div>
@@ -130,7 +128,7 @@ export function SettingsPage() {
           <Row label="Quality" hint="Lower is smaller. For PNG, 100 keeps every colour. The image resizer starts here too.">
             <div className="flex items-center gap-4">
               <Slider min={1} max={100} step={1} value={[s.image.quality]} onValueChange={([quality]) => image({ quality })} aria-label="Quality" className="flex-1" />
-              <span className="w-8 text-right font-mono text-sm tabular-nums">{s.image.quality}</span>
+              <span className="w-8 text-right text-sm tabular-nums">{s.image.quality}</span>
             </div>
           </Row>
           <Row label="Max width" htmlFor="default-width" hint="Wider pictures are scaled down to fit.">
@@ -265,25 +263,22 @@ function Preview({ s }: { s: Settings }) {
   const json = JSON.stringify({ name: 'All Tools', tools: tools.length, free: true }, null, Number(s.json.indent))
   return (
     <aside aria-label="Preview" className="hidden xl:block">
-      <div className="sticky top-24 space-y-8">
+      <div className="sticky top-6 space-y-7">
         <div className="space-y-3">
           <Head label="Preview">your accent</Head>
           {/* A slice of a tool page drawn with the live theme and accent; for looking at, not for clicking. */}
-          <div inert aria-hidden className="border-2 border-foreground">
-            <div data-cat="Images" className="flex items-baseline gap-3 bg-(--cat) px-3 py-2 text-(--cat-fg)">
-              <span className={cn(eyebrow, 'text-[0.65rem]')}>02</span>
-              <span className={cn(display, 'text-sm tracking-[-0.01em]')}>Image compressor</span>
-            </div>
+          <div inert aria-hidden className="overflow-hidden rounded-lg border">
+            <p className="border-b px-4 py-2.5 font-semibold">Image compressor</p>
             <div className="space-y-4 p-4">
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-semibold">
-                  Quality <span className="font-mono font-normal tabular-nums">{s.image.quality}</span>
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm">
+                  Quality <span className="text-muted-foreground tabular-nums">{s.image.quality}</span>
                 </div>
-                <div className="h-1.5 bg-muted">
-                  <div className="h-full bg-primary" style={{ width: `${s.image.quality}%` }} />
+                <div className="h-1 rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${s.image.quality}%` }} />
                 </div>
               </div>
-              <div className="border-2 border-input px-2.5 py-1.5 text-sm text-muted-foreground ring-2 ring-ring ring-offset-2 ring-offset-background">Focus ring</div>
+              <p className="rounded-md bg-accent px-2.5 py-1.5 text-sm font-semibold text-accent-foreground">Selected</p>
               <div className="flex gap-2">
                 <Button size="sm">Download</Button>
                 <Button size="sm" variant="outline">Start over</Button>
@@ -294,12 +289,12 @@ function Preview({ s }: { s: Settings }) {
 
         <div className="space-y-3">
           <Head label="JSON formatter">{s.json.indent} spaces</Head>
-          <pre className="overflow-x-auto bg-muted p-3 font-mono text-xs leading-relaxed">{json}</pre>
+          <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed">{json}</pre>
         </div>
 
         <div className="space-y-3">
           <Head label="New tools start with" />
-          <dl className="divide-y divide-foreground/15 border-2 border-foreground text-sm">
+          <dl className="divide-y rounded-lg border text-sm">
             <Spec label="Images">
               {FORMATS[s.image.format]} · {s.image.quality} · {s.image.maxWidth === 'original' ? 'full size' : `${s.image.maxWidth} px`}
             </Spec>
@@ -316,27 +311,21 @@ function Preview({ s }: { s: Settings }) {
   )
 }
 
-/** A numbered section: heavy title over an ink rule, then its rows. A tool's section is in that tool's colour and links to it. */
+/** A group of settings. A tool's own ones link to that tool. */
 function Section({ id, note, children }: { id: string; note?: string; children: ReactNode }) {
   const s = SECTIONS.find((x) => x.id === id)!
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24">
-      <header data-cat={s.tool?.category} className="flex items-end justify-between gap-4 border-b-2 border-foreground pb-3">
-        <div className="space-y-2">
-          <p className={cn(eyebrow, 'flex items-center gap-2 text-muted-foreground')}>
-            {s.tool && <span className="size-3 bg-(--cat)" />}
-            {s.n} · {s.tool?.category ?? s.group}
-          </p>
-          <h2 id={`${id}-title`} className={cn(display, 'text-2xl leading-none tracking-[-0.02em] md:text-3xl')}>{s.title}</h2>
-        </div>
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 xl:scroll-mt-6">
+      <header className="flex items-baseline justify-between gap-4 border-b pb-2">
+        <h2 id={`${id}-title`} className="text-lg font-semibold">{s.title}</h2>
         {s.tool && (
-          <Link href={s.tool.path} className={cn(eyebrow, 'flex shrink-0 items-center gap-1.5 pb-0.5 hover:underline')}>
-            Open tool <ArrowRight className="size-3.5" />
+          <Link href={s.tool.path} className="shrink-0 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            Open tool
           </Link>
         )}
       </header>
       {note && <p className="pt-3 text-sm text-muted-foreground">{note}</p>}
-      <div className="divide-y divide-foreground/15">{children}</div>
+      <div className="divide-y">{children}</div>
     </section>
   )
 }
@@ -345,7 +334,7 @@ function Section({ id, note, children }: { id: string; note?: string; children: 
 function Row({ label, hint, htmlFor, children }: { label: string; hint?: string; htmlFor?: string; children: ReactNode }) {
   const Label = htmlFor ? 'label' : 'p'
   return (
-    <div className="grid gap-3 py-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-10">
+    <div className="grid gap-3 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-10">
       <div className="space-y-1">
         <Label htmlFor={htmlFor} className="block font-semibold">{label}</Label>
         {hint && <p className="text-sm text-pretty text-muted-foreground">{hint}</p>}
@@ -360,7 +349,7 @@ function Options<T extends string>({ label, value, onChange, options }: { label:
   return (
     <ToggleGroup type="single" variant="outline" spacing={0} className="w-full" aria-label={label} value={value} onValueChange={(v) => v && onChange(v as T)}>
       {(Object.entries(options) as [T, string][]).map(([v, l]) => (
-        <ToggleGroupItem key={v} value={v} className="flex-1 data-[state=on]:bg-foreground data-[state=on]:text-background">{l}</ToggleGroupItem>
+        <ToggleGroupItem key={v} value={v} className="flex-1">{l}</ToggleGroupItem>
       ))}
     </ToggleGroup>
   )
@@ -371,10 +360,10 @@ const Chips = ({ children }: { children: ReactNode }) => <ul className="flex fle
 /** A bordered tag, with an × when it can be removed. */
 function Chip({ strong, onRemove, removeLabel, children }: { strong?: boolean; onRemove?: () => void; removeLabel?: string; children: ReactNode }) {
   return (
-    <li className={cn('flex items-stretch border-2 border-foreground text-sm font-semibold', strong && 'bg-foreground text-background')}>
+    <li className={cn('flex items-stretch overflow-hidden rounded-md border text-sm', strong && 'bg-muted font-semibold')}>
       <span className="px-2.5 py-1">{children}</span>
       {onRemove && (
-        <button aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="border-l-2 border-foreground px-1.5 outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background">
+        <button aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="border-l px-1.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground">
           <X className="size-3.5" />
         </button>
       )}

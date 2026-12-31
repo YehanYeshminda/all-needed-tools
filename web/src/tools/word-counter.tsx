@@ -1,7 +1,7 @@
 import { Eraser, FileUp } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, Spec, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, Spec, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { OFFLINE, statusMessage, useLimits } from '@/lib/api'
@@ -73,7 +73,7 @@ export default function WordCounter() {
   const words = n(stats.words)
   return (
     // Exactly a screen tall on wide screens: the text on the left, the counts on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex h-[min(60svh,30rem)] min-h-0 flex-col gap-3 lg:h-auto">
         <Head label="Text">
           <span className="min-w-0 truncate" title={name || undefined}>

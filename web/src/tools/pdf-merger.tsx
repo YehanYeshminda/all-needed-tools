@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { display, Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
 import { PDFS as ACCEPT, isPdf } from '@/lib/formats'
-import { catColor, Flip, gsap, stamp, useGSAP } from '@/lib/gsap'
+import { Flip, gsap, stamp, useGSAP } from '@/lib/gsap'
 import { useDropTarget, useIncomingFiles } from '@/lib/incoming-files'
 import { cn, formatBytes } from '@/lib/utils'
 
@@ -49,12 +49,10 @@ export default function PdfMerger() {
       if (!state) return
       flipState.current = null
       Flip.from(state, {
-        // The rows now, including new ones, so onEnter sees them (Flip only tracks what's in `state` otherwise).
+        // The rows now, including new ones (Flip only tracks what's in `state` otherwise).
         targets: list.current?.querySelectorAll('[data-flip-id]'),
         duration: 0.3,
         ease: 'power3.inOut',
-        // New rows flash in the tool's colour as they land.
-        onEnter: (added) => gsap.fromTo(added, { backgroundColor: (_: number, el: Element) => catColor(el) }, { backgroundColor: 'transparent', duration: 0.7, ease: 'power2.out', clearProps: 'backgroundColor' }),
       })
     },
     { dependencies: [items], scope: root },
@@ -155,11 +153,11 @@ export default function PdfMerger() {
       {...drop.props}
       className={cn(
         workbench,
-        drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
+        drop.over && dropping,
       )}
     >
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`Files · ${pad(items.length)}`}>Drag to reorder · merged in this order</Head>
+        <Head label={`Files · ${items.length}`}>Drag to reorder · merged in this order</Head>
         {/* One card per file, shaped like a page and numbered in merge order. */}
         <ol ref={list} className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-x-5 gap-y-6 overflow-y-auto pt-2 pr-1">
           {items.map(({ id, file }, i) => (
@@ -187,10 +185,10 @@ export default function PdfMerger() {
             >
               <div
                 className={cn(
-                  'relative flex aspect-[1/1.3] cursor-grab items-center justify-center overflow-hidden border-2 border-foreground bg-muted transition-[translate,box-shadow] duration-200 group-hover:-translate-y-0.5 active:cursor-grabbing',
+                  'relative flex aspect-[1/1.3] cursor-grab items-center justify-center overflow-hidden rounded-lg border bg-white transition-shadow duration-200 active:cursor-grabbing',
                   info[id] && 'error' in info[id] && 'border-destructive',
-                  // Where the dragged file will land: a bar in the category colour on that side.
-                  overIndex === i && dragIndex !== null && dragIndex !== i && (dragIndex < i ? 'shadow-[6px_0_0_var(--cat)]' : 'shadow-[-6px_0_0_var(--cat)]'),
+                  // Where the dragged file will land: a bar on that side.
+                  overIndex === i && dragIndex !== null && dragIndex !== i && (dragIndex < i ? 'shadow-[4px_0_0_var(--ring)]' : 'shadow-[-4px_0_0_var(--ring)]'),
                 )}
               >
                 {info[id] && 'error' in info[id] ? (
@@ -204,14 +202,14 @@ export default function PdfMerger() {
                   // Until it's drawn (or if it can't be): lines of "text", so it still reads as a page.
                   <span aria-hidden className="absolute inset-x-2.5 bottom-2.5 space-y-1.5">
                     {['w-full', 'w-11/12', 'w-full', 'w-2/3'].map((width, k) => (
-                      <span key={k} className={cn('block h-1 bg-foreground/15', width)} />
+                      <span key={k} className={cn('block h-1 bg-black/12', width)} />
                     ))}
                   </span>
                 )}
-                <span className={cn(display, 'absolute top-0 left-0 bg-foreground px-1.5 py-0.5 text-2xl leading-none text-background tabular-nums')}>{pad(i + 1)}</span>
-                <GripVertical aria-hidden className="absolute top-1 right-1 size-4 bg-background/80 text-muted-foreground" />
+                <span className={'absolute top-1.5 left-1.5 min-w-5 rounded-sm bg-background/90 px-1 text-center text-xs leading-5 font-semibold tabular-nums shadow-[0_0_0_1px_var(--border)]'}>{i + 1}</span>
+                <GripVertical aria-hidden className="absolute top-1.5 right-1 size-4 text-[#56606d]" />
                 {info[id] && 'pages' in info[id] && (
-                  <span className="absolute right-0 bottom-0 bg-foreground px-1 py-px font-mono text-[0.65rem] text-background tabular-nums">
+                  <span className="absolute right-1.5 bottom-1.5 rounded-sm bg-background/90 px-1 text-xs leading-5 tabular-nums shadow-[0_0_0_1px_var(--border)]">
                     {info[id].pages} {info[id].pages === 1 ? 'page' : 'pages'}
                   </span>
                 )}
@@ -221,7 +219,7 @@ export default function PdfMerger() {
                   {file.name}
                 </p>
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono text-xs text-muted-foreground">{formatBytes(file.size)}</span>
+                  <span className="text-xs text-muted-foreground">{formatBytes(file.size)}</span>
                   <span className="flex">
                     <Button variant="ghost" size="icon-xs" aria-label={`Move ${file.name} earlier`} disabled={i === 0} onClick={() => move(i, i - 1)}>
                       <ArrowLeft />
@@ -238,7 +236,7 @@ export default function PdfMerger() {
             </li>
           ))}
           <li>
-            <label className="flex aspect-[1/1.3] cursor-pointer flex-col items-center justify-center gap-1.5 border-2 border-dashed border-foreground/50 text-sm font-semibold transition-colors hover:border-foreground hover:bg-muted focus-within:border-foreground focus-within:bg-muted">
+            <label className="flex aspect-[1/1.3] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input text-sm font-semibold text-muted-foreground transition-colors hover:border-ring hover:text-foreground focus-within:border-ring focus-within:text-foreground">
               <Plus className="size-6" />
               Add PDFs
               {addInput}
@@ -250,12 +248,12 @@ export default function PdfMerger() {
       <aside className="flex min-h-0 flex-col gap-5 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="Merge">{result ? 'Done' : null}</Head>
-          {/* How many files go in, as a poster figure. */}
-          <Figure on={items.length >= 2} value={pad(items.length)} label={items.length >= 2 ? 'PDFs into one' : 'Add one more PDF'} />
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
-            <dt className="text-muted-foreground uppercase">Pages</dt>
+          {/* How many files go in. */}
+          <Figure on={items.length >= 2} value={items.length} label={items.length >= 2 ? 'PDFs into one' : 'Add one more PDF'} />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm tabular-nums">
+            <dt className="text-muted-foreground">Pages</dt>
             <dd className="text-right">{pages ?? '…'}</dd>
-            <dt className="text-muted-foreground uppercase">Total</dt>
+            <dt className="text-muted-foreground">Total</dt>
             <dd className={cn('text-right', tooBig && 'text-destructive')}>
               <CountUp value={total} format={formatBytes} />
               {limits && ` of ${formatBytes(limits.pdf_total_bytes)}`}

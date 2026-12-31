@@ -2,7 +2,7 @@ import { Download, Plus, RotateCcw, X as Times } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, UseIn } from '@/components/use-in'
@@ -148,7 +148,7 @@ export default function ImageResizer() {
       {...drop.props}
       className={cn(
         workbench,
-        drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
+        drop.over && dropping,
       )}
     >
       <section className="@container flex min-h-0 flex-col gap-3 lg:h-auto">
@@ -163,12 +163,12 @@ export default function ImageResizer() {
       <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="Result">{out?.ext.toUpperCase()}</Head>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
-            <dt className="text-muted-foreground uppercase">Size</dt>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm tabular-nums">
+            <dt className="text-muted-foreground">Size</dt>
             <dd className="text-right">
               {src.w} × {src.h} → <strong className="font-semibold">{out ? `${out.w} × ${out.h}` : '…'}</strong>
             </dd>
-            <dt className="text-muted-foreground uppercase">File</dt>
+            <dt className="text-muted-foreground">File</dt>
             <dd className="text-right">
               {formatBytes(src.file.size)} → <strong className="font-semibold">{out ? formatBytes(out.size) : '…'}</strong>
             </dd>
@@ -196,18 +196,18 @@ export default function ImageResizer() {
             <Field className="gap-2">
               <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
                 <div className="space-y-1">
-                  <FieldLabel htmlFor="width" className="font-mono text-xs font-normal text-muted-foreground uppercase">Width</FieldLabel>
+                  <FieldLabel htmlFor="width" className="text-sm font-normal text-muted-foreground">Width</FieldLabel>
                   <Input id="width" type="number" min={1} max={MAX_SIDE} value={width} aria-invalid={!valid(w)} onChange={(e) => changeWidth(e.target.value)} />
                 </div>
                 <Times aria-hidden className="mb-2 size-4 text-muted-foreground" />
                 <div className="space-y-1">
-                  <FieldLabel htmlFor="height" className="font-mono text-xs font-normal text-muted-foreground uppercase">Height</FieldLabel>
+                  <FieldLabel htmlFor="height" className="text-sm font-normal text-muted-foreground">Height</FieldLabel>
                   <Input id="height" type="number" min={1} max={MAX_SIDE} value={height} aria-invalid={!valid(h)} onChange={(e) => changeHeight(e.target.value)} />
                 </div>
               </div>
               <div className="flex gap-1.5">
                 {SCALES.map((s) => (
-                  <Button key={s} variant="outline" size="sm" className="flex-1 px-0 font-mono" onClick={() => (setWidth(side(src.w * s)), setHeight(side(src.h * s)))}>
+                  <Button key={s} variant="outline" size="sm" className="flex-1 px-0" onClick={() => (setWidth(side(src.w * s)), setHeight(side(src.h * s)))}>
                     {s * 100}%
                   </Button>
                 ))}
@@ -300,8 +300,8 @@ type StageProps = { src: string; w: number; h: number; working: boolean; sent: n
  * measured like a technical drawing: a ruler along the top for the width and down the side for the height.
  */
 function Stage({ src, w, h, working, sent, error }: StageProps) {
-  const tick = 'border-foreground'
-  const chip = 'bg-(--cat) px-1.5 py-px font-mono text-[0.7rem] whitespace-nowrap text-(--cat-fg) tabular-nums'
+  const tick = 'border-muted-foreground'
+  const chip = 'px-1.5 py-px text-xs whitespace-nowrap text-muted-foreground tabular-nums'
   return (
     // 3.5rem: room for the rulers on both sides.
     <div className={cn('relative flex items-center justify-center [container-type:size]', fitPreview)} style={fitHeight(w / h, '3.5rem')}>
@@ -314,20 +314,20 @@ function Stage({ src, w, h, working, sent, error }: StageProps) {
         <figcaption className="sr-only">
           {w} by {h} pixels
         </figcaption>
-        <span aria-hidden className={cn('absolute inset-x-0 bottom-full mb-2.5 flex h-3 items-center border-x-2', tick)}>
-          <span className="h-0.5 flex-1 bg-foreground" />
+        <span aria-hidden className={cn('absolute inset-x-0 bottom-full mb-2.5 flex h-3 items-center border-x', tick)}>
+          <span className="h-px flex-1 bg-muted-foreground" />
           <span className={chip}>{w} px</span>
-          <span className="h-0.5 flex-1 bg-foreground" />
+          <span className="h-px flex-1 bg-muted-foreground" />
         </span>
-        <span aria-hidden className={cn('absolute inset-y-0 left-full ml-2.5 flex w-3 flex-col items-center border-y-2', tick)}>
-          <span className="w-0.5 flex-1 bg-foreground" />
+        <span aria-hidden className={cn('absolute inset-y-0 left-full ml-2.5 flex w-3 flex-col items-center border-y', tick)}>
+          <span className="w-px flex-1 bg-muted-foreground" />
           <span className={cn(chip, '[writing-mode:vertical-rl]')}>{h} px</span>
-          <span className="w-0.5 flex-1 bg-foreground" />
+          <span className="w-px flex-1 bg-muted-foreground" />
         </span>
       </figure>
-      {working && <UploadProgress sent={sent} working="Resizing…" className="absolute inset-x-3 bottom-3 border bg-background/90 p-2 shadow-sm" />}
+      {working && <UploadProgress sent={sent} working="Resizing…" className="absolute inset-x-3 bottom-3 rounded-lg border bg-background p-2.5 shadow-md" />}
       {error && (
-        <p role="alert" className="absolute inset-x-3 bottom-3 border border-destructive bg-background/95 p-3 text-sm text-destructive">
+        <p role="alert" className="absolute inset-x-3 bottom-3 rounded-lg border border-destructive bg-background p-3 text-sm text-destructive">
           {error}
         </p>
       )}

@@ -1,6 +1,5 @@
-import { ArrowRight, FileUp } from 'lucide-react'
+import { FileUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { DropCritters } from '@/components/critters'
 import { dropFormats } from '@/components/tools-page'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ANY_FILE } from '@/lib/formats'
@@ -22,7 +21,6 @@ export function FileDrop() {
   const [dragging, setDragging] = useState(false)
   const [{ files: all, from }, setOffer] = useState<Offer>({ files: [] }) // kept while the dialog closes, so it doesn't empty as it fades
   const [open, setOpen] = useState(false)
-  const [gulps, setGulps] = useState(0) // files dropped on the page, for the critters
 
   useEffect(() => {
     show = (offer) => {
@@ -49,7 +47,6 @@ export function FileDrop() {
       if (!hasFiles(e) || e.defaultPrevented) return // a tool's own drop zone took it
       e.preventDefault()
       suggestTools([...e.dataTransfer!.files])
-      setGulps((g) => g + 1)
     }
     const paste = (e: ClipboardEvent) => {
       const data = e.clipboardData
@@ -81,45 +78,38 @@ export function FileDrop() {
   return (
     <>
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex animate-in items-center justify-center bg-background/70 p-6 backdrop-blur-sm fade-in duration-150">
-          <div className="flex flex-col items-center gap-4 border-2 border-foreground bg-background px-14 py-12 text-center">
-            <div className="flex size-12 items-center justify-center bg-foreground text-background">
-              <FileUp className="size-5" />
-            </div>
-            <p className="text-3xl leading-none font-black uppercase font-stretch-125%">Drop to find the right tool</p>
-            <p className="font-mono text-xs uppercase">{dropFormats}</p>
+        <div className="pointer-events-none fixed inset-0 z-50 grid animate-in place-items-center bg-black/40 p-6 fade-in duration-150">
+          <div className="flex max-w-md flex-col items-center gap-3 rounded-xl bg-popover px-10 py-9 text-center shadow-xl">
+            <FileUp aria-hidden className="size-7 text-ring" strokeWidth={1.5} />
+            <p className="text-xl font-semibold tracking-[-0.01em]">Drop to see what you can do with it</p>
+            <p className="text-sm text-muted-foreground">{dropFormats.replaceAll(' ', ', ')}</p>
           </div>
         </div>
       )}
-      <DropCritters dragging={dragging} gulps={gulps} />
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={cn('max-h-[calc(100svh-2rem)] overflow-y-auto', matches.length > 2 ? 'sm:max-w-4xl' : 'sm:max-w-xl')}>
+        <DialogContent className={cn('max-h-[calc(100svh-2rem)] overflow-y-auto', matches.length > 2 ? 'sm:max-w-3xl' : 'sm:max-w-xl')}>
           <DialogHeader>
             <DialogTitle>{!matches.length ? 'No tool for these files yet' : from ? 'Use in' : 'Open with'}</DialogTitle>
             <DialogDescription className="truncate">{all.length === 1 ? all[0].name : `${all.length} files`}</DialogDescription>
           </DialogHeader>
-          <div className={cn('grid gap-2', matches.length > 2 && 'sm:grid-cols-2')}>
+          <div className={cn('-mx-2.5 grid gap-x-2 gap-y-0.5', matches.length > 2 && 'sm:grid-cols-2')}>
             {matches.map(({ tool, files: fits }) => (
               <button
                 key={tool.path}
-                data-cat={tool.category}
                 onClick={() => {
                   setOpen(false)
                   openWithFiles(tool.path, fits)
                 }}
-                className="group flex items-center gap-3 border-2 border-foreground p-3 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                className="flex items-start gap-3 rounded-lg p-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="flex size-10 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg)">
-                  <tool.icon className="size-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold">{tool.name}</p>
-                  <p className="text-sm text-muted-foreground">
+                <tool.icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0">
+                  <span data-tool className="block font-semibold">{tool.name}</span>
+                  <span className="block text-muted-foreground">
                     {fits.length < all.length ? `${fits.length} of ${all.length} files. ` : ''}
                     {tool.description}
-                  </p>
-                </div>
-                <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" />
+                  </span>
+                </span>
               </button>
             ))}
           </div>

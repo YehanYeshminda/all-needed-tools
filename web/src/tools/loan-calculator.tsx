@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { display, Figure, Head, Spec, workbench } from '@/components/editorial'
+import { Figure, Head, Spec, workbench } from '@/components/editorial'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useAnswer } from '@/lib/api'
@@ -27,8 +27,8 @@ export default function LoanCalculator() {
     <Field className="gap-1.5">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <div className="relative">
-        <Input id={id} inputMode="decimal" spellCheck={false} className={cn(display, 'h-12 text-xl tracking-[-0.02em]', suffix && 'pr-14')} value={value} onChange={(e) => set(e.target.value)} />
-        {suffix && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-xs text-muted-foreground uppercase">{suffix}</span>}
+        <Input id={id} inputMode="decimal" spellCheck={false} className={cn(suffix && 'pr-20')} value={value} onChange={(e) => set(e.target.value)} />
+        {suffix && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">{suffix}</span>}
       </div>
       {hint && <FieldDescription className="text-xs">{hint}</FieldDescription>}
     </Field>
@@ -51,13 +51,13 @@ export default function LoanCalculator() {
           <>
             {/* What's paid back, split into the loan itself and the interest on it. */}
             <div className="space-y-1.5">
-              <div className="flex h-5 border-2 border-foreground" role="img" aria-label={`${Math.round(share * 100)}% of everything paid is interest`}>
-                <span className="bg-foreground" style={{ width: `${(1 - share) * 100}%` }} />
-                <span className="bg-(--cat)" style={{ width: `${share * 100}%` }} />
+              <div className="flex h-3 overflow-hidden rounded-full" role="img" aria-label={`${Math.round(share * 100)}% of everything paid is interest`}>
+                <span className="bg-muted-foreground/60" style={{ width: `${(1 - share) * 100}%` }} />
+                <span className="bg-primary dark:bg-ring" style={{ width: `${share * 100}%` }} />
               </div>
-              <div className="flex justify-between font-mono text-xs uppercase">
-                <span>■ Loan {Math.round((1 - share) * 100)}%</span>
-                <span>Interest {Math.round(share * 100)}% <span className="text-(--cat)">■</span></span>
+              <div className="flex justify-between text-sm">
+                <span><span className="text-muted-foreground/60">■</span> Loan {Math.round((1 - share) * 100)}%</span>
+                <span>Interest {Math.round(share * 100)}% <span className="text-ring">■</span></span>
               </div>
             </div>
             <dl className="divide-y border-y text-sm">
@@ -67,13 +67,13 @@ export default function LoanCalculator() {
               {loan.saved_months > 0 && <Spec label="Sooner by" className="px-0">{span(loan.saved_months)}</Spec>}
             </dl>
             <Head label="Year by year">Owed at the end</Head>
-            <ol className="max-h-[50svh] min-h-0 divide-y overflow-y-auto border-b lg:max-h-none lg:flex-1">
+            <ol className="max-h-[50svh] min-h-0 divide-y overflow-y-auto border-b pr-2.5 lg:max-h-none lg:flex-1">
               {loan.years.map((y) => (
-                <li key={y.year} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-1.5 font-mono text-xs tabular-nums">
+                <li key={y.year} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-1.5 text-sm tabular-nums">
                   <span>Yr {y.year}</span>
-                  <span className="flex h-3" title={`Loan ${money.format(y.principal)}, interest ${money.format(y.interest)}`}>
-                    <span className="bg-foreground" style={{ width: `${(y.principal / biggest) * 100}%` }} />
-                    <span className="bg-(--cat)" style={{ width: `${(y.interest / biggest) * 100}%` }} />
+                  <span className="flex h-2 overflow-hidden rounded-full" title={`Loan ${money.format(y.principal)}, interest ${money.format(y.interest)}`}>
+                    <span className="bg-muted-foreground/60" style={{ width: `${(y.principal / biggest) * 100}%` }} />
+                    <span className="bg-primary dark:bg-ring" style={{ width: `${(y.interest / biggest) * 100}%` }} />
                   </span>
                   <span className="text-right">{whole.format(y.balance)}</span>
                 </li>

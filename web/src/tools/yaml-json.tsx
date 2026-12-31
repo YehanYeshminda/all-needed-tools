@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, Copy, Download, Eraser, FileUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -52,7 +52,7 @@ export default function YamlJson() {
 
   return (
     // Exactly a screen tall on wide screens: what you paste beside what it becomes, then what to do with it on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <div className="grid min-h-0 gap-6 lg:grid-cols-2">
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={answer ? (answer.from === 'json' ? 'JSON' : 'YAML') : 'YAML or JSON'}>
@@ -69,7 +69,7 @@ export default function YamlJson() {
               Use as input
             </Button>
           </Head>
-          <Textarea aria-label="Result" readOnly spellCheck={false} placeholder="The other format appears here." className={cn(box, 'bg-muted/40')} value={answer?.result ?? ''} />
+          <Textarea aria-label="Result" readOnly spellCheck={false} placeholder="The other format appears here." className={cn(box, 'border-border')} value={answer?.result ?? ''} />
         </section>
       </div>
 
@@ -78,7 +78,7 @@ export default function YamlJson() {
           <Head label="Turned">{answer && answer.documents > 1 && `${answer.documents} documents → a list`}</Head>
           {error ? (
             <div>
-              <Figure on className="bg-destructive text-white" value={at ? `${at[1]}:${at[2]}` : '!'} label={at ? 'Mistake at line : column' : 'Not turned'} />
+              <Figure on className="bg-destructive/10 text-destructive" value={at ? `${at[1]}:${at[2]}` : '!'} label={at ? 'Mistake at line : column' : 'Not turned'} />
               <p role="alert" className="mt-2 text-xs text-destructive">
                 {error.replace(/ at line \d+ column \d+.*$/, '')}
                 {/* It checks as you type, so it doesn't move your cursor by itself; this does, on request. */}

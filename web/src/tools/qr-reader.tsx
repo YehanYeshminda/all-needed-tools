@@ -2,7 +2,7 @@ import { Check, ClipboardPaste, Copy, ExternalLink, Plus, RotateCcw } from 'luci
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Figure, fitHeight, fitPreview, Head, pad, Panel, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, fitHeight, fitPreview, Head, Panel, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
@@ -72,7 +72,7 @@ export default function QrReader() {
 
   if (!picture || (!found && !error)) {
     return sent !== null && picture ? (
-      <Panel label="Reading" aside={<span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{picture.file.name}</span>}>
+      <Panel label="Reading" aside={<span className="min-w-0 truncate text-sm text-muted-foreground">{picture.file.name}</span>}>
         <UploadProgress sent={sent} working="Looking for QR codes…" />
       </Panel>
     ) : (
@@ -90,14 +90,14 @@ export default function QrReader() {
 
   return (
     // Exactly a screen tall on wide screens: the picture with each code outlined on the left, what they say on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="@container flex min-h-0 flex-col gap-3">
         <Head label="Picture">
           <span className="min-w-0 truncate" title={picture.file.name}>
             {picture.file.name}
           </span>
         </Head>
-        <div className={cn('flex items-center justify-center bg-muted/50 p-4', fitPreview)} style={fitHeight(found ? found.width / found.height : 0, '2rem')}>
+        <div className={cn('flex items-center justify-center ', fitPreview)} style={fitHeight(found ? found.width / found.height : 0)}>
           {found ? (
             <svg viewBox={`0 0 ${found.width} ${found.height}`} className="max-h-full max-w-full" style={{ aspectRatio: `${found.width} / ${found.height}` }} role="img" aria-label={`The picture, with ${codes.length} QR codes outlined`}>
               <image href={picture.url} width={found.width} height={found.height} />
@@ -106,9 +106,9 @@ export default function QrReader() {
                 const unit = Math.max(found.width, found.height) / 60
                 return (
                   <g key={i}>
-                    <polygon points={c.corners.map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--cat)" strokeWidth={unit / 2.5} strokeLinejoin="round" />
-                    <rect x={x - unit / 5} y={y - unit * 1.4} width={unit * 1.6} height={unit * 1.4} fill="var(--cat)" />
-                    <text x={x + unit * 0.6} y={y - unit * 0.3} fontSize={unit} fontWeight={900} fill="var(--cat-fg)" textAnchor="middle">
+                    <polygon points={c.corners.map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--primary)" strokeWidth={unit / 2.5} strokeLinejoin="round" />
+                    <rect x={x - unit / 5} y={y - unit * 1.4} width={unit * 1.6} height={unit * 1.4} fill="var(--primary)" />
+                    <text x={x + unit * 0.6} y={y - unit * 0.3} fontSize={unit} fontWeight={700} fill="var(--primary-foreground)" textAnchor="middle">
                       {i + 1}
                     </text>
                   </g>
@@ -124,7 +124,7 @@ export default function QrReader() {
       <aside className="flex min-h-0 flex-col gap-5 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="Found" />
-          <Figure on={codes.length > 0} value={pad(codes.length)} label={codes.length === 1 ? 'QR code' : 'QR codes'} />
+          <Figure on={codes.length > 0} value={codes.length} label={codes.length === 1 ? 'QR code' : 'QR codes'} />
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -136,9 +136,9 @@ export default function QrReader() {
         {codes.map((c, i) => {
           const d = describe(c.text)
           return (
-            <section key={i} className="space-y-2 border-2 border-foreground p-3">
-              <p className="flex items-center gap-2 font-mono text-xs uppercase">
-                <span className={cn(display, 'bg-(--cat) px-1.5 text-base leading-tight text-(--cat-fg)')}>{i + 1}</span>
+            <section key={i} className="space-y-2 rounded-lg border p-3">
+              <p className="flex items-center gap-2 text-sm">
+                <span className={"min-w-5 rounded-sm bg-primary px-1 text-center leading-5 font-semibold text-primary-foreground"}>{i + 1}</span>
                 {d.kind}
               </p>
               {d.fields ? (

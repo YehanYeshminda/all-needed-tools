@@ -1,7 +1,7 @@
 import { Check, Copy, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Slider } from '@/components/ui/slider'
@@ -71,18 +71,18 @@ export default function UuidGenerator() {
     // Exactly a screen tall on wide screens: the UUIDs on the left, how they're made on the right.
     <div ref={root} className={workbench}>
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`UUIDs · ${pad(shown.length)}`}>Click one to copy it</Head>
+        <Head label={`UUIDs · ${shown.length}`}>Click one to copy it</Head>
         {error && (
           <p role="alert" className="border-l-2 border-destructive bg-destructive/5 px-4 py-3 text-sm text-destructive">
             {error}
           </p>
         )}
-        <ol className="max-h-[60svh] min-h-0 flex-1 divide-y overflow-y-auto border-y-2 border-foreground lg:max-h-none">
+        <ol className="max-h-[60svh] min-h-0 flex-1 divide-y overflow-y-auto rounded-lg border bg-background px-3 lg:max-h-none">
           {shown.map((u, i) => (
             <li key={i}>
               <button type="button" onClick={() => copy(i)} className="flex w-full items-center gap-3 px-1 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted sm:gap-4">
                 {/* On phones the number gives its room to the UUID, so each fits on one line. */}
-                <span className="hidden w-8 shrink-0 font-mono text-xs text-muted-foreground tabular-nums sm:inline">{pad(i + 1)}</span>
+                <span className="hidden w-8 shrink-0 text-xs text-muted-foreground tabular-nums sm:inline">{i + 1}</span>
                 <span className="min-w-0 flex-1 font-mono text-[0.8125rem] break-all sm:text-sm md:text-base">{u}</span>
                 <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5" aria-label="Copy">
                   {copyIcon(i)}

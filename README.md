@@ -48,7 +48,7 @@ cd server && cargo test
 
 | Endpoint | |
 | --- | --- |
-| `GET /api/health` | `{status, version, uptime_secs}`. The sidebar's status light polls it. |
+| `GET /api/health` | `{status, version, uptime_secs}`. The app polls it, and says so on every page while the server can't be reached. |
 | `GET /api/config` | Upload limits, which the UI reads from here instead of keeping its own copy, and `realtime: {url, key}` for the Clipboard (null without `SUPABASE_PUBLISHABLE_KEY`). |
 | `POST /api/json/format?indent=2` | Body: JSON text. |
 | `POST /api/qr` | Body: `{text, format, size, ecc}`. |

@@ -1,7 +1,7 @@
 import { Check, Copy, Eraser, FileUp, Type } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -76,11 +76,11 @@ export default function HashGenerator() {
 
   return (
     // Exactly a screen tall on wide screens: what's hashed and its hashes on the left, checking and options on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
         <Head label={file ? 'File' : 'Text'}>{file ? formatBytes(file.size) : 'Hashed as you type, or drop any file'}</Head>
         {file ? (
-          <div className="flex min-h-28 flex-col justify-center gap-3 border-2 border-foreground p-4">
+          <div className="flex min-h-28 flex-col justify-center gap-3 rounded-lg border bg-background p-4">
             <p className="truncate font-mono text-sm" title={file.name}>
               {file.name}
             </p>
@@ -98,8 +98,8 @@ export default function HashGenerator() {
         <Head label="Hashes">{hashes && !file && `${hashes.size.toLocaleString()} bytes as UTF-8`}</Head>
         <dl className="divide-y border-b">
           {ALGORITHMS.map(([key, name]) => (
-            <div key={key} className={cn('flex items-start gap-3 px-2 py-2', match?.[0] === key && 'bg-(--cat) text-(--cat-fg)')}>
-              <dt className="w-16 shrink-0 pt-0.5 font-mono text-xs uppercase">{name}</dt>
+            <div key={key} className={cn('-mx-2 flex items-start gap-3 rounded-md px-2 py-2', match?.[0] === key && 'bg-accent text-accent-foreground')}>
+              <dt className="w-20 shrink-0 text-sm text-muted-foreground">{name}</dt>
               <dd className={cn('min-w-0 flex-1 font-mono text-sm break-all', !hashes && 'text-muted-foreground')}>{hashes ? show(hashes[key]) : '—'}</dd>
               <Button variant="ghost" size="icon-xs" aria-label={`Copy ${name}`} disabled={!hashes} onClick={() => hashes && copy(show(hashes[key]))}>
                 {hashes && copied === show(hashes[key]) ? <Check /> : <Copy />}
@@ -114,7 +114,7 @@ export default function HashGenerator() {
           <Head label="Check a download" />
           <Input aria-label="The hash you expect" placeholder="Paste the hash the website gives" className="font-mono text-xs" value={expected} onChange={(e) => setExpected(e.target.value)} />
           {want && hashes && (
-            <p role="status" className={cn('px-3 py-2 text-sm', match ? 'bg-(--cat) font-semibold text-(--cat-fg)' : 'border-2 border-destructive text-destructive')}>
+            <p role="status" className={cn('rounded-lg px-3 py-2 text-sm font-semibold', match ? 'bg-success/12 text-success' : 'bg-destructive/10 text-destructive')}>
               {match ? `It matches the ${match[1]}. The file is the one they published.` : 'No match. The file may be damaged or changed, or the hash was copied only in part.'}
             </p>
           )}

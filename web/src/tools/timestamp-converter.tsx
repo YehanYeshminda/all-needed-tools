@@ -67,9 +67,9 @@ export default function TimestampConverter() {
       <section className="flex min-h-0 flex-col gap-3">
         <Head label="Timestamp or date">{data?.read_as}</Head>
         <div className="flex gap-2">
-          <Input aria-label="Timestamp or date" spellCheck={false} placeholder="1765200000, 2026-12-08 14:30, or now" className="h-14 flex-1 font-mono text-xl md:text-2xl" value={input} onChange={(e) => setInput(e.target.value)} />
+          <Input aria-label="Timestamp or date" spellCheck={false} placeholder="1765200000, 2026-12-08 14:30, or now" className="h-11 flex-1 font-mono text-lg md:text-lg" value={input} onChange={(e) => setInput(e.target.value)} />
           {/* The browser's own date picker; its pick is read in your time zone. */}
-          <Button variant="outline" asChild className="h-14 w-14 shrink-0">
+          <Button variant="outline" asChild className="size-11 shrink-0">
             <label className="relative cursor-pointer" title="Pick a date and time">
               <CalendarClock className="size-5" />
               <span className="sr-only">Pick a date and time</span>
@@ -101,12 +101,12 @@ export default function TimestampConverter() {
       <aside className="flex min-h-0 flex-col gap-5 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="From now" />
-          <p className={cn(display, 'bg-(--cat) px-4 py-3 text-[clamp(1.75rem,5svh,2.5rem)] leading-[0.95] tracking-[-0.02em] text-(--cat-fg)')}>{data?.relative ?? '—'}</p>
+          <p className={cn(display, 'rounded-lg bg-accent px-4 py-3 text-xl text-accent-foreground')}>{data?.relative ?? '—'}</p>
         </section>
 
         <section className="space-y-3">
           <Head label="Now">{ZONE}</Head>
-          <p className="font-mono text-3xl tabular-nums">{now}</p>
+          <p className="font-mono text-2xl tabular-nums">{now}</p>
           <p className="text-sm text-muted-foreground">{new Date(Number(now) * 1000).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'medium' })}</p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" size="sm" onClick={() => copy(now)}>

@@ -174,9 +174,12 @@ export default function WebhookInspector() {
 
   if (!hook)
     return (
-      <div className="max-w-xl space-y-4">
-        <p>Get a URL to give a service that sends webhooks: Stripe, GitHub, a form, your own app. Every request sent to it shows up here the moment it arrives, with its headers and body.</p>
-        <Button disabled={busy} onClick={create}>
+      <div className="m-auto flex max-w-md flex-col items-center gap-5 p-6 text-center">
+        <div className="space-y-1.5">
+          <p className="text-xl font-semibold tracking-[-0.01em]">Catch a webhook</p>
+          <p className="text-pretty text-muted-foreground">Get a URL to give a service that sends them: Stripe, GitHub, a form, your own app. Every request shows up here the moment it arrives, with its headers and body.</p>
+        </div>
+        <Button size="lg" disabled={busy} onClick={create}>
           <Webhook />
           {busy ? 'Making one…' : 'Get a webhook URL'}
         </Button>
@@ -249,7 +252,7 @@ export default function WebhookInspector() {
                   <span className="font-semibold">{answer.status}</span> · {answer.type}
                   {answer.delay_ms > 0 && ` · after ${answer.delay_ms / 1000} s`}
                 </p>
-                <pre className="max-h-24 overflow-auto bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">{answer.body || '(no body)'}</pre>
+                <pre className="max-h-24 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">{answer.body || '(no body)'}</pre>
               </div>
             )
           )}
@@ -297,7 +300,7 @@ export default function WebhookInspector() {
                   Binary body: download it
                 </Button>
               ) : (
-                <pre className="max-h-[50svh] overflow-auto border-2 border-foreground p-3 font-mono text-xs break-all whitespace-pre-wrap">{readable(req)}</pre>
+                <pre className="max-h-[50svh] overflow-auto rounded-lg border bg-background p-3 font-mono text-xs break-all whitespace-pre-wrap">{readable(req)}</pre>
               )}
               {stored < req.size && <p className="text-xs text-muted-foreground">Only the first {formatBytes(stored)} of {formatBytes(req.size)} was kept.</p>}
             </section>
@@ -319,7 +322,7 @@ export default function WebhookInspector() {
         ) : (
           <div className="space-y-2">
             <Head label="Try it" />
-            <pre className="overflow-x-auto border-2 border-foreground p-3 font-mono text-xs">{curl}</pre>
+            <pre className="overflow-x-auto rounded-lg border bg-background p-3 font-mono text-xs">{curl}</pre>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => copy(curl, 'curl')}>
                 {copied === 'curl' ? <Check /> : <Copy />}
@@ -339,7 +342,7 @@ export default function WebhookInspector() {
 
       <aside className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto">
         <Head label="Requests">
-          <span className={cn('size-2 rounded-full', live ? 'bg-(--cat)' : 'bg-muted-foreground')} aria-hidden />
+          <span className={cn('size-2 rounded-full', live ? 'bg-success' : 'bg-muted-foreground')} aria-hidden />
           {live ? 'Live' : 'Connecting'}
         </Head>
         {requests.length === 0 ? (
@@ -348,7 +351,7 @@ export default function WebhookInspector() {
           <ul className="min-h-0 flex-1 divide-y overflow-y-auto border-b">
             {requests.map((r) => (
               <li key={r.id}>
-                <button type="button" onClick={() => setPicked(r.id)} className={cn('flex w-full items-baseline gap-2 px-2 py-2 text-left font-mono text-xs hover:bg-muted', r.id === req?.id && 'bg-(--cat) text-(--cat-fg) hover:bg-(--cat)')}>
+                <button type="button" onClick={() => setPicked(r.id)} className={cn('flex w-full items-baseline gap-2 rounded-md px-2 py-2 text-left font-mono text-xs hover:bg-muted', r.id === req?.id && 'bg-accent text-accent-foreground hover:bg-accent')}>
                   <span className="w-14 shrink-0 font-semibold">{r.method}</span>
                   <span className="min-w-0 flex-1 truncate">{r.path}</span>
                   <span className="shrink-0 opacity-70">{new Date(r.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span>

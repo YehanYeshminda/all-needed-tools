@@ -2,7 +2,7 @@ import { Download, FlipHorizontal2, FlipVertical2, Plus, RotateCcw, RotateCcwSqu
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -186,7 +186,7 @@ export default function ImageCropper() {
 
   return (
     // Exactly a screen tall on wide screens: the image on the left, everything to set on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="@container flex min-h-0 flex-col gap-3 lg:h-auto">
         <Head label="Image">
           <span className="min-w-0 truncate" title={src.file.name}>
@@ -214,7 +214,7 @@ export default function ImageCropper() {
               aria-label={`Crop, ${crop.w} × ${crop.h} pixels at ${crop.x}, ${crop.y}. Arrow keys move it.`}
               onPointerDown={(e) => startDrag('move', e)}
               onKeyDown={nudge}
-              className="absolute cursor-move border-2 border-white shadow-[0_0_0_9999px_rgb(0_0_0/0.55)] outline-none focus-visible:border-(--cat)"
+              className="absolute cursor-move border-2 border-white shadow-[0_0_0_9999px_rgb(0_0_0/0.55)] outline-none focus-visible:border-ring"
               style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H) }}
             >
               {/* Thirds, to line things up. */}
@@ -226,7 +226,7 @@ export default function ImageCropper() {
                   onPointerDown={(e) => startDrag(h, e)}
                   className={cn(
                     'absolute bg-white',
-                    h.length === 2 ? 'size-3.5 border-2 border-foreground' : h === 'n' || h === 's' ? 'left-1/2 h-1.5 w-8 -translate-x-1/2' : 'top-1/2 h-8 w-1.5 -translate-y-1/2',
+                    h.length === 2 ? 'size-3 border border-primary' : h === 'n' || h === 's' ? 'left-1/2 h-1.5 w-8 -translate-x-1/2' : 'top-1/2 h-8 w-1.5 -translate-y-1/2',
                     h.includes('n') && '-top-1.5',
                     h.includes('s') && '-bottom-1.5',
                     h.includes('w') && '-left-1.5',

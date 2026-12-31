@@ -1,21 +1,21 @@
 import { Suspense, useEffect, useState } from 'react'
-import { Band, eyebrow, gutter, pad, Strip } from '@/components/editorial'
+import { PageHeader } from '@/components/editorial'
 import { FileDrop } from '@/components/file-drop'
 import { Home } from '@/components/home'
 import { PinButton } from '@/components/pin-button'
 import { ShareOpen } from '@/components/share-open'
 import { SettingsPage } from '@/components/settings-page'
-import { dropFormats, ToolsIndex, ToolsSidebar, ToolTabs } from '@/components/tools-page'
-import { TopBar } from '@/components/top-bar'
+import { ToolsIndex } from '@/components/tools-page'
+import { Frame, Offline } from '@/components/top-bar'
 import { Toaster } from '@/components/ui/sonner'
 import { useLimits } from '@/lib/api'
 import { Link, usePath } from '@/lib/router'
 import { addRecent } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { APP_NAME, preload, toolNumber, tools } from '@/tools'
+import { APP_NAME, preload, tools } from '@/tools'
 
-const page = cn(gutter, 'w-full min-w-0 flex-1 py-6 md:py-8')
-const titles: Record<string, string> = { '/tools': 'Tools', '/settings': 'Settings' }
+const page = 'flex w-full min-w-0 flex-1 flex-col p-4 md:p-6'
+const titles: Record<string, string> = { '/tools': 'All tools', '/settings': 'Settings' }
 
 // Start fetching a tool's page as soon as a link to it is pointed at or focused, so it's usually there by the click.
 const intent = (e: Event) => {
@@ -37,70 +37,56 @@ export default function App() {
   }, [tool, path])
 
   return (
-    <div className="flex min-h-svh flex-col">
-      <TopBar />
-      {tool || path === '/tools' ? (
-        // The tools section: a strip (a tool) or band (the index) in its colour, then every tool in a sidebar beside the open one.
-        <>
-          {tool ? (
-            <Strip
-              data-cat={tool.category}
-              style={{ viewTransitionName: 'grow' }} // what a clicked tool on the home page grows into
-              kicker={`${toolNumber(tool)} · ${tool.category}`}
-              title={tool.name}
-              description={tool.description}
-              meta={tool.limit && limits && `Up to ${tool.limit(limits)}`}
-              action={<PinButton tool={tool} className="size-8 border-2 border-current hover:bg-transparent hover:text-current" />}
-            >
-              <ToolTabs />
-            </Strip>
-          ) : (
-            <Band kicker={`${pad(tools.length)} tools`} title="All tools" description="Pick a tool, or drop or paste a file anywhere on this page and we'll open it in the one that fits." meta={dropFormats}>
-              <ToolTabs />
-            </Band>
-          )}
-          <div className="flex flex-1">
-            <ToolsSidebar />
-            <main data-cat={tool?.category} className={page}>
+    <div className="flex min-h-svh flex-col xl:flex-row">
+      <Frame />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Offline />
+        {tool ? (
+          <>
+            <PageHeader title={tool.name} description={tool.description} meta={tool.limit && limits && `Up to ${tool.limit(limits)}`} action={<PinButton tool={tool} />} />
+            <main className={cn(page, 'bg-board')}>
               {/* A tool's page is fetched the first time it's opened; a slow fetch shows a loading bar meanwhile. */}
-              {tool ? (
-                <Suspense fallback={<Loading name={tool.name} />}>
-                  <tool.page />
-                </Suspense>
-              ) : (
-                <ToolsIndex />
-              )}
+              <Suspense fallback={<Loading name={tool.name} />}>
+                <tool.page />
+              </Suspense>
             </main>
-          </div>
-        </>
-      ) : path === '/' ? (
-        <main className="flex-1">
+          </>
+        ) : path === '/' ? (
           <Home />
-        </main>
-      ) : path.startsWith('/s/') ? (
-        <>
-          <Band data-cat="Share" kicker="Shared with you" title="Open link" description="Someone sent you this. It's unlocked here, in your browser." />
-          <main className={page}>
-            <ShareOpen id={path.slice(3)} />
-          </main>
-        </>
-      ) : path === '/settings' ? (
-        <>
-          <Band kicker="Preferences" title="Settings" description="How the app looks, and the starting settings for each tool. Saved in this browser." />
-          <main className={page}>
-            <SettingsPage />
-          </main>
-        </>
-      ) : (
-        <>
-          <Band kicker="404" title="Nothing here" description="That page doesn't exist. It may have moved, or the link has a typo." />
-          <main className={page}>
-            <Link href="/tools" className="font-semibold underline decoration-2 underline-offset-4">
-              See all tools
-            </Link>
-          </main>
-        </>
-      )}
+        ) : path === '/tools' ? (
+          <>
+            <PageHeader title="All tools" description="Every tool, by the kind of thing it works on. Star the ones you use to keep them at the top of the list." />
+            <main className={page}>
+              <ToolsIndex />
+            </main>
+          </>
+        ) : path.startsWith('/s/') ? (
+          <>
+            <PageHeader title="Shared with you" description="Someone sent you this. It’s unlocked here, in your browser." />
+            <main className={page}>
+              <ShareOpen id={path.slice(3)} />
+            </main>
+          </>
+        ) : path === '/settings' ? (
+          <>
+            <PageHeader title="Settings" description="How the app looks, and what each tool starts with. Saved in this browser." />
+            <main className={page}>
+              <SettingsPage />
+            </main>
+          </>
+        ) : (
+          <>
+            <PageHeader title="Page not found" description="It may have moved, or the link has a typo." />
+            <main className={page}>
+              <p>
+                <Link href="/" className="font-semibold underline underline-offset-4">
+                  Go to the home page
+                </Link>
+              </p>
+            </main>
+          </>
+        )}
+      </div>
       <FileDrop />
       <Toaster position="bottom-right" />
     </div>
@@ -116,8 +102,8 @@ function Loading({ name }: { name: string }) {
   }, [])
   return (
     <div role="status" className={cn('space-y-3 pt-2', !shown && 'invisible')}>
-      <div className="stripes h-2 w-full max-w-sm" />
-      <p className={cn(eyebrow, 'text-muted-foreground')}>Loading {name}…</p>
+      <div className="working h-1 w-full max-w-sm" />
+      <p className="text-sm text-muted-foreground">Loading {name}…</p>
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Head, useFitScreen, workbench } from '@/components/editorial'
+import { display, dropping, Head, useFitScreen, workbench } from '@/components/editorial'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -25,7 +25,7 @@ const STATE: Record<State, { title: string; text: string }> = {
 }
 const ALLOW = [
   ['print', 'Printing'],
-  ['copy', 'Copying text'],
+  ['copy', 'Copying'],
   ['edit', 'Editing'],
 ] as const
 
@@ -99,21 +99,21 @@ export default function LockPdf() {
 
   return (
     // Exactly a screen tall on wide screens: whether it's locked on the left, the password on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-6">
         <Head label="File">
           <span className="min-w-0 truncate" title={file.name}>
             {file.name} · {formatBytes(file.size)}
           </span>
         </Head>
-        <div className={cn('@container flex min-h-64 flex-1 flex-col justify-end gap-4 p-6', state === 'open' ? 'border-2 border-dashed border-foreground/30' : state ? 'bg-(--cat) text-(--cat-fg)' : 'border-2 border-dashed border-foreground/30')}>
+        <div className={"flex min-h-64 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"}>
           {!info ? (
             busy ? <UploadProgress sent={sent} working="Checking for a password…" className="w-full max-w-sm" /> : <p role="alert" className="text-sm text-destructive">{error}</p>
           ) : (
             <>
-              <Icon aria-hidden className="size-[min(6rem,18cqi)] stroke-[2.5]" />
-              <p className={cn(display, 'text-[min(clamp(3rem,12svh,7rem),15cqi)] leading-[0.85] tracking-[-0.03em]')}>{info.title}</p>
-              <p className="max-w-md text-pretty">{info.text}</p>
+              <Icon aria-hidden className="size-10 text-muted-foreground" strokeWidth={1.5} />
+              <p className={cn(display, 'text-3xl')}>{info.title}</p>
+              <p className="max-w-md text-pretty text-muted-foreground">{info.text}</p>
             </>
           )}
         </div>
@@ -178,7 +178,7 @@ export default function LockPdf() {
               </UseIn>
             )}
             {busy && <UploadProgress sent={sent} working={locking ? 'Locking…' : 'Unlocking…'} />}
-            {done && !busy && <p className="font-mono text-xs break-all text-muted-foreground">Saved {done}</p>}
+            {done && !busy && <p className="text-sm break-all text-muted-foreground">Saved {done}</p>}
           </section>
         )}
 

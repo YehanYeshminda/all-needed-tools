@@ -1,7 +1,7 @@
 import { ArrowLeftRight, Check, Copy, Download, Eraser, FileUp, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { display, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { display, dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { OfficePreview } from '@/components/office-preview'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, UseIn } from '@/components/use-in'
@@ -193,7 +193,7 @@ export default function Base64() {
 
   return (
     // Exactly a screen tall on wide screens: what goes in and what comes out side by side, the settings on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       {/* A decoded file gets the wider half, to be read. */}
       <div className={cn('grid min-h-0 grid-cols-1 gap-x-6 gap-y-6 lg:grid-cols-2', binary && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
         <section className="flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
@@ -225,7 +225,7 @@ export default function Base64() {
         <section className="relative flex h-[min(50svh,24rem)] min-h-0 flex-col gap-3 lg:h-auto">
           <Head label={mode === 'encode' ? 'Base64' : binary ? 'File' : 'Text'}>{output ? `${output.length.toLocaleString()} chars` : binary?.name}</Head>
           {found && (
-            <div className="flex items-center gap-3 border-2 border-foreground bg-(--cat) p-3 text-(--cat-fg)">
+            <div className="flex items-center gap-3 rounded-lg bg-accent p-3 text-accent-foreground">
               <p className="min-w-0 flex-1 text-sm">
                 That’s already Base64, of a <b>.{found.ext}</b> file ({formatBytes(found.bytes)}). Decode it to see it.
               </p>
@@ -244,13 +244,13 @@ export default function Base64() {
               readOnly
               spellCheck={false}
               placeholder={mode === 'encode' ? 'Base64 appears here as you type' : 'The decoded text appears here'}
-              className={cn(BOX, 'bg-muted/40 break-all')}
+              className={cn(BOX, 'border-border break-all')}
               value={output}
             />
           )}
-          {busy && <UploadProgress sent={sent} working={mode === 'encode' ? 'Encoding…' : 'Decoding…'} className="absolute inset-x-3 top-12 z-10 border bg-background/90 p-2 shadow-sm" />}
+          {busy && <UploadProgress sent={sent} working={mode === 'encode' ? 'Encoding…' : 'Decoding…'} className="absolute inset-x-3 top-12 z-10 rounded-lg border bg-background p-2.5 shadow-md" />}
           {error && (
-            <p role="alert" className="absolute inset-x-3 bottom-3 border border-destructive bg-background/95 p-3 text-sm text-destructive">
+            <p role="alert" className="absolute inset-x-3 bottom-3 rounded-lg border border-destructive bg-background p-3 text-sm text-destructive">
               {error}
             </p>
           )}
@@ -341,9 +341,9 @@ export default function Base64() {
 /** Text too long for a text box: the start of it, and how long it is. */
 function LongText({ text, note, onRemove }: { text: string; note: string; onRemove?: () => void }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-2 border-foreground">
-      <pre className="min-h-0 flex-1 overflow-hidden bg-muted/40 p-3 font-mono text-sm break-all whitespace-pre-wrap [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]">{text.slice(0, 4000)}</pre>
-      <div className="flex items-center gap-3 border-t-2 border-foreground p-3">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background">
+      <pre className="min-h-0 flex-1 overflow-hidden p-3 font-mono text-sm break-all whitespace-pre-wrap [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]">{text.slice(0, 4000)}</pre>
+      <div className="flex items-center gap-3 border-t p-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{text.length.toLocaleString()} characters</p>
           <p className="text-xs text-muted-foreground">{note}</p>
@@ -372,8 +372,8 @@ function FileView({ binary, onRemove }: { binary: Binary; onRemove?: () => void 
   const failed = () => setUnplayable(true)
   const what = KINDS.find(([re]) => re.test(ext))?.[1] ?? `A .${ext} file`
   const poster = (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-(--cat) p-6 text-center text-(--cat-fg)">
-      <p className={cn(display, 'text-[clamp(2.5rem,7svh,4.5rem)] leading-none')}>.{ext}</p>
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <p className={cn(display, 'text-3xl')}>.{ext}</p>
       <p className="max-w-[24rem] text-sm">
         {onRemove
           ? `${ext === 'bin' ? 'A file' : what}. It can't be shown here, but it's encoded all the same.`
@@ -385,7 +385,7 @@ function FileView({ binary, onRemove }: { binary: Binary; onRemove?: () => void 
   )
   const facts = [type || 'Unknown type', kind === 'image' && px, formatBytes(binary.size)].filter(Boolean).join(' · ')
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-2 border-foreground">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background">
       {kind === 'image' && (
         <div className={cn('flex min-h-0 flex-1 items-center justify-center p-3', checkers)}>
           <img src={binary.url} alt={binary.name} className="max-h-full max-w-full object-contain" onError={failed} onLoad={(e) => setPx(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)} />
@@ -394,7 +394,7 @@ function FileView({ binary, onRemove }: { binary: Binary; onRemove?: () => void 
       {/* The browser's own PDF viewer: pages, zoom, search and print. */}
       {kind === 'pdf' && <iframe src={binary.url} title={binary.name} className="min-h-0 w-full flex-1 bg-muted" />}
       {kind === 'audio' && (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-(--cat) p-6">
+        <div className="flex min-h-0 flex-1 items-center justify-center p-6">
           <audio controls src={binary.url} className="w-full" onError={failed} />
         </div>
       )}
@@ -406,12 +406,12 @@ function FileView({ binary, onRemove }: { binary: Binary; onRemove?: () => void 
       {/* Word documents and spreadsheets are read on the server and drawn here. */}
       {kind === 'other' && <OfficePreview file={binary.blob} ext={ext} fallback={poster} />}
       {onRemove ? (
-        <div className="flex items-center gap-3 border-t-2 border-foreground p-3">
+        <div className="flex items-center gap-3 border-t p-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold" title={binary.name}>
               {binary.name}
             </p>
-            <p className="truncate font-mono text-xs text-muted-foreground uppercase">{facts}</p>
+            <p className="truncate text-xs text-muted-foreground">{facts}</p>
           </div>
           <Button variant="ghost" size="sm" onClick={onRemove}>
             <X />
@@ -419,7 +419,7 @@ function FileView({ binary, onRemove }: { binary: Binary; onRemove?: () => void 
           </Button>
         </div>
       ) : (
-        <p className="truncate border-t-2 border-foreground p-3 font-mono text-xs uppercase" title={type}>
+        <p className="truncate border-t p-3 text-xs" title={type}>
           {facts}
         </p>
       )}

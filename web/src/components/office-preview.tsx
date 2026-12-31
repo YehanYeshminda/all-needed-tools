@@ -1,5 +1,4 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { pad } from '@/components/editorial'
 import { upload } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -42,7 +41,7 @@ export function OfficePreview({ file, ext, fallback }: { file: Blob; ext: string
   }, [file, can])
 
   if (failed || !can) return fallback
-  if (!preview) return <p className="flex min-h-0 flex-1 items-center justify-center font-mono text-xs text-muted-foreground uppercase">Opening…</p>
+  if (!preview) return <p className="flex min-h-0 flex-1 items-center justify-center text-xs text-muted-foreground">Opening…</p>
   if (preview.kind === 'slides') return <Slides ratio={preview.ratio} slides={preview.slides} more={preview.more_slides} />
   return preview.kind === 'document' ? <Document blocks={preview.blocks} truncated={preview.truncated} /> : <Sheets sheets={preview.sheets} more={preview.more_sheets} />
 }
@@ -55,8 +54,8 @@ function Slides({ ratio, slides, more }: { ratio: number; slides: Slide[]; more:
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-muted p-3 sm:p-5">
       {slides.map((slide, k) => (
         <figure key={k} className="space-y-1.5">
-          <figcaption className="font-mono text-xs text-muted-foreground uppercase">
-            {pad(k + 1)}
+          <figcaption className="text-xs text-muted-foreground">
+            {k + 1}
             {slide.hidden && ' · Hidden in the show'}
           </figcaption>
           <div
@@ -69,7 +68,7 @@ function Slides({ ratio, slides, more }: { ratio: number; slides: Slide[]; more:
           </div>
         </figure>
       ))}
-      {more && <p className="font-mono text-xs text-muted-foreground uppercase">The preview stops at 100 slides. Download the file for the rest.</p>}
+      {more && <p className="text-xs text-muted-foreground">The preview stops at 100 slides. Download the file for the rest.</p>}
     </div>
   )
 }
@@ -149,7 +148,7 @@ function Document({ blocks, truncated }: { blocks: Block[]; truncated: boolean }
     <div className="min-h-0 flex-1 overflow-y-auto bg-muted p-3 sm:p-5">
       <article className="mx-auto max-w-[46rem] space-y-2 bg-white px-6 py-8 text-sm leading-relaxed text-[#1a1a1a] shadow-[0_0_0_1px_#0002] sm:px-10 sm:py-12">
         <Blocks blocks={blocks} />
-        {truncated && <p className="border-t pt-3 font-mono text-xs text-neutral-500 uppercase">The preview stops here; download the file for the rest.</p>}
+        {truncated && <p className="border-t pt-3 text-xs text-neutral-500">The preview stops here; download the file for the rest.</p>}
       </article>
     </div>
   )
@@ -220,9 +219,9 @@ function Sheets({ sheets, more }: { sheets: Sheet[]; more: boolean }) {
           <table className="border-separate border-spacing-0 font-mono text-xs">
             <thead>
               <tr>
-                <th className="sticky top-0 left-0 z-20 border-r border-b bg-muted" />
+                <th className="sticky top-0 left-0 z-20 border-r border-b bg-sidebar" />
                 {Array.from({ length: cols }, (_, c) => (
-                  <th key={c} className="sticky top-0 z-10 border-r border-b bg-muted px-2 py-0.5 font-normal text-muted-foreground">
+                  <th key={c} className="sticky top-0 z-10 border-r border-b bg-sidebar px-2 py-0.5 font-normal text-muted-foreground">
                     {column(sheet.first_col + c)}
                   </th>
                 ))}
@@ -231,7 +230,7 @@ function Sheets({ sheets, more }: { sheets: Sheet[]; more: boolean }) {
             <tbody>
               {sheet.rows.map((row, r) => (
                 <tr key={r}>
-                  <th className="sticky left-0 z-10 border-r border-b bg-muted px-2 py-0.5 text-right font-normal text-muted-foreground tabular-nums">{sheet.first_row + r + 1}</th>
+                  <th className="sticky left-0 z-10 border-r border-b bg-sidebar px-2 py-0.5 text-right font-normal text-muted-foreground tabular-nums">{sheet.first_row + r + 1}</th>
                   {Array.from({ length: cols }, (_, c) => (
                     <td key={c} title={row[c] || undefined} className={cn('max-w-[16rem] truncate border-r border-b px-2 py-0.5 whitespace-nowrap', numeric.test(row[c] ?? '') && 'text-right tabular-nums')}>
                       {row[c]}
@@ -244,9 +243,9 @@ function Sheets({ sheets, more }: { sheets: Sheet[]; more: boolean }) {
         ) : (
           <p className="p-6 text-center text-sm text-muted-foreground">This sheet is empty.</p>
         )}
-        {(sheet.more_rows || sheet.more_cols) && <p className="sticky left-0 p-2 font-mono text-xs text-muted-foreground uppercase">Showing the first 500 rows and 50 columns. Download the file for the rest.</p>}
+        {(sheet.more_rows || sheet.more_cols) && <p className="sticky left-0 p-2 text-xs text-muted-foreground">Showing the first 500 rows and 50 columns. Download the file for the rest.</p>}
       </div>
-      <div role="tablist" aria-label="Sheets" className="scrollbar-ink flex shrink-0 overflow-x-auto border-t-2 border-foreground">
+      <div role="tablist" aria-label="Sheets" className="flex shrink-0 overflow-x-auto border-t">
         {sheets.map((s, k) => (
           <button
             key={s.name}
@@ -254,7 +253,7 @@ function Sheets({ sheets, more }: { sheets: Sheet[]; more: boolean }) {
             type="button"
             aria-selected={k === at}
             onClick={() => setAt(k)}
-            className={cn('shrink-0 border-r px-3 py-1.5 text-xs outline-none focus-visible:bg-muted', k === at ? 'bg-foreground font-semibold text-background' : 'hover:bg-muted')}
+            className={cn('shrink-0 border-r px-3 py-1.5 text-xs outline-none focus-visible:bg-muted', k === at ? 'bg-accent font-semibold text-accent-foreground' : 'hover:bg-muted')}
           >
             {s.name}
           </button>

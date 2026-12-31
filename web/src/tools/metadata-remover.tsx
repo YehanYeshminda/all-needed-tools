@@ -1,9 +1,9 @@
 import { zipSync } from 'fflate'
-import { Download, MapPin, Plus, RotateCcw, X } from 'lucide-react'
+import { Check, Download, MapPin, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
 import { upload, useLimits } from '@/lib/api'
@@ -109,9 +109,9 @@ export default function MetadataRemover() {
 
   return (
     // Exactly a screen tall on wide screens: the photos and what they carry on the left, the clean-up on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`Photos · ${pad(items.length)}`}>{reading > 0 ? `Reading ${reading}…` : 'What each one gives away'}</Head>
+        <Head label={`Photos · ${items.length}`}>{reading > 0 ? `Reading ${reading}…` : 'What each one gives away'}</Head>
         <ul className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pr-1 xl:grid-cols-2">
           {items.map((it) => (
             <Card key={it.id} item={it} onRemove={() => setItems((prev) => prev.filter((p) => p.id !== it.id))} />
@@ -122,11 +122,11 @@ export default function MetadataRemover() {
       <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="Found">{reports.length < items.length ? `${reports.length} of ${items.length} read` : null}</Head>
-          <Figure on={carrying > 0} value={pad(carrying)} label={carrying === 1 ? 'Photo carries hidden details' : 'Photos carry hidden details'} />
-          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
-            <dt className="text-muted-foreground uppercase">With location</dt>
+          <Figure on={carrying > 0} value={carrying} label={carrying === 1 ? 'Photo carries hidden details' : 'Photos carry hidden details'} />
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm tabular-nums">
+            <dt className="text-muted-foreground">With location</dt>
             <dd className={cn('text-right', located > 0 && 'font-bold text-destructive')}>{located}</dd>
-            <dt className="text-muted-foreground uppercase">Smaller by</dt>
+            <dt className="text-muted-foreground">Smaller by</dt>
             <dd className="text-right">{formatBytes(saved)}</dd>
           </dl>
         </section>
@@ -165,8 +165,8 @@ function Card({ item, onRemove }: { item: Item; onRemove: () => void }) {
   const { file, url, report, error } = item
   const clean = report && !report.found.length
   return (
-    <li data-file className={cn('grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-2 p-2', report?.location ? 'border-destructive' : 'border-foreground')}>
-      <div className="flex aspect-square items-center justify-center bg-muted">
+    <li data-file className={cn('grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 rounded-lg border bg-background p-2.5', report?.location && 'border-destructive')}>
+      <div className="flex aspect-square items-center justify-center overflow-hidden rounded-md bg-muted">
         <img src={url} alt="" className="max-h-full max-w-full object-contain" />
       </div>
       <div className="min-w-0 space-y-1.5">
@@ -175,7 +175,7 @@ function Card({ item, onRemove }: { item: Item; onRemove: () => void }) {
             <p className="truncate text-sm font-semibold" title={file.name}>
               {file.name}
             </p>
-            <p className="font-mono text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {formatBytes(file.size)}
               {report && report.cleaned_size < report.size && ` → ${formatBytes(report.cleaned_size)}`}
             </p>
@@ -187,9 +187,9 @@ function Card({ item, onRemove }: { item: Item; onRemove: () => void }) {
         {error ? (
           <p className="text-xs text-destructive">{error}</p>
         ) : !report ? (
-          <p className="font-mono text-xs text-muted-foreground uppercase">Reading…</p>
+          <p className="text-xs text-muted-foreground">Reading…</p>
         ) : clean ? (
-          <p className="inline-block bg-[#19c37d] px-1.5 py-0.5 font-mono text-[0.65rem] text-[#111] uppercase">Nothing hidden</p>
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-success"><Check className="size-4" />Nothing hidden</p>
         ) : (
           <>
             {report.location && (
@@ -216,11 +216,11 @@ function Card({ item, onRemove }: { item: Item; onRemove: () => void }) {
             </dl>
             <p className="flex flex-wrap gap-1">
               {report.found.map((kind) => (
-                <span key={kind} className="bg-foreground px-1 font-mono text-[0.6rem] text-background uppercase">
+                <span key={kind} className="rounded-sm bg-muted px-1.5 py-0.5 text-xs">
                   {kind}
                 </span>
               ))}
-              {report.exif_fields > 0 && <span className="font-mono text-[0.6rem] text-muted-foreground uppercase">{report.exif_fields} fields</span>}
+              {report.exif_fields > 0 && <span className="text-xs text-muted-foreground">{report.exif_fields} fields</span>}
             </p>
           </>
         )}

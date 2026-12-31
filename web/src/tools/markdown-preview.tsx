@@ -1,7 +1,7 @@
 import { Check, Copy, Download, Eraser, FileUp, Sparkles } from 'lucide-react'
 import { type MouseEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Head, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -85,7 +85,7 @@ export default function MarkdownPreview() {
 
   return (
     // Exactly a screen tall on wide screens: the Markdown beside how it looks on the left, what to do with it on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="grid h-[min(85svh,44rem)] min-h-0 grid-cols-1 grid-rows-2 gap-5 lg:h-auto lg:grid-cols-2 lg:grid-rows-1">
         <div className="flex min-h-0 flex-col gap-3">
           <Head label="Markdown">
@@ -109,11 +109,11 @@ export default function MarkdownPreview() {
             </Button>
           </Head>
           {!html ? (
-            <p className="min-h-0 flex-1 border-2 border-dashed border-foreground/30 px-4 py-3 text-sm text-muted-foreground">How your Markdown looks appears here.</p>
+            <p className="min-h-0 flex-1 rounded-lg border border-dashed border-input/70 px-4 py-3 text-sm text-muted-foreground">How your Markdown looks appears here.</p>
           ) : view === 'preview' ? (
-            <div onClick={follow} className="markdown min-h-0 flex-1 overflow-y-auto border-2 border-foreground px-4 py-3 md:px-6 md:py-5" dangerouslySetInnerHTML={{ __html: html }} />
+            <div onClick={follow} className="markdown min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background px-4 py-3 md:px-6 md:py-5" dangerouslySetInnerHTML={{ __html: html }} />
           ) : (
-            <output className="min-h-0 flex-1 overflow-y-auto border-2 border-foreground bg-muted/40 px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{html}</output>
+            <output className="min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{html}</output>
           )}
           {error && (
             <p role="alert" className="text-sm text-destructive">

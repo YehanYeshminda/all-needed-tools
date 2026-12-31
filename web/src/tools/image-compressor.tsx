@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
-import { Figure, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
@@ -225,11 +225,11 @@ export default function ImageCompressor() {
       className={cn(
         workbench,
         'lg:grid-rows-[minmax(0,1fr)_auto]',
-        drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background',
+        drop.over && dropping,
       )}
     >
       <section className={cn('@container flex min-h-0 flex-col gap-3 lg:h-auto', !batch && 'lg:row-span-2')}>
-        <Head label={batch ? `Image ${pad(n)} of ${pad(items.length)}` : 'Preview'}>
+        <Head label={batch ? `Image ${n} of ${items.length}` : 'Preview'}>
           <span className="min-w-0 truncate" title={current.file.name}>
             {current.file.name}
           </span>
@@ -256,7 +256,7 @@ export default function ImageCompressor() {
 
       {batch && (
         <section aria-label="Images" className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <ol onKeyDown={step} className="scrollbar-ink flex gap-3 overflow-x-auto px-1 pt-3 pb-2">
+          <ol onKeyDown={step} className="flex gap-3 overflow-x-auto px-1 pt-2 pb-2">
             {items.map((item, i) => (
               <Tile
                 key={item.id}
@@ -289,10 +289,9 @@ export default function ImageCompressor() {
       <aside className="flex min-h-0 flex-col gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:overflow-y-auto">
         <section className="space-y-3">
           <Head label="Result">{batch ? (working ? `${finished} of ${items.length} done` : 'All done') : result?.ext.toUpperCase()}</Head>
-          {/* The saving as a poster block, green once there is one. */}
+          {/* The saving, tinted once there is one. */}
           <Figure
             on={saved > 0}
-            className={saved > 0 ? 'bg-[#19c37d] text-[#111]' : undefined}
             value={!has ? '—' : saved > 0 ? <CountUp value={saved} format={(v) => `−${Math.round(v)}%`} /> : saved < 0 ? `+${-saved}%` : '0%'}
             label={
               <>
@@ -307,7 +306,7 @@ export default function ImageCompressor() {
               </>
             }
           />
-          <p className="font-mono text-xs tabular-nums">
+          <p className="text-sm text-muted-foreground tabular-nums">
             {has ? (
               <>
                 <CountUp value={before} format={formatBytes} /> → <CountUp value={after} format={formatBytes} />
@@ -341,25 +340,25 @@ export default function ImageCompressor() {
         </section>
 
         <section className="space-y-4">
-          <Head label="Output">{editing ? `Image ${pad(n)}` : batch ? 'All images' : null}</Head>
+          <Head label="Output">{editing ? `Image ${n}` : batch ? 'All images' : null}</Head>
           {batch && (
             <div className="space-y-2">
               <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={scope} onValueChange={(v) => v && setScope(v as typeof scope)}>
                 <ToggleGroupItem value="all" className="flex-1">All images</ToggleGroupItem>
-                <ToggleGroupItem value="one" className="flex-1">Only {pad(n)}</ToggleGroupItem>
+                <ToggleGroupItem value="one" className="flex-1">Only {n}</ToggleGroupItem>
               </ToggleGroup>
               <p className="flex min-h-4 items-center justify-between gap-2 text-xs text-muted-foreground">
                 {editing && current.own ? (
                   <>
-                    {pad(n)} has its own settings.
+                    {n} has its own settings.
                     <button type="button" className="shrink-0 font-semibold text-foreground underline underline-offset-4" onClick={() => setOwn(current.id)}>
                       Use all-images
                     </button>
                   </>
                 ) : editing ? (
-                  `Change anything to give ${pad(n)} its own settings.`
+                  `Change anything to give ${n} its own settings.`
                 ) : custom.length ? (
-                  `${custom.map((i) => pad(items.indexOf(i) + 1)).join(', ')} ${custom.length === 1 ? 'keeps its' : 'keep their'} own settings.`
+                  `${custom.map((i) => items.indexOf(i) + 1).join(', ')} ${custom.length === 1 ? 'keeps its' : 'keep their'} own settings.`
                 ) : null}
               </p>
             </div>
@@ -390,10 +389,7 @@ export default function ImageCompressor() {
 
 // The Add and Start over tiles at the end of the strip.
 const stripAction =
-  'relative flex size-20 cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-foreground/50 text-center text-xs font-semibold leading-tight outline-none transition-colors hover:border-foreground hover:bg-muted focus-visible:border-foreground focus-visible:bg-muted focus-within:border-foreground focus-within:bg-muted'
-
-// A green poster chip, like the Developer category block.
-const savedColor = 'bg-[#19c37d] font-bold text-[#111]'
+  'relative flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-center text-xs font-semibold leading-tight outline-none text-muted-foreground transition-colors hover:border-ring hover:text-foreground focus-visible:border-ring focus-visible:text-foreground focus-within:border-ring focus-within:text-foreground'
 
 const formatHint: Record<Opts['format'], string> = {
   same: 'Each image keeps the format it has.',
@@ -471,9 +467,9 @@ function Stage({ item, job }: { item: Item; job?: Job }) {
           {job?.result ? <Compare before={item.url} after={job.result.url} /> : <img src={item.url} alt="Original" className="size-full object-contain" />}
         </div>
       )}
-      {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" className="absolute inset-x-3 bottom-3 border bg-background/90 p-2 shadow-sm" />}
+      {job?.status === 'working' && <UploadProgress sent={job.sent} working="Compressing…" className="absolute inset-x-3 bottom-3 rounded-lg border bg-background p-2.5 shadow-md" />}
       {job?.error && (
-        <p role="alert" className="absolute inset-x-3 bottom-3 border border-destructive bg-background/95 p-3 text-sm text-destructive">
+        <p role="alert" className="absolute inset-x-3 bottom-3 rounded-lg border border-destructive bg-background p-3 text-sm text-destructive">
           {job.error}
         </p>
       )}
@@ -483,7 +479,7 @@ function Stage({ item, job }: { item: Item; job?: Job }) {
 
 type TileProps = { n: number; item: Item; job?: Job; saved: number; selected: boolean; onSelect: () => void; onRemove: () => void }
 
-/** One image in the strip: the whole image, its number, how much it saved. The one on stage lifts with a shadow in the category colour. */
+/** One image in the strip: the whole image, how much it saved. The one on stage is ringed in the accent. */
 function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) {
   const result = job?.result
   const root = useRef<HTMLLIElement>(null)
@@ -496,33 +492,32 @@ function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) 
     },
     { dependencies: [result?.url], scope: root },
   )
-  const chip = 'absolute bottom-0 left-0 px-1 py-px font-mono text-[0.65rem] tabular-nums'
+  const chip = 'absolute bottom-1 left-1 rounded-sm px-1 text-xs leading-5 font-semibold tabular-nums'
   const sizes = `${formatBytes(item.file.size)}${result ? ` → ${formatBytes(result.size)}` : ''}`
 
   return (
-    <li ref={root} className={cn('group relative shrink-0 transition-transform duration-200', selected ? '-translate-y-1.5' : 'hover:-translate-y-0.5')}>
+    <li ref={root} className={"group relative shrink-0"}>
       <button
         type="button"
         data-tile
         data-file
         onClick={onSelect}
         aria-current={selected || undefined}
-        aria-label={`${pad(n)}: ${item.file.name}, ${sizes}`}
+        aria-label={`${n}: ${item.file.name}, ${sizes}`}
         title={`${item.file.name} · ${sizes}`}
         className={cn(
-          'relative block size-20 cursor-pointer overflow-hidden border-2 border-foreground bg-muted outline-none transition-shadow duration-200 focus-visible:ring-3 focus-visible:ring-ring/50',
-          selected && 'shadow-[5px_5px_0_var(--cat)]',
+          'relative block size-20 cursor-pointer overflow-hidden rounded-lg border bg-background outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+          selected && 'border-transparent ring-2 ring-ring',
         )}
       >
         <img src={item.url} alt="" className="size-full object-contain" />
-        <span className={cn('absolute top-0 left-0 px-1 font-mono text-[0.65rem] tabular-nums transition-colors', selected ? 'bg-(--cat) text-(--cat-fg)' : 'bg-foreground text-background')}>{pad(n)}</span>
-        {item.own && <span title="Has its own settings" className="absolute top-0 right-0 bg-background px-1 font-mono text-[0.6rem] uppercase">Own</span>}
+        {item.own && <span title="Has its own settings" className="absolute top-1 left-1 rounded-sm bg-background/90 px-1 text-xs">Own</span>}
         {job?.status === 'working' ? (
-          <span aria-hidden className="stripes absolute inset-x-0 bottom-0 h-1.5" />
+          <span aria-hidden className="working absolute inset-x-1 bottom-1 h-1" />
         ) : job?.status === 'error' ? (
-          <span className={cn(chip, 'bg-destructive text-white')}>Failed</span>
+          <span className={cn(chip, 'bg-background/90 text-destructive')}>Failed</span>
         ) : result ? (
-          <span data-anim="saved" className={cn(chip, 'origin-bottom-left', saved > 0 ? savedColor : 'bg-foreground text-background')}>
+          <span data-anim="saved" className={cn(chip, 'origin-bottom-left', saved > 0 ? 'bg-primary text-primary-foreground' : 'bg-background/90 text-foreground')}>
             {saved > 0 ? `−${saved}%` : saved < 0 ? `+${-saved}%` : 'Optimal'}
           </span>
         ) : null}
@@ -533,7 +528,7 @@ function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) 
         onClick={onRemove}
         aria-label={`Remove ${item.file.name}`}
         className={cn(
-          'absolute -top-2 -right-2 z-10 flex size-5 cursor-pointer items-center justify-center border-2 border-foreground bg-background opacity-0 outline-none transition-opacity group-hover:opacity-100 hover:bg-foreground hover:text-background focus-visible:opacity-100',
+          'absolute -top-2 -right-2 z-10 flex size-5 cursor-pointer items-center justify-center rounded-full border border-input bg-background opacity-0 outline-none transition-opacity group-hover:opacity-100 hover:bg-foreground hover:text-background focus-visible:opacity-100',
           selected && 'opacity-100',
         )}
       >
@@ -558,7 +553,7 @@ function Compare({ before, after }: { before: string; after: string }) {
   })
   const tag = 'pointer-events-none absolute top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white'
   return (
-    <div className="relative size-full overflow-hidden rounded-lg bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none">
+    <div className="relative size-full overflow-hidden rounded-sm bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-size-[16px_16px] select-none">
       {/* Keyed on the original, so picking another image doesn't fade between the two. */}
       <FadeImg key={before} src={after} alt="Compressed" className="block size-full object-contain" draggable={false} onLoad={(e) => e.currentTarget.decode().catch(() => {}).then(() => setLoaded(before))} />
       <img

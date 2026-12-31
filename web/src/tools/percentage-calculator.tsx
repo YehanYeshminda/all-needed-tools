@@ -23,7 +23,7 @@ export default function PercentageCalculator() {
 
   const set = (sum: Sum, i: 0 | 1, v: string) => setPairs((p) => ({ ...p, [sum]: i ? [p[sum][0], v] : [v, p[sum][1]] }))
   const box = (sum: Sum, i: 0 | 1, label: string) => (
-    <Input aria-label={label} inputMode="decimal" spellCheck={false} className={cn(display, 'inline-flex h-12 w-20 px-2 text-center text-xl tracking-[-0.02em] sm:w-28 sm:text-2xl md:w-32 md:text-3xl')} value={pairs[sum][i]} onChange={(e) => set(sum, i, e.target.value)} />
+    <Input aria-label={label} inputMode="decimal" spellCheck={false} className={"inline-flex h-10 w-20 px-2 text-center text-lg sm:w-28 md:text-lg"} value={pairs[sum][i]} onChange={(e) => set(sum, i, e.target.value)} />
   )
   function copy(sum: Sum, text: string) {
     copyText(text).then(() => {
@@ -40,12 +40,12 @@ export default function PercentageCalculator() {
       <li className="grid grid-cols-1 items-center gap-x-6 gap-y-3 py-5 md:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-lg">{question}</div>
         <div className="flex items-center gap-2 md:justify-end">
-          <output className={cn(display, 'min-w-0 truncate text-[clamp(2rem,6vw,3.25rem)] leading-none tracking-[-0.03em] tabular-nums', !text && 'text-muted-foreground/40')}>{text || '—'}</output>
+          <output className={cn(display, 'min-w-0 truncate text-3xl leading-tight tabular-nums', !text && 'text-muted-foreground/40')}>{text || '—'}</output>
           <Button variant="ghost" size="icon-xs" aria-label="Copy the answer" disabled={!text} onClick={() => copy(sum, text)}>
             {copied === sum ? <Check /> : <Copy />}
           </Button>
         </div>
-        <p className="font-mono text-xs text-muted-foreground md:col-span-2">{how}</p>
+        <p className="text-sm text-muted-foreground md:col-span-2">{how}</p>
       </li>
     )
   }
@@ -62,7 +62,7 @@ export default function PercentageCalculator() {
             {error}
           </p>
         )}
-        <ol className="min-h-0 divide-y overflow-y-auto border-b-2 border-foreground">
+        <ol className="min-h-0 divide-y overflow-y-auto border-b">
           {row(
             'of',
             <>

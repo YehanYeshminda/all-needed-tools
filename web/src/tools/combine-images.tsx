@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, Download, Plus, RotateCcw, X } from 'lucide-reac
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { display, Figure, fitHeight, fitPreview, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Figure, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, UseIn } from '@/components/use-in'
@@ -125,25 +125,25 @@ export default function CombineImages() {
 
   return (
     // Exactly a screen tall on wide screens: the combined picture and the pictures in order on the left, how they're laid out on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="@container flex min-h-0 flex-col gap-3">
         <Head label="Combined">{result && `${result.w} × ${result.h} px · ${formatBytes(result.blob.size)}`}</Head>
-        <div className={cn('relative flex items-center justify-center border-2 border-foreground p-3 [container-type:size]', fitPreview)} style={fitHeight(result ? result.w / result.h : 0, '1.75rem')}>
+        <div className={cn('relative flex items-center justify-center [container-type:size]', fitPreview)} style={fitHeight(result ? result.w / result.h : 0, '0rem')}>
           {result ? (
             <FadeImg src={result.url} alt="The pictures combined" className={cn('block max-h-full max-w-full object-contain transition-opacity', checkers, busy && 'opacity-70')} />
           ) : items.length < 2 ? (
-            <p className={cn(display, 'text-center text-[min(2.5rem,9cqw)] leading-none text-muted-foreground')}>Add one more picture</p>
+            <p className={'text-center text-lg text-muted-foreground'}>Add one more picture</p>
           ) : null}
-          {busy && <UploadProgress sent={sent} working="Combining…" className="absolute inset-x-4 bottom-4 bg-background p-3" />}
+          {busy && <UploadProgress sent={sent} working="Combining…" className="absolute inset-x-3 bottom-3 rounded-lg border bg-background p-2.5 shadow-md" />}
           {error && !busy && (
-            <p role="alert" className="absolute inset-x-4 bottom-4 bg-background p-3 text-sm text-destructive">
+            <p role="alert" className="absolute inset-x-3 bottom-3 rounded-lg border bg-background p-2.5 shadow-md">
               {error}
             </p>
           )}
         </div>
 
-        <Head label={`Pictures · ${pad(items.length)}`}>Drag to reorder</Head>
-        <ol className="scrollbar-ink flex shrink-0 gap-3 overflow-x-auto pb-2">
+        <Head label={`Pictures · ${items.length}`}>Drag to reorder</Head>
+        <ol className="flex shrink-0 gap-3 overflow-x-auto pb-2">
           {items.map(({ id, file, url }, i) => (
             <li
               key={id}
@@ -159,9 +159,9 @@ export default function CombineImages() {
               onDragEnd={() => setDragIndex(null)}
               className={cn('w-28 shrink-0 space-y-1', dragIndex === i && 'opacity-40')}
             >
-              <div title={file.name} className="relative flex h-20 cursor-grab items-center justify-center overflow-hidden border-2 border-foreground bg-muted active:cursor-grabbing">
+              <div title={file.name} className="relative flex h-20 cursor-grab items-center justify-center overflow-hidden rounded-lg border bg-background active:cursor-grabbing">
                 <img src={url} alt="" draggable={false} className="max-h-full max-w-full object-contain" />
-                <span className={cn(display, 'absolute top-0 left-0 bg-foreground px-1 text-base leading-tight text-background tabular-nums')}>{pad(i + 1)}</span>
+                <span className={'absolute top-1 left-1 min-w-5 rounded-sm bg-background/90 px-1 text-center text-xs leading-5 font-semibold tabular-nums shadow-[0_0_0_1px_var(--border)]'}>{i + 1}</span>
               </div>
               {/* The tile is too narrow for a name worth reading: it's the tooltip and in each button's label. */}
               <div className="flex justify-center">
@@ -181,7 +181,7 @@ export default function CombineImages() {
           ))}
           {items.length < max && (
             <li className="w-28 shrink-0">
-              <label className="relative flex h-20 cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-foreground/50 text-xs font-semibold transition-colors hover:border-foreground hover:bg-muted focus-within:border-foreground focus-within:bg-muted">
+              <label className="relative flex h-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-xs font-semibold text-muted-foreground transition-colors hover:border-ring hover:text-foreground focus-within:border-ring focus-within:text-foreground">
                 <Plus className="size-5" />
                 Add pictures
                 {addInput}
@@ -224,7 +224,7 @@ export default function CombineImages() {
           <Field className="gap-1.5">
             <FieldLabel htmlFor="background">Background</FieldLabel>
             <div className="flex gap-1.5">
-              <input id="background" type="color" className="h-7 w-12 cursor-pointer border-2 border-foreground bg-transparent disabled:opacity-40" value={background || '#ffffff'} disabled={!background} onChange={(e) => setBackground(e.target.value)} />
+              <input id="background" type="color" className="h-7 w-12 cursor-pointer rounded-lg border bg-transparent disabled:opacity-40" value={background || '#ffffff'} disabled={!background} onChange={(e) => setBackground(e.target.value)} />
               <Toggle variant="outline" size="sm" className="flex-1" pressed={!background} onPressedChange={(on) => setBackground(on ? '' : '#ffffff')}>
                 See-through (PNG)
               </Toggle>
@@ -234,7 +234,7 @@ export default function CombineImages() {
 
         <section className="space-y-3">
           <Head label="Picture">{result && ext.toUpperCase()}</Head>
-          <Figure on={!!result} value={pad(items.length)} label="Pictures in one" />
+          <Figure on={!!result} value={items.length} label="Pictures in one" />
           {tooBig && <p className="text-xs text-destructive">The pictures are over {formatBytes(limits?.pdf_total_bytes ?? 0)} together. Remove some to continue.</p>}
           <UseIn disabled={!result || busy} onClick={() => result && passOn(`combined.${ext}`, result.url)}>
             <Button data-anim="download" className="w-full" disabled={!result || busy} asChild={!!result && !busy}>

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // Everything the user can change, saved in this browser only. The theme itself is saved by next-themes.
-export const ACCENTS = ['neutral', 'violet', 'blue', 'emerald', 'orange', 'rose'] as const
+export const ACCENTS = ['blue', 'violet', 'emerald', 'orange', 'rose', 'graphite'] as const
 
 export type Settings = {
   accent: (typeof ACCENTS)[number]
@@ -18,7 +18,7 @@ export type Settings = {
 }
 
 export const DEFAULTS: Settings = {
-  accent: 'neutral',
+  accent: 'blue',
   motion: 'system',
   image: { format: 'same', quality: 75, maxWidth: 'original' },
   qr: { format: 'png', size: '512', ecc: 'M' },
@@ -41,6 +41,7 @@ function load(): Settings {
       image: { ...DEFAULTS.image, ...saved.image },
       qr: { ...DEFAULTS.qr, ...saved.qr },
       json: { ...DEFAULTS.json, ...saved.json },
+      accent: ACCENTS.includes(saved.accent) ? saved.accent : DEFAULTS.accent, // black was the old default, now gone
     }
   } catch {
     return DEFAULTS
@@ -51,8 +52,7 @@ let current = load()
 
 function apply() {
   // Runs before React's first render, so the page never flashes the default accent.
-  if (current.accent === 'neutral') delete document.documentElement.dataset.accent
-  else document.documentElement.dataset.accent = current.accent
+  document.documentElement.dataset.accent = current.accent
   listeners.forEach((l) => l())
 }
 apply()

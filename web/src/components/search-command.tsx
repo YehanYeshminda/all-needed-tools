@@ -1,10 +1,9 @@
 import { Command as CommandPrimitive, defaultFilter } from 'cmdk'
 import { LayoutList, Search, Settings } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { navigate } from '@/lib/router'
 import { useSettings } from '@/lib/settings'
-import { cn } from '@/lib/utils'
 import { preload, tools, toolsByCategory, type Tool } from '@/tools'
 
 export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
@@ -16,43 +15,34 @@ export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
  * controlled value): cmdk does it after the list re-renders, and first scrolls to the result selected before, which can push the
  * best one half out of view.
  */
-/** The items matching `search`, best first. cmdk's match is fuzzy; `min` keeps only stronger ones: words in the name or
- * keywords score 0.3 and up, letters scattered through them well under 0.1. */
-export const find = <T extends { name: string; keywords: string }>(list: T[], search: string, min = 0) =>
-  list
-    .map((x) => ({ x, score: Math.max(defaultFilter(x.name, search.trim()), defaultFilter(x.name, search.trim(), x.keywords.split(' ')) / 2) }))
-    .filter((r) => r.score > min)
+/** The items matching `search`, best first. It's looked for as a phrase and, counting half, word by word, where an
+ * item is as good as its worst word: "shrink pdf" finds what has both, in any order. Matches far weaker than the best one (letters scattered through
+ * a name) are left out. */
+const find = <T extends { name: string; keywords: string }>(list: T[], search: string) => {
+  const words = search.trim().split(/\s+/)
+  const found = list
+    .map((x) => {
+      const score = (s: string) => Math.max(defaultFilter(x.name, s), defaultFilter(x.name, s, x.keywords.split(' ')) / 2)
+      return { x, score: score(search.trim()) + 0.5 * Math.min(...words.map(score)) }
+    })
     .sort((a, b) => b.score - a.score)
-    .map((r) => r.x)
-
-// Whether the home page's own search box is on screen (not under the top bar). The box reports it while it's mounted.
-let heroOnScreen = false
-const heroListeners = new Set<() => void>()
-export const setHeroShown = (shown: boolean) => {
-  heroOnScreen = shown
-  heroListeners.forEach((f) => f())
-}
-const subscribeHero = (f: () => void) => {
-  heroListeners.add(f)
-  return () => heroListeners.delete(f)
+  return found.filter((r) => r.score > found[0].score * 0.1).map((r) => r.x)
 }
 
-/** One tool as a search result, in its category's colour. `group` keeps cmdk's values unique when a tool is listed twice. */
 /** Fetches the highlighted result's page early, so Enter opens it at once. Results' values end with the tool's name. */
-export function usePreloadSelected(selected: string) {
+function usePreloadSelected(selected: string) {
   useEffect(() => {
     const t = tools.find((t) => selected.endsWith(` ${t.name}`))
     if (t) preload(t.path)
   }, [selected])
 }
 
-export function ToolItem({ tool: t, group, onSelect }: { tool: Tool; group: string; onSelect: () => void }) {
+/** One tool as a search result. `group` keeps cmdk's values unique when a tool is listed twice. */
+function ToolItem({ tool: t, group, onSelect }: { tool: Tool; group: string; onSelect: () => void }) {
   return (
-    <CommandItem value={`${group} ${t.name}`} data-cat={t.category} onSelect={onSelect}>
-      <span className="flex size-8 shrink-0 items-center justify-center bg-(--cat) text-(--cat-fg)">
-        <t.icon className="text-current!" />
-      </span>
-      <div className="flex flex-col">
+    <CommandItem value={`${group} ${t.name}`} onSelect={onSelect} className="items-start">
+      <t.icon aria-hidden className="mt-0.5 text-muted-foreground" />
+      <div className="flex min-w-0 flex-col">
         <span>{t.name}</span>
         <span className="text-xs text-muted-foreground">{t.description}</span>
       </div>
@@ -60,24 +50,14 @@ export function ToolItem({ tool: t, group, onSelect }: { tool: Tool; group: stri
   )
 }
 
-/**
- * The top bar's search: a button that, clicked or on Ctrl/⌘ K, grows leftwards into a search bar laid over the top bar,
- * with the results right below it at the same width. Escape or clicking elsewhere shrinks it back.
- */
+/** The search box: click it or press Ctrl/⌘ K, and the results open right below. Escape or clicking elsewhere closes them. */
 export function SearchCommand() {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState('')
-  const [width, setWidth] = useState(0)
   usePreloadSelected(selected)
-  const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
 
-  // Up to 40rem wide, stopping 1rem short of the screen's left edge.
-  const show = () => {
-    setWidth(Math.min(640, box.current!.getBoundingClientRect().right - 16))
-    setOpen(true)
-  }
   // Each time it closes, the search empties.
   const close = () => {
     setOpen(false)
@@ -100,7 +80,7 @@ export function SearchCommand() {
   ]
   const appItem = (a: (typeof app)[number]) => (
     <CommandItem key={a.path} value={a.name} onSelect={() => go(a.path)}>
-      <a.icon />
+      <a.icon aria-hidden className="text-muted-foreground" />
       {a.name}
     </CommandItem>
   )
@@ -112,74 +92,61 @@ export function SearchCommand() {
     setSelected(results(s)[0]?.value ?? '')
   }
 
-  // While the home page's own search box is on screen, this one steps aside and Ctrl/⌘ K goes to that box.
-  const heroShown = useSyncExternalStore(subscribeHero, () => heroOnScreen)
-  if (heroShown && open) close()
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
-        if (heroShown) return document.querySelector<HTMLInputElement>('[data-hero-search]')?.focus()
         if (document.activeElement === input.current) input.current?.blur()
         else input.current?.focus()
       }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [heroShown])
+  }, [])
 
   return (
-    // The footprint in the bar stays button-sized; the open bar is laid over the top bar from its right edge.
-    <div ref={box} className={cn('relative size-9 md:w-44', heroShown && 'hidden')}>
-      <CommandPrimitive
-        label="Search tools"
-        shouldFilter={false}
-        value={selected}
-        onValueChange={setSelected}
-        // Clicking a result moves focus to cmdk's root, still inside, so only leaving it altogether closes.
-        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && close()}
-        style={open ? { width } : undefined}
-        className="absolute top-0 right-0 z-40 w-full transition-[width] duration-300 ease-out in-[.reduce-motion]:transition-none"
-      >
-        <label
-          className={cn(
-            'flex h-9 items-center border-2 border-foreground bg-background text-sm',
-            open ? 'gap-2.5 px-3' : 'cursor-pointer gap-0 px-2 hover:bg-muted md:gap-2.5 md:px-3',
+    <CommandPrimitive
+      label="Search tools"
+      shouldFilter={false}
+      value={selected}
+      onValueChange={setSelected}
+      // Clicking a result moves focus to cmdk's root, still inside, so only leaving it altogether closes.
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && close()}
+      className="relative outline-none"
+    >
+      <label className="flex h-9 items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+        <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <CommandPrimitive.Input
+          ref={input}
+          value={search}
+          onValueChange={type}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(e) => e.key === 'Escape' && hide()}
+          placeholder="Search tools"
+          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+        />
+        <kbd className="hidden font-sans text-xs whitespace-nowrap text-muted-foreground md:inline">{open ? 'Esc' : `${MOD} K`}</kbd>
+      </label>
+      {open && (
+        // Under the box: from its left edge in the sidebar, from its right edge in the top bar, and as wide as a phone's screen.
+        <CommandList className="absolute top-full right-0 z-40 mt-1.5 max-h-[min(32rem,calc(100svh-6rem))] w-[27rem] max-w-[calc(100vw-1rem)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-12 max-sm:w-auto max-sm:max-w-none xl:right-auto xl:left-0">
+          <CommandEmpty>No tools match that yet.</CommandEmpty>
+          {search ? (
+            // While typing, one list with the best match first.
+            results(search).map((r) => r.node)
+          ) : (
+            <>
+              {recent.length > 0 && <CommandGroup heading="Recent">{recent.slice(0, 3).map((t) => item(t, 'recent'))}</CommandGroup>}
+              {toolsByCategory.map(({ category, tools }) => (
+                <CommandGroup key={category} heading={category}>
+                  {tools.map((t) => item(t, category))}
+                </CommandGroup>
+              ))}
+              <CommandGroup heading="App">{app.map(appItem)}</CommandGroup>
+            </>
           )}
-        >
-          <Search aria-hidden className="size-4 shrink-0" />
-          <CommandPrimitive.Input
-            ref={input}
-            value={search}
-            onValueChange={type}
-            onFocus={show}
-            onKeyDown={(e) => e.key === 'Escape' && hide()}
-            placeholder={open ? 'What do you want to do?' : 'Search'}
-            className={cn('min-w-0 flex-1 bg-transparent outline-none', open ? 'placeholder:text-muted-foreground' : 'cursor-pointer font-semibold placeholder:text-foreground')}
-          />
-          <kbd className="hidden font-mono text-xs text-muted-foreground uppercase md:inline">{open ? 'Esc' : `${MOD} K`}</kbd>
-        </label>
-        {open && (
-          <CommandList className="absolute inset-x-0 top-full mt-2 max-h-[min(30rem,calc(100svh-6rem))] border-2 border-foreground bg-popover p-1 text-popover-foreground shadow-[6px_6px_0_var(--foreground)]">
-            <CommandEmpty>No tools match that yet.</CommandEmpty>
-            {search ? (
-              // While typing, one list with the best match first.
-              results(search).map((r) => r.node)
-            ) : (
-              <>
-                {recent.length > 0 && <CommandGroup heading="Recent">{recent.slice(0, 3).map((t) => item(t, 'recent'))}</CommandGroup>}
-                {toolsByCategory.map(({ category, tools }) => (
-                  <CommandGroup key={category} heading={category}>
-                    {tools.map((t) => item(t, category))}
-                  </CommandGroup>
-                ))}
-                <CommandGroup heading="App">{app.map(appItem)}</CommandGroup>
-              </>
-            )}
-          </CommandList>
-        )}
-      </CommandPrimitive>
-    </div>
+        </CommandList>
+      )}
+    </CommandPrimitive>
   )
 }

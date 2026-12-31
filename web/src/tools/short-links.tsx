@@ -44,12 +44,12 @@ function ClickBars({ days }: { days: number[] }) {
   const label = (i: number) => new Date(now - (days.length - 1 - i) * 86_400_000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
   return (
     <div className="space-y-1">
-      <div role="img" aria-label={`${total} clicks in the last 30 days`} className="flex h-16 items-end gap-[2px] border-b border-foreground">
+      <div role="img" aria-label={`${total} clicks in the last 30 days`} className="flex h-16 items-end gap-[2px] border-b">
         {days.map((n, i) => (
-          <span key={i} title={`${label(i)}: ${n} ${n === 1 ? 'click' : 'clicks'}`} className={cn('flex-1 rounded-t-[4px]', n ? 'bg-(--cat)' : 'bg-transparent')} style={{ height: n ? `${Math.max(8, (n / max) * 100)}%` : '100%' }} />
+          <span key={i} title={`${label(i)}: ${n} ${n === 1 ? 'click' : 'clicks'}`} className={cn('flex-1 rounded-t-[3px]', n ? 'bg-primary dark:bg-ring' : 'bg-transparent')} style={{ height: n ? `${Math.max(8, (n / max) * 100)}%` : '100%' }} />
         ))}
       </div>
-      <div className="flex justify-between font-mono text-[0.65rem] text-muted-foreground">
+      <div className="flex justify-between text-xs text-muted-foreground">
         <span>{label(0)}</span>
         <span>Today</span>
       </div>
@@ -171,7 +171,7 @@ export default function ShortLinks() {
         >
           <Input aria-label="Where it goes" type="url" required placeholder="https://… the long address" className="font-mono text-sm" value={target} onChange={(e) => setTarget(e.target.value)} />
           <div className="flex items-center gap-2">
-            <span className="shrink-0 font-mono text-xs text-muted-foreground">{location.host}/go/</span>
+            <span className="shrink-0 text-sm text-muted-foreground">{location.host}/go/</span>
             <Input aria-label="Ending (optional)" placeholder="ending (optional)" className="font-mono text-sm" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
             <Button type="submit" disabled={busy || !target.trim()} className="shrink-0">
               <Link2 />
@@ -187,12 +187,12 @@ export default function ShortLinks() {
           <ul className="min-h-0 flex-1 divide-y overflow-y-auto border-b">
             {list.map((l) => (
               <li key={l.id}>
-                <button type="button" onClick={() => pick(l.id)} className={cn('flex w-full items-center gap-3 px-2 py-2.5 text-left hover:bg-muted', l.id === link?.id && 'bg-(--cat) text-(--cat-fg) hover:bg-(--cat)')}>
+                <button type="button" onClick={() => pick(l.id)} className={cn('flex w-full items-center gap-3 px-2 py-2.5 text-left hover:bg-muted', l.id === link?.id && 'bg-accent text-accent-foreground hover:bg-accent')}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-sm font-semibold">/go/{l.id}</span>
                     <span className="block truncate text-xs opacity-75">{l.disabled ? 'Stopped' : l.target}</span>
                   </span>
-                  <span className="shrink-0 text-right font-mono text-xs">
+                  <span className="shrink-0 text-right text-xs">
                     <span className="block text-sm font-semibold tabular-nums">{l.clicks.toLocaleString()}</span>
                     {l.clicks === 1 ? 'click' : 'clicks'}
                   </span>

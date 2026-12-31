@@ -1,6 +1,6 @@
 import { Check, Copy, Eraser } from 'lucide-react'
 import { useState } from 'react'
-import { display, Figure, Head, workbench } from '@/components/editorial'
+import { Figure, Head, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAnswer } from '@/lib/api'
@@ -50,7 +50,7 @@ export default function NumberBase() {
     <div className={workbench}>
       <section className="flex min-h-0 flex-col gap-3">
         <Head label={`Number · base ${from}`}>Spaces and _ are fine</Head>
-        <Input aria-label={`Number in base ${from}`} spellCheck={false} autoComplete="off" className={cn(display, 'h-16 font-mono text-3xl tracking-[-0.02em] normal-case md:text-4xl')} value={value} onChange={(e) => setValue(e.target.value)} />
+        <Input aria-label={`Number in base ${from}`} spellCheck={false} autoComplete="off" className={"h-12 font-mono text-xl md:text-xl"} value={value} onChange={(e) => setValue(e.target.value)} />
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -62,10 +62,10 @@ export default function NumberBase() {
           {rows.map(([key, base, name]) => {
             const text = answer?.[key] ?? ''
             return (
-              <li key={key} className={cn('flex items-center gap-2', base === from && 'bg-(--cat) text-(--cat-fg)')}>
+              <li key={key} className={cn('flex items-center gap-2 rounded-md', base === from && 'bg-accent text-accent-foreground')}>
                 <button type="button" aria-pressed={base === from} disabled={!text} className="flex min-w-0 flex-1 items-baseline gap-4 px-3 py-3 text-left" onClick={() => use(text, base)}>
                   <span className="w-20 shrink-0 text-sm">{name}</span>
-                  <span className="min-w-0 font-mono text-lg break-all tabular-nums md:text-xl">{text ? grouped(text, base) : '—'}</span>
+                  <span className="min-w-0 font-mono text-base break-all tabular-nums">{text ? grouped(text, base) : '—'}</span>
                 </button>
                 <Button variant="ghost" size="icon-xs" className="mr-2 shrink-0" aria-label={`Copy ${name}`} disabled={!text} onClick={() => copy(key, text)}>
                   {copied === key ? <Check /> : <Copy />}
@@ -81,7 +81,7 @@ export default function NumberBase() {
           <Head label="Typed in" />
           <div className="grid grid-cols-4 gap-1.5">
             {BASES.map(([, base, name]) => (
-              <button key={base} type="button" aria-pressed={from === base} onClick={() => setFrom(base)} className={cn('border-2 px-1 py-2 text-sm', from === base ? 'border-foreground bg-(--cat) font-semibold text-(--cat-fg)' : 'border-foreground/15 hover:border-foreground')}>
+              <button key={base} type="button" aria-pressed={from === base} onClick={() => setFrom(base)} className={cn('rounded-md border px-1 py-2 text-sm', from === base ? 'border-ring bg-accent font-semibold text-accent-foreground' : 'bg-background hover:border-input')}>
                 {name}
               </button>
             ))}

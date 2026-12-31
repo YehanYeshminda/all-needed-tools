@@ -2,7 +2,7 @@ import { Check, Copy, Download, Plus, RotateCcw } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
-import { eyebrow, Figure, Head, Panel, Spec, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, eyebrow, Figure, Head, Panel, Spec, useFitScreen, workbench } from '@/components/editorial'
 import { compact } from '@/components/pdf-pages'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
@@ -63,7 +63,7 @@ export default function PdfToText() {
 
   if (!pages || !file) {
     return reading !== null && file ? (
-      <Panel label="Reading" aside={<span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{file.name}</span>}>
+      <Panel label="Reading" aside={<span className="min-w-0 truncate text-sm text-muted-foreground">{file.name}</span>}>
         <UploadProgress sent={reading} working="Reading the text…" />
       </Panel>
     ) : (
@@ -90,16 +90,16 @@ export default function PdfToText() {
 
   return (
     // Exactly a screen tall on wide screens: the text, page by page, on the left (scrolling on its own); counts and saving on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="flex min-h-0 flex-col gap-3">
         <Head label="Text">
           <span className="min-w-0 truncate" title={file.name}>
             {file.name}
           </span>
         </Head>
-        <div className="max-h-[65svh] min-h-80 flex-1 overflow-y-auto border-2 border-foreground lg:max-h-none lg:min-h-0">
+        <div className="max-h-[65svh] min-h-80 flex-1 overflow-y-auto rounded-lg border bg-background lg:max-h-none lg:min-h-0">
           {shown.map((text, i) => (
-            <article key={i} className="border-b border-dashed border-foreground/30 px-5 py-4 last:border-b-0">
+            <article key={i} className="border-b px-6 py-5 last:border-b-0">
               <h3 className={cn(eyebrow, 'mb-2 text-muted-foreground')}>Page {i + 1}</h3>
               {text.trim() ? <p className="text-[0.95rem] leading-relaxed break-words whitespace-pre-wrap">{text}</p> : <p className="text-sm text-muted-foreground italic">No text on this page. It may be a scanned picture.</p>}
             </article>

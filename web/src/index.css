@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/source-sans-3/wght.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
@@ -9,13 +9,17 @@
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Archivo Variable', sans-serif;
+    --font-sans: 'Source Sans 3 Variable', 'Segoe UI', sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
+    /* Source Sans is small for its size, so the two sizes used most are a step up from Tailwind's. */
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.4;
+    --text-sm: 0.9375rem;
+    --text-sm--line-height: 1.45;
+    --color-sidebar: var(--sidebar);
+    --color-board: var(--board);
+    --color-raised: var(--raised);
+    --color-success: var(--success);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -43,139 +47,103 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Desk: a quiet desktop app. The sidebar, the desk your file lies on (board), and white for paper and options. */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.18 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.18 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.18 0 0);
-    --primary: oklch(0.18 0 0);
-    --primary-foreground: oklch(1 0 0);
-    --secondary: oklch(0.95 0 0);
-    --secondary-foreground: oklch(0.18 0 0);
-    --muted: oklch(0.95 0 0);
-    --muted-foreground: oklch(0.43 0 0);
-    --accent: oklch(0.95 0 0);
-    --accent-foreground: oklch(0.18 0 0);
-    --destructive: oklch(0.55 0.22 27);
-    --border: oklch(0.18 0 0);
-    --input: oklch(0.18 0 0);
-    --ring: oklch(0.18 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0rem;
+    --background: #ffffff;
+    --sidebar: #f3f5f7;
+    --board: #e9edf1;
+    --raised: #ffffff; /* the chosen half of a switch */
+    --foreground: #1a1f26;
+    --card: var(--background);
+    --card-foreground: var(--foreground);
+    --popover: #ffffff;
+    --popover-foreground: var(--foreground);
+    --secondary: var(--muted);
+    --secondary-foreground: var(--foreground);
+    --muted: rgb(26 45 70 / 0.08); /* see-through, so it shows on white and on the desk alike */
+    --muted-foreground: #56606d;
+    --border: #dbe0e6;
+    --input: #8b96a3;
+    --destructive: #c4291c;
+    --success: #1a7a4c;
+    --radius: 0.375rem;
+    /* The accent: buttons use it as it is; what's selected gets a light tint of it. */
+    --primary: #1d5fc4;
+    --primary-foreground: #ffffff;
+    --ring: var(--primary);
+    --accent: color-mix(in oklab, var(--primary) 15%, var(--background));
+    --accent-foreground: color-mix(in oklab, var(--primary) 72%, black);
 }
 
 .dark {
-    --background: oklch(0.16 0 0);
-    --foreground: oklch(0.97 0 0);
-    --card: oklch(0.16 0 0);
-    --card-foreground: oklch(0.97 0 0);
-    --popover: oklch(0.2 0 0);
-    --popover-foreground: oklch(0.97 0 0);
-    --primary: oklch(0.97 0 0);
-    --primary-foreground: oklch(0.16 0 0);
-    --secondary: oklch(0.24 0 0);
-    --secondary-foreground: oklch(0.97 0 0);
-    --muted: oklch(0.24 0 0);
-    --muted-foreground: oklch(0.74 0 0);
-    --accent: oklch(0.24 0 0);
-    --accent-foreground: oklch(0.97 0 0);
-    --destructive: oklch(0.7 0.19 22);
-    --border: oklch(0.97 0 0);
-    --input: oklch(0.97 0 0);
-    --ring: oklch(0.97 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
+    --background: #20242a;
+    --sidebar: #191c21;
+    --board: #14171b;
+    --raised: #3b424c;
+    --foreground: #e9ecf0;
+    --popover: #262b32;
+    --muted: rgb(255 255 255 / 0.08);
+    --muted-foreground: #a5aeba;
+    --border: #363d46;
+    --input: #6b7582;
+    --destructive: #ff8a7d;
+    --success: #5fcf98;
+    --primary: #2c69cf;
+    --ring: color-mix(in oklab, var(--primary) 55%, white); /* lines and outlines, light enough to see on dark */
+    --accent: color-mix(in oklab, var(--primary) 32%, var(--background));
+    --accent-foreground: color-mix(in oklab, var(--primary) 22%, white);
 }
 
-/* Brand accent, chosen in Settings (set as data-accent on <html>; "neutral" removes it). */
-[data-accent] {
-    --primary: var(--brand);
-    --primary-foreground: oklch(0.985 0 0);
-    --ring: var(--brand);
+/* The accent chosen in Settings (data-accent on <html>; the swatches there set their own). White reads on all of them. */
+[data-accent] { --primary-foreground: #ffffff; }
+[data-accent="blue"] { --primary: #1d5fc4; }
+[data-accent="violet"] { --primary: #6a3fc9; }
+[data-accent="emerald"] { --primary: #0a7350; }
+[data-accent="orange"] { --primary: #b34700; }
+[data-accent="rose"] { --primary: #c0264f; }
+[data-accent="graphite"] { --primary: #2b323b; }
+.dark [data-accent="blue"], .dark[data-accent="blue"] { --primary: #2c69cf; }
+.dark [data-accent="violet"], .dark[data-accent="violet"] { --primary: #7a52d6; }
+.dark [data-accent="emerald"], .dark[data-accent="emerald"] { --primary: #137d5a; }
+.dark [data-accent="orange"], .dark[data-accent="orange"] { --primary: #b8500a; }
+.dark [data-accent="rose"], .dark[data-accent="rose"] { --primary: #cc3a60; }
+.dark [data-accent="graphite"], .dark[data-accent="graphite"] { --primary: #dfe4ea; --primary-foreground: #1a1f26; }
+
+/* "Working on it": a light runs along the bar while the server processes a file. It never holds content back, and
+   reduced motion stops it. */
+@keyframes working { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.working {
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--muted) 25%, var(--ring) 50%, var(--muted) 75%) 0 0 / 200% 100%;
+    animation: working 1.2s linear infinite;
 }
-[data-accent="violet"] { --brand: oklch(0.541 0.281 293.009); }
-.dark[data-accent="violet"] { --brand: oklch(0.606 0.25 292.717); }
-[data-accent="blue"] { --brand: oklch(0.546 0.245 262.881); }
-.dark[data-accent="blue"] { --brand: oklch(0.623 0.214 259.815); }
-[data-accent="emerald"] { --brand: oklch(0.596 0.145 163.225); }
-[data-accent="orange"] { --brand: oklch(0.646 0.222 41.116); }
-[data-accent="rose"] { --brand: oklch(0.586 0.253 17.585); }
-.dark[data-accent="rose"] { --brand: oklch(0.645 0.246 16.439); }
+.reduce-motion .working { animation: none; }
 
-/* Category colors: put data-cat="<category>" on an element, then use bg-(--cat) with text-(--cat-fg) on top.
-   They are poster blocks, too light (orange, green) for small text on white. */
-[data-cat="Images"] { --cat: #2b4eff; --cat-fg: #fff; }
-[data-cat="Documents"] { --cat: #ff6b2c; --cat-fg: #111; }
-[data-cat="Text"] { --cat: #ffd23f; --cat-fg: #111; }
-[data-cat="Developer"] { --cat: #19c37d; --cat-fg: #111; }
-[data-cat="Everyday"] { --cat: #ff5fa2; --cat-fg: #111; }
-[data-cat="Share"] { --cat: #7c3aed; --cat-fg: #fff; }
-
-/* Loops: they run on their own and never hold content back. Reduced motion stops them. */
-/* "Working on it" bar: diagonal ink stripes running along while the server processes a file. */
-@keyframes stripes { to { background-position: 16px 0; } }
-.stripes {
-    background: linear-gradient(45deg, var(--foreground) 25%, transparent 25% 50%, var(--foreground) 50% 75%, transparent 75%) 0 0 / 16px 16px;
-    animation: stripes 0.5s linear infinite;
-}
-.reduce-motion :is(.animate-ping, .stripes) { animation: none; }
-
-/* A tool clicked on the home page grows into the strip at the top of its page (navigate() in router.tsx). The page
-   swaps at once; only the box grows, showing the strip from its top-left corner rather than stretching it. It's the
-   strip from the start: fading from the clicked tool to it lets the page and both texts show through each other. */
-::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-::view-transition-group(grow) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-::view-transition-image-pair(grow) { overflow: clip; }
-::view-transition-old(grow) { display: none; }
-::view-transition-new(grow) { height: 100%; object-fit: none; object-position: left top; animation: none; }
-
-/* A sideways strip's scrollbar as a 4px bar in the strip's own ink, over a faint track as long as the strip: easy to
-   see on any category colour, square like the rest. (Chrome and Safari use the ::-webkit- parts; Firefox only has
-   the thin standard one, which Chrome would otherwise prefer.) */
-@utility scrollbar-ink {
-  &::-webkit-scrollbar { height: 4px; }
-  &::-webkit-scrollbar-track { background: color-mix(in oklab, currentColor 22%, transparent); }
-  &::-webkit-scrollbar-thumb { background: currentColor; }
-  @supports not selector(::-webkit-scrollbar) {
-    scrollbar-width: thin;
-    scrollbar-color: currentColor color-mix(in oklab, currentColor 22%, transparent);
-  }
-}
-
-/* Markdown as the Markdown preview shows it: the poster face for headings, ink rules, mono code. */
+/* Markdown as the Markdown preview shows it. */
 @layer components {
   .markdown { line-height: 1.65; overflow-wrap: anywhere; }
   .markdown > * + * { margin-top: 0.9em; }
-  .markdown :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.4em; font-weight: 900; font-stretch: 125%; text-transform: uppercase; letter-spacing: -0.02em; line-height: 1.05; }
+  .markdown :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.4em; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
   .markdown > :first-child { margin-top: 0; }
-  .markdown h1 { font-size: 2rem; }
-  .markdown h2 { font-size: 1.5rem; }
-  .markdown h3 { font-size: 1.2rem; }
+  .markdown h1 { font-size: 1.75rem; }
+  .markdown h2 { font-size: 1.375rem; }
+  .markdown h3 { font-size: 1.125rem; }
   .markdown :is(h4, h5, h6) { font-size: 1rem; }
-  .markdown :is(h1, h2) { border-bottom: 2px solid var(--foreground); padding-bottom: 0.3em; }
-  .markdown a { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-  .markdown ul { list-style: square; padding-left: 1.5em; }
+  .markdown :is(h1, h2) { border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+  .markdown a { color: var(--ring); text-decoration: underline; text-underline-offset: 3px; }
+  .markdown ul { list-style: disc; padding-left: 1.5em; }
   .markdown ol { list-style: decimal; padding-left: 1.5em; }
   .markdown li + li, .markdown li > :is(ul, ol) { margin-top: 0.25em; }
   .markdown ul:has(> li > input[type='checkbox']) { list-style: none; padding-left: 0; }
-  .markdown input[type='checkbox'] { margin-right: 0.5em; accent-color: var(--foreground); }
-  .markdown blockquote { border-left: 4px solid var(--cat, var(--foreground)); padding-left: 1em; color: var(--muted-foreground); }
-  .markdown code { background: var(--muted); padding: 0.1em 0.35em; font-family: var(--font-mono); font-size: 0.875em; }
-  .markdown pre { overflow-x: auto; border-left: 4px solid var(--foreground); background: var(--muted); padding: 0.9em 1em; }
+  .markdown input[type='checkbox'] { margin-right: 0.5em; accent-color: var(--primary); }
+  .markdown blockquote { border-left: 3px solid var(--border); padding-left: 1em; color: var(--muted-foreground); }
+  .markdown code { background: var(--muted); border-radius: 4px; padding: 0.1em 0.35em; font-family: var(--font-mono); font-size: 0.875em; }
+  .markdown pre { overflow-x: auto; border-radius: var(--radius); background: var(--muted); padding: 0.9em 1em; }
   .markdown pre code { background: none; padding: 0; }
   .markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
   .markdown :is(th, td) { border: 1px solid var(--border); padding: 0.35em 0.75em; text-align: left; }
   .markdown th { background: var(--muted); font-weight: 600; }
-  .markdown hr { border: 0; border-top: 2px solid var(--foreground); }
+  .markdown hr { border: 0; border-top: 1px solid var(--border); }
   .markdown img { max-width: 100%; }
   .markdown .footnote-definition { display: flex; gap: 0.5em; font-size: 0.875em; }
   .markdown .footnote-definition p { margin: 0; }
@@ -184,11 +152,19 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 32%, transparent) transparent;
+  }
   body {
     @apply bg-background text-foreground;
-    }
+  }
   html {
     @apply font-sans;
-    }
+  }
+}
+
+/* Plex Mono is bigger than Source Sans at the same size: match how tall its letters look. */
+@utility font-mono {
+  font-size-adjust: 0.486;
+  &::placeholder { font-family: var(--font-sans); font-size-adjust: none; }
 }

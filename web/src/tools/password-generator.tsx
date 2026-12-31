@@ -1,7 +1,7 @@
 import { Check, Copy, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Figure, Head, pad, useFitScreen, workbench } from '@/components/editorial'
+import { Figure, Head, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Slider } from '@/components/ui/slider'
@@ -29,8 +29,8 @@ const SEPARATORS = [
 
 /** How strong `bits` of randomness is, in words and a colour. */
 function strength(bits: number) {
-  if (bits < 40) return { label: 'Weak', color: 'bg-destructive text-white' }
-  if (bits < 64) return { label: 'Fair', color: 'bg-[#ff6b2c] text-[#111]' }
+  if (bits < 40) return { label: 'Weak', color: 'bg-destructive/10 text-destructive' }
+  if (bits < 64) return { label: 'Fair', color: 'bg-[#b34700]/12 text-[#a04000] dark:text-[#ffb27a]' }
   if (bits < 100) return { label: 'Strong', color: '' }
   return { label: 'Very strong', color: '' }
 }
@@ -134,18 +134,18 @@ export default function PasswordGenerator() {
     // Exactly a screen tall on wide screens: the passwords on the left, how they're made on the right.
     <div ref={root} className={workbench}>
       <section className="flex min-h-0 flex-col gap-3">
-        <Head label={`${kind === 'password' ? 'Passwords' : 'Passphrases'} · ${pad(result?.passwords.length ?? 0)}`}>Click one to copy it</Head>
+        <Head label={`${kind === 'password' ? 'Passwords' : 'Passphrases'} · ${result?.passwords.length ?? 0}`}>Click one to copy it</Head>
         {error && (
           <p role="alert" className="border-l-2 border-destructive bg-destructive/5 px-4 py-3 text-sm text-destructive">
             {error}
           </p>
         )}
         {main !== undefined && (
-          <button type="button" data-anim="fresh" onClick={() => copy(0)} className="group flex items-start gap-4 border-2 border-foreground p-5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
-            <span className="min-w-0 flex-1 font-mono text-[clamp(1.25rem,2.6vw,2.25rem)] leading-tight break-all">
+          <button type="button" data-anim="fresh" onClick={() => copy(0)} className="group flex items-start gap-4 rounded-lg border bg-background p-5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+            <span className="min-w-0 flex-1 font-mono text-2xl leading-snug break-all">
               <Colored text={main} />
             </span>
-            <span className="mt-1 flex shrink-0 items-center gap-1.5 font-mono text-xs uppercase [&_svg]:size-4">
+            <span className="mt-1 flex shrink-0 items-center gap-1.5 text-xs [&_svg]:size-4">
               {copyIcon(0)}
               {copied === 0 ? 'Copied' : 'Copy'}
             </span>

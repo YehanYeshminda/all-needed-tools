@@ -39,7 +39,7 @@ export default function DateCalculator() {
           Today
         </Button>
       </div>
-      <Input id={label} type="date" required className="h-11 font-mono" value={value} onChange={(e) => set(e.target.value)} />
+      <Input id={label} type="date" required className="h-10" value={value} onChange={(e) => set(e.target.value)} />
     </div>
   )
 
@@ -84,10 +84,10 @@ export default function DateCalculator() {
         {dateField('Start', start, setStart)}
         <div className="flex gap-2">
           <ToggleGroup type="single" variant="outline" spacing={0} value={back ? 'minus' : 'plus'} onValueChange={(v) => v && setBack(v === 'minus')} aria-label="Add or take away">
-            <ToggleGroupItem value="plus" aria-label="Add" className="w-10 font-mono text-lg">+</ToggleGroupItem>
-            <ToggleGroupItem value="minus" aria-label="Take away" className="w-10 font-mono text-lg">−</ToggleGroupItem>
+            <ToggleGroupItem value="plus" aria-label="Add" className="w-10 text-lg">+</ToggleGroupItem>
+            <ToggleGroupItem value="minus" aria-label="Take away" className="w-10 text-lg">−</ToggleGroupItem>
           </ToggleGroup>
-          <Input aria-label="How many" inputMode="numeric" className="font-mono" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} />
+          <Input aria-label="How many" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} />
         </div>
         <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="grid w-full grid-cols-3" value={unit} onValueChange={(v) => v && setUnit(v as Unit)} aria-label="Of what">
           <ToggleGroupItem value="days">Days</ToggleGroupItem>
@@ -101,9 +101,9 @@ export default function DateCalculator() {
             {added.error}
           </p>
         )}
-        <div className={cn('space-y-1 px-4 py-3', a ? 'bg-(--cat) text-(--cat-fg)' : 'border-2 border-dashed border-foreground/30 text-muted-foreground')}>
-          <p className="font-mono text-xs uppercase">{a?.weekday ?? 'Lands on'}</p>
-          <p className={cn(display, 'text-[clamp(1.5rem,4.5svh,2rem)] leading-none tracking-[-0.02em]')}>{a ? longDate(a.date) : '—'}</p>
+        <div className={cn('space-y-0.5 rounded-lg px-4 py-3', a ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground')}>
+          <p className="text-xs">{a?.weekday ?? 'Lands on'}</p>
+          <p className={cn(display, 'text-xl')}>{a ? longDate(a.date) : '—'}</p>
           {a && <p className="text-xs">{a.from_today === 0 ? 'Today' : a.from_today > 0 ? `In ${plural(a.from_today, 'day')}` : `${plural(-a.from_today, 'day')} ago`} · week {a.week}</p>}
         </div>
         <p className="mt-auto text-xs text-muted-foreground">A month on from the 31st stops at the month’s last day. Weekdays skip Saturdays and Sundays, but not public holidays.</p>

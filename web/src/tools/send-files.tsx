@@ -69,10 +69,10 @@ export default function SendFiles() {
             <ul className="min-h-0 divide-y overflow-y-auto border-b">
               {files.map((f) => (
                 <li key={f.name + f.size} data-file className="flex items-center gap-3 px-2 py-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-sm" title={f.name}>
+                  <span className="min-w-0 flex-1 truncate text-sm" title={f.name}>
                     {f.name}
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground">{formatBytes(f.size)}</span>
+                  <span className="text-xs text-muted-foreground">{formatBytes(f.size)}</span>
                   <Button variant="ghost" size="icon-xs" aria-label={`Remove ${f.name}`} disabled={sent !== null} onClick={() => setFiles(files.filter((x) => x !== f))}>
                     <X />
                   </Button>
@@ -99,7 +99,7 @@ export default function SendFiles() {
           <Head label="Downloads" />
           <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={String(views)} onValueChange={(v) => v && setViews(Number(v))} aria-label="Downloads">
             {OPENINGS.map((n) => (
-              <ToggleGroupItem key={n} value={String(n)} className="flex-1 font-mono">
+              <ToggleGroupItem key={n} value={String(n)} className="flex-1">
                 {n}
               </ToggleGroupItem>
             ))}

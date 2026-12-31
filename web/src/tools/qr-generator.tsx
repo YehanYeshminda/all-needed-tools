@@ -91,7 +91,7 @@ export default function QrGenerator() {
         <Head label="Preview">{format === 'png' ? `PNG · ${size} × ${size} px` : 'SVG · any size'}</Head>
         {/* A size container, so the square can be as big as the space's shorter side. */}
         <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
-          <div className="relative flex aspect-square w-[min(100cqw,100cqh)] items-center justify-center border-2 border-foreground bg-white">
+          <div className="relative flex aspect-square w-[min(100cqw,100cqh)] items-center justify-center bg-white shadow-md">
             {qr ? (
               <FadeImg src={qr.url} alt="Your QR code" className="size-full object-contain [image-rendering:pixelated]" />
             ) : (

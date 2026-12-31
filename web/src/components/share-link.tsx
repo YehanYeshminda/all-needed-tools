@@ -25,7 +25,7 @@ export function ShareLink({ link, expires, views }: { link: string; expires: Dat
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
-      <p className="bg-(--cat) px-3 py-2 text-sm text-(--cat-fg)">
+      <p className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
         Opens {views === 1 ? 'once' : `${views} times`}, until {formatWhen(expires)}. Then it's deleted.
       </p>
       <p className="text-xs text-muted-foreground">It was locked in your browser before it left. The key is the part of the link after #, which never reaches our server, so only people you give the whole link to can open it.</p>

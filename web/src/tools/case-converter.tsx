@@ -1,7 +1,7 @@
 import { ArrowUp, Check, Copy, Eraser, FileUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Head, useFitScreen, workbench } from '@/components/editorial'
+import { dropping, Head, useFitScreen, workbench } from '@/components/editorial'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAnswer, useLimits } from '@/lib/api'
@@ -61,7 +61,7 @@ export default function CaseConverter() {
       type="button"
       aria-pressed={pick === key}
       onClick={() => setPick(key)}
-      className={cn('truncate border-2 px-2.5 py-2 text-left font-mono text-sm', pick === key ? 'border-foreground bg-(--cat) font-semibold text-(--cat-fg)' : 'border-foreground/15 hover:border-foreground')}
+      className={cn('truncate rounded-md border px-2 py-2 text-left text-xs', pick === key ? 'border-ring bg-accent font-semibold text-accent-foreground' : 'bg-background hover:border-input')}
     >
       {label}
     </button>
@@ -70,7 +70,7 @@ export default function CaseConverter() {
 
   return (
     // Exactly a screen tall on wide screens: the text and the result on the left, the cases on the right.
-    <div ref={root} {...drop.props} className={cn(workbench, drop.over && 'ring-2 ring-primary ring-offset-8 ring-offset-background')}>
+    <div ref={root} {...drop.props} className={cn(workbench, drop.over && dropping)}>
       <section className="grid h-[min(85svh,44rem)] min-h-0 grid-cols-1 grid-rows-2 gap-5 lg:h-auto">
         <div className="flex min-h-0 flex-col gap-3">
           <Head label="Your text">
@@ -91,7 +91,7 @@ export default function CaseConverter() {
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </Head>
-          <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto border-2 border-foreground bg-muted/40 px-3 py-2 text-base leading-relaxed break-words whitespace-pre-wrap', !result && 'text-muted-foreground')}>
+          <output aria-live="polite" className={cn('min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background px-3 py-2 text-base leading-relaxed break-words whitespace-pre-wrap', !result && 'text-muted-foreground')}>
             {result || 'Your text appears here in the case you pick.'}
           </output>
           {error && (
