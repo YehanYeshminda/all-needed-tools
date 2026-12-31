@@ -17,6 +17,7 @@ use image::{
 };
 use fast_image_resize::{self as fir, ResizeAlg, ResizeOptions, Resizer};
 use oxipng::{BitDepth, ColorType, RGBA8, RawImage};
+use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -56,13 +57,15 @@ pub struct Params {
     quality: u8,
     /// Shrink so width ≤ this, keeping aspect ratio. Never enlarges.
     max_width: Option<u32>,
+    /// Pick the quality instead: the best that comes out no bigger than this many bytes.
+    max_bytes: Option<usize>,
 }
 
 fn default_quality() -> u8 {
     75
 }
 
-/// POST /api/image/compress?format=webp&quality=75&max_width=1920 — body is the raw image file.
+/// POST /api/image/compress?format=webp&quality=75&max_width=1920 (or max_bytes=500000) — body is the raw image file.
 pub async fn handler(Query(p): Query<Params>, body: Bytes) -> Response {
     run(move || compress(&body, &p)).await
 }
@@ -245,7 +248,7 @@ pub(crate) fn encode(img: &DynamicImage, format: Format, quality: u8) -> Result<
     match format {
         Format::Jpeg => encode_jpeg(img, quality, false),
         Format::Png => encode_png(img),
-        Format::Webp => encode_webp(img, quality),
+        Format::Webp => encode_webp(img, quality, false),
     }
 }
 
@@ -260,6 +263,12 @@ fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
     };
 
     let out_format = p.format.unwrap_or(default_out);
+    let same_file_type = in_format == Some(out_format.image_format());
+    if let Some(max) = p.max_bytes {
+        // Small enough already: exactly as it came.
+        let out = if same_file_type && !resized && input.len() <= max { input.to_vec() } else { fit_bytes(&img, out_format, max)? };
+        return Ok((out_format, out));
+    }
     let out = match out_format {
         // Only the compressor makes PNGs lossy; resizing, cropping and the rest keep them exact.
         Format::Png => encode_png_palette(&img, p.quality)?,
@@ -267,11 +276,76 @@ fn compress(input: &[u8], p: &Params) -> Result<(Format, Vec<u8>), String> {
     };
 
     // Re-encoding an already-optimized file can make it bigger: hand back the original instead.
-    let same_file_type = in_format == Some(out_format.image_format());
     if same_file_type && !resized && out.len() >= input.len() {
         return Ok((out_format, input.to_vec()));
     }
     Ok((out_format, out))
+}
+
+/// The best-looking file of at most `max` bytes. The picture keeps its size in pixels as long as a decent quality fits, and
+/// gives up pixels after that. If even a tiny one doesn't fit, that's what comes back.
+fn fit_bytes(img: &DynamicImage, format: Format, max: usize) -> Result<Vec<u8>, String> {
+    let mut scale = 1.0;
+    loop {
+        let side = |v: u32| ((v as f64 * scale).round() as u32).max(1);
+        let small = (scale < 1.0).then(|| resized(img, side(img.width()), side(img.height()), fir::FilterType::Lanczos3));
+        let img = small.as_ref().unwrap_or(img);
+        let (out, size) = match format {
+            // A PNG has no quality to turn down, only colours: 256, or all of them where there's room for that.
+            Format::Png => {
+                let out = encode_png_palette(img, 75)?;
+                let size = out.len();
+                let exact = if scale == 1.0 && size * 3 / 2 < max { Some(encode_png(img)?).filter(|o| o.len() <= max) } else { None };
+                (exact.or(Some(out)), size)
+            }
+            _ => best_quality(img, format, max)?,
+        };
+        let tiny = img.width().max(img.height()) <= 32;
+        match out {
+            Some(out) if out.len() <= max || tiny => return Ok(out),
+            None if tiny => return encode(img, format, WORST),
+            // Size goes by the number of pixels, near enough. Smaller pictures hold more detail in each, so aim a bit lower.
+            _ => scale *= (max as f64 / size as f64).sqrt().clamp(0.05, 1.0) * 0.95,
+        }
+    }
+}
+
+/// The qualities `max_bytes` picks from: past 90 files grow a lot and look no better, under 50 fewer pixels look better.
+const BEST: u8 = 90;
+const WORST: u8 = 50;
+
+/// The picture at the highest quality that fits in `max` bytes, if any does, and about what it takes at a middling one.
+/// Quick encodes (a tenth of the time) find the quality; the thorough one is only run on what they suggest.
+fn best_quality(img: &DynamicImage, format: Format, max: usize) -> Result<(Option<Vec<u8>>, usize), String> {
+    // Quick sizes at every tenth quality, side by side. Between two of them, size climbs by a steady factor.
+    let tenths: Vec<u8> = (WORST..=BEST).step_by(10).collect();
+    let together = at_once(img.width() as f64 * img.height() as f64 * 8.0);
+    let sizes: Vec<f64> = tenths.chunks(together).flat_map(|some| some.par_iter().map(|&q| encode_quick(img, format, q).map(|o| o.len() as f64)).collect::<Vec<_>>()).collect::<Result<_, _>>()?;
+    let quick = |q: u8| {
+        let (i, part) = ((q - WORST) as usize / 10, ((q - WORST) % 10) as f64 / 10.0);
+        sizes[i] * (sizes[(i + 1).min(sizes.len() - 1)] / sizes[i]).powf(part)
+    };
+    let mut ratio = 0.8; // how much smaller the thorough encoding is: a guess until there's one to measure
+    let mut best: Option<Vec<u8>> = None;
+    let mut tried = Vec::new();
+    // Each go corrects the ratio, so the second is usually within a percent or two.
+    while tried.len() < 4 && quick(WORST) * 0.7 <= max as f64 {
+        let q = (WORST..=BEST).rev().find(|&q| quick(q) * ratio <= max as f64).unwrap_or(WORST);
+        if tried.contains(&q) {
+            break;
+        }
+        tried.push(q);
+        let out = encode(img, format, q)?;
+        ratio = out.len() as f64 / quick(q);
+        if out.len() <= max && best.as_ref().is_none_or(|b| b.len() < out.len()) {
+            let close = q == BEST || out.len() as f64 > max as f64 * 0.93;
+            best = Some(out);
+            if close {
+                break;
+            }
+        }
+    }
+    Ok((best, (quick(70) * ratio) as usize))
 }
 
 fn decode_err(e: ImageError) -> String {
@@ -281,12 +355,13 @@ fn decode_err(e: ImageError) -> String {
     }
 }
 
-/// Like `encode`, but JPEGs skip mozjpeg's slow search for the smallest file. Measured on a 12-megapixel photo: 0.2 s instead
+/// Like `encode`, but skips the slow search for the smallest file. Measured on a 12-megapixel photo: 0.2 s instead
 /// of 2.2 s, looks the same, about a fifth bigger. For tools that redraw the picture as you work, not the compressor.
 pub(crate) fn encode_quick(img: &DynamicImage, format: Format, quality: u8) -> Result<Vec<u8>, String> {
     match format {
         Format::Jpeg => encode_jpeg(img, quality.clamp(1, 100) as f32, true),
-        _ => encode(img, format, quality),
+        Format::Webp => encode_webp(img, quality.clamp(1, 100) as f32, true),
+        Format::Png => encode_png(img),
     }
 }
 
@@ -376,7 +451,7 @@ fn few_colors(img: &DynamicImage, cap: usize) -> bool {
     })
 }
 
-fn encode_webp(img: &DynamicImage, quality: f32) -> Result<Vec<u8>, String> {
+fn encode_webp(img: &DynamicImage, quality: f32, quick: bool) -> Result<Vec<u8>, String> {
     if img.width() > MAX_SIDE || img.height() > MAX_SIDE {
         return Err(format!("WebP pictures can be at most {MAX_SIDE} pixels a side, and this one is {} × {}. Make it smaller, or pick another format.", img.width(), img.height()));
     }
@@ -390,7 +465,7 @@ fn encode_webp(img: &DynamicImage, quality: f32) -> Result<Vec<u8>, String> {
     };
     let mut config = WebPConfig::new().map_err(|_| "Could not set up the WebP encoder.")?;
     config.quality = quality;
-    config.method = 6; // libwebp's slowest, most thorough search: ~4% smaller photos for ~30% more time
+    config.method = if quick { 1 } else { 6 }; // 6 is libwebp's most thorough search: ~4% smaller photos for ~30% more time than its usual 4
     let encode = |config: &WebPConfig| encoder.encode_advanced(config).map(|m| m.to_vec()).map_err(|e| format!("Could not write WebP: {e:?}"));
     let lossy = encode(&config)?;
     // Screenshots, logos and other graphics (few colours) often come out smaller lossless, and then lose nothing:
@@ -419,7 +494,7 @@ pub(crate) mod tests {
     }
 
     fn params(format: Option<Format>, max_width: Option<u32>) -> Params {
-        Params { format, quality: 75, max_width }
+        Params { format, quality: 75, max_width, max_bytes: None }
     }
 
     #[test]
@@ -480,6 +555,36 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn hits_a_size_keeping_the_pixels_while_it_can() {
+        // Soft shapes with some grain, like a photo.
+        let src = RgbImage::from_fn(900, 600, |x, y| {
+            let soft = |f: f32| ((x as f32 * f).sin() * (y as f32 * f * 0.7).cos() * 90.0 + 128.0) as u8;
+            let grain = (scramble(y * 900 + x) % 14) as u8;
+            Rgb([soft(0.02) + grain, soft(0.05) + grain, soft(0.09) + grain])
+        });
+        let input = png_bytes(DynamicImage::ImageRgb8(src));
+        let at = |format, max| {
+            let (_, out) = compress(&input, &Params { max_bytes: Some(max), ..params(Some(format), None) }).unwrap();
+            let width = image::load_from_memory(&out).unwrap().width();
+            (out.len(), width)
+        };
+        for format in [Format::Jpeg, Format::Webp] {
+            let full = compress(&input, &params(Some(format), None)).unwrap().1.len();
+            // Room for about the usual quality: every pixel kept, and the room used.
+            let (size, width) = at(format, full);
+            assert!(size <= full && size * 10 >= full * 8 && width == 900, "{size} of {full}, {width} wide");
+            // Far too little room: fewer pixels, still within it.
+            let (size, width) = at(format, full / 12);
+            assert!(size <= full / 12 && size * 2 >= full / 12 && width < 900, "{size} of {}, {width} wide", full / 12);
+        }
+        let (size, width) = at(Format::Png, 60_000);
+        assert!(size <= 60_000 && size > 30_000 && width < 900, "{size}, {width} wide");
+        // Already small enough: the same bytes back. Impossible: a tiny picture, not an endless search.
+        assert_eq!(compress(&input, &Params { max_bytes: Some(input.len()), ..params(None, None) }).unwrap().1, input);
+        assert!(at(Format::Jpeg, 0).1 <= 32);
+    }
+
+    #[test]
     fn resizes_to_one_side_or_a_box() {
         let input = png_bytes(DynamicImage::ImageRgb8(RgbImage::from_fn(400, 200, |x, _| Rgb([(x % 256) as u8, 0, 0]))));
         let size = |width, height, fit| {
@@ -507,7 +612,7 @@ pub(crate) mod tests {
 
     #[test]
     fn palettes_photos_keeps_graphics_exact_and_writes_grey_as_grey() {
-        let at = |input: &[u8], format, quality| compress(input, &Params { format: Some(format), quality, max_width: None }).unwrap().1;
+        let at = |input: &[u8], format, quality| compress(input, &Params { format: Some(format), quality, max_width: None, max_bytes: None }).unwrap().1;
         let has = |bytes: &[u8], chunk: &[u8]| bytes.windows(4).any(|w| w == chunk);
         // Noise stands in for a photo: thousands of colours, and a transparent left half.
         let noise = RgbaImage::from_fn(300, 200, |x, y| {

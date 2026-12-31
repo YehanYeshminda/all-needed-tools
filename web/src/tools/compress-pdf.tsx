@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/dropzone'
 import { display, dropping, Figure, Head, useFitScreen, workbench } from '@/components/editorial'
+import { limitName, SizeLimit } from '@/components/size-limit'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -26,8 +27,11 @@ export default function CompressPdf() {
   const limits = useLimits()
   const [file, setFile] = useState<File | null>(null)
   const [level, setLevel] = useState<Level>('balanced')
-  // What each level tried gave (the smaller PDF, or why it failed), so switching back is instant.
-  const [results, setResults] = useState<Partial<Record<Level, Blob | string>>>({})
+  const [bySize, setBySize] = useState(false) // aim for a file size instead of a level
+  const [max, setMax] = useState(5_000_000)
+  const want = bySize ? `max_bytes=${max}` : `level=${level}`
+  // What each level or size tried gave (the smaller PDF, or why it failed), so switching back is instant.
+  const [results, setResults] = useState<Partial<Record<string, Blob | string>>>({})
   const [sent, setSent] = useState(0)
   const root = useRef<HTMLDivElement>(null)
   useFitScreen(root, !!file)
@@ -44,8 +48,8 @@ export default function CompressPdf() {
   useIncomingFiles(open)
   const drop = useDropTarget(open)
 
-  // Compressed as soon as a file or level is picked.
-  const outcome = results[level]
+  // Compressed as soon as a file, level or size is picked.
+  const outcome = results[want]
   const done = outcome instanceof Blob ? outcome : undefined
   const error = typeof outcome === 'string' ? outcome : ''
   const busy = !!file && outcome === undefined
@@ -53,14 +57,14 @@ export default function CompressPdf() {
     if (!file || outcome !== undefined) return
     const ctrl = new AbortController()
     const settle = (value: Blob | string) => {
-      setResults((r) => ({ ...r, [level]: value }))
+      setResults((r) => ({ ...r, [want]: value }))
       setSent(0)
     }
-    upload(`/api/pdf/compress?level=${level}`, file, { signal: ctrl.signal, onProgress: setSent })
+    upload(`/api/pdf/compress?${want}`, file, { signal: ctrl.signal, onProgress: setSent })
       .then(settle)
       .catch((e) => !isAbort(e) && settle((e as Error).message))
     return () => ctrl.abort()
-  }, [file, level, outcome])
+  }, [file, want, outcome])
 
   useGSAP(() => void (done && stamp('[data-anim="download"]')), { dependencies: [done], scope: root })
 
@@ -69,6 +73,7 @@ export default function CompressPdf() {
   // Anything short of nothing left stays under 100%.
   const saved = done ? Math.min(99, Math.round((1 - done.size / file.size) * 100)) : 0
   const smaller = !!done && done.size < file.size
+  const over = bySize && !!done && done.size > max // it can't get that small
   const name = `${file.name.replace(/\.pdf$/i, '')}-compressed.pdf`
 
   const bar = (label: string, size: number | null, tone: string) => (
@@ -95,13 +100,15 @@ export default function CompressPdf() {
         {/* How it went, over the two sizes; as tall whatever it says, so the bars stay put. */}
         <div className="flex min-h-14 flex-col justify-end">
           {busy ? (
-            <UploadProgress sent={sent} working="Shrinking the pictures…" />
+            <UploadProgress sent={sent} working={bySize ? 'Finding the sharpest that fits…' : 'Shrinking the pictures…'} />
           ) : error ? (
             <p role="alert" className="text-destructive">
               {error}
             </p>
           ) : done && !smaller ? (
-            <p className="text-muted-foreground">This PDF is already as small as this level can make it. Try Strong, or it may have no pictures to shrink.</p>
+            <p className="text-muted-foreground">
+              {!bySize ? 'This PDF is already as small as this level can make it. Try Strong, or it may have no pictures to shrink.' : over ? 'This PDF can’t be made smaller: it has no pictures to shrink.' : `This PDF is already under ${limitName(max)}, so it’s fine as it is.`}
+            </p>
           ) : (
             <p className={cn(display, 'text-4xl leading-none tabular-nums')}>{saved}% smaller</p>
           )}
@@ -114,14 +121,33 @@ export default function CompressPdf() {
 
       <aside className="flex min-h-0 flex-col gap-5 lg:overflow-y-auto">
         <section className="space-y-3">
-          <Head label="Compression" />
-          <Field className="gap-1.5">
-            <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={level} onValueChange={(v) => v && setLevel(v as Level)} aria-label="Compression">
-              <ToggleGroupItem value="light" className="flex-1">Light</ToggleGroupItem>
-              <ToggleGroupItem value="balanced" className="flex-1">Balanced</ToggleGroupItem>
-              <ToggleGroupItem value="strong" className="flex-1">Strong</ToggleGroupItem>
+          <Head label="Aim for" />
+          <Field className="gap-2.5">
+            <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={bySize ? 'size' : 'level'} onValueChange={(v) => v && setBySize(v === 'size')} aria-label="Aim for">
+              <ToggleGroupItem value="level" className="flex-1">Level</ToggleGroupItem>
+              <ToggleGroupItem value="size" className="flex-1">File size</ToggleGroupItem>
             </ToggleGroup>
-            <FieldDescription className="text-xs">{LEVEL_HINT[level]}</FieldDescription>
+            {bySize ? (
+              <>
+                <SizeLimit value={max} onChange={setMax} />
+                {over && smaller ? (
+                  <p role="status" className="text-sm">
+                    It can’t get under {limitName(max)} and stay readable. This is the smallest: {formatBytes(done.size)}.
+                  </p>
+                ) : (
+                  <FieldDescription className="text-xs">It stays under this, with the pictures as sharp as fits.</FieldDescription>
+                )}
+              </>
+            ) : (
+              <>
+                <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={level} onValueChange={(v) => v && setLevel(v as Level)} aria-label="Compression">
+                  <ToggleGroupItem value="light" className="flex-1">Light</ToggleGroupItem>
+                  <ToggleGroupItem value="balanced" className="flex-1">Balanced</ToggleGroupItem>
+                  <ToggleGroupItem value="strong" className="flex-1">Strong</ToggleGroupItem>
+                </ToggleGroup>
+                <FieldDescription className="text-xs">{LEVEL_HINT[level]}</FieldDescription>
+              </>
+            )}
           </Field>
         </section>
 

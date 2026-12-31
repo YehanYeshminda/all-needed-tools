@@ -245,25 +245,80 @@ enum Level {
 pub struct CompressParams {
     #[serde(default)]
     level: Level,
+    /// Pick the level instead: the gentlest that comes out no bigger than this many bytes.
+    max_bytes: Option<usize>,
 }
 
-/// POST /api/pdf/compress?level=balanced — body is one PDF. Responds with it made smaller, or as it was if it can't be.
+/// POST /api/pdf/compress?level=balanced (or max_bytes=5000000) — body is one PDF. Responds with it made smaller, or as it
+/// was if it can't be. One that can't get under `max_bytes` comes back as small as it gets.
 pub async fn compress_handler(Query(p): Query<CompressParams>, body: Bytes) -> Response {
-    pdf_response(blocking(move || compress(&body, p.level)).await)
+    pdf_response(blocking(move || p.max_bytes.map_or_else(|| compress(&body, p.level), |max| compress_to(&body, max))).await)
+}
+
+/// How far pictures are brought down: to `dpi` at the biggest size they're drawn on a page (Acrobat's "standard" is 150),
+/// and never past `max_side` pixels either way, which also covers pictures drawn somewhere this can't follow.
+#[derive(Clone, Copy)]
+struct Squeeze {
+    dpi: f32,
+    max_side: u32,
+    quality: u8,
+    /// JPEGs a fifth bigger, in a fraction of the time: for finding out, not for keeping.
+    quick: bool,
 }
 
 fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
-    // Pictures come down to `dpi` at the biggest size they're drawn on a page (Acrobat's "standard" is 150), and never
-    // past `max_side` pixels either way, which also covers pictures drawn somewhere this can't follow.
     let (dpi, max_side, quality) = match level {
         Level::Light => (200.0, 2400, 80),
         Level::Balanced => (150.0, 1600, 68),
         Level::Strong => (100.0, 1000, 50),
     };
+    let doc = tidy(bytes)?;
+    let out = squeeze(&doc, &drawn_sizes(&doc), Squeeze { dpi, max_side, quality, quick: false })?;
+    Ok(if out.len() < bytes.len() { out } else { bytes.to_vec() })
+}
+
+/// The PDF squeezed as gently as fits in `max` bytes, over 13 steps from print quality down to barely readable.
+fn compress_to(bytes: &[u8], max: usize) -> Result<Vec<u8>, String> {
+    const LAST: u8 = 12;
+    if bytes.len() <= max {
+        return Ok(bytes.to_vec());
+    }
+    let doc = tidy(bytes)?;
+    let drawn = drawn_sizes(&doc);
+    let at = |step: u8, quick: bool| {
+        let t = step as f32 / LAST as f32;
+        let dpi = 300.0 * 0.24f32.powf(t); // 300 to 72
+        squeeze(&doc, &drawn, Squeeze { dpi, max_side: (dpi * 12.0) as u32, quality: (88.0 - 48.0 * t) as u8, quick })
+    };
+    // Quick tries, which come out about a fifth too big, find about where to look by halving.
+    let (mut low, mut high) = (0, LAST);
+    while low < high {
+        let step = (low + high) / 2;
+        if at(step, true)?.len() as f64 * 0.8 <= max as f64 { high = step } else { low = step + 1 }
+    }
+    // Then properly: harsher until it fits, or one step gentler if there's room for it.
+    let mut step = low;
+    let mut out = at(step, false)?;
+    while out.len() > max && step < LAST {
+        step += 1;
+        out = at(step, false)?;
+    }
+    if step == low && step > 0 && out.len() * 6 / 5 < max {
+        out = Some(at(step - 1, false)?).filter(|gentler| gentler.len() <= max).unwrap_or(out);
+    }
+    Ok(if out.len() < bytes.len() { out } else { bytes.to_vec() })
+}
+
+/// The PDF without what nobody sees or what's in it twice.
+fn tidy(bytes: &[u8]) -> Result<Document, String> {
     let mut doc = load("This file", bytes)?;
     drop_hidden_extras(&mut doc);
     merge_duplicates(&mut doc);
-    let drawn = drawn_sizes(&doc);
+    Ok(doc)
+}
+
+/// The PDF saved with its pictures brought down. `drawn` is how big each shows, from `drawn_sizes`.
+fn squeeze(doc: &Document, drawn: &HashMap<ObjectId, (f32, f32)>, to: Squeeze) -> Result<Vec<u8>, String> {
     // Soft masks (transparency) stay as they are: JPEG would fringe their edges.
     let masks: HashSet<ObjectId> = doc.objects.values().filter_map(|o| o.as_stream().ok()?.dict.get(b"SMask").ok()?.as_reference().ok()).collect();
     let pictures: Vec<(ObjectId, &Stream)> = doc
@@ -281,7 +336,7 @@ fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
                 s.spawn(|| {
                     let mut done = Vec::new();
                     while let Some(&(id, stream)) = pictures.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        done.extend(shrink(&doc, stream, drawn.get(&id).copied(), dpi, max_side, quality).map(|new| (id, new)));
+                        done.extend(shrink(doc, stream, drawn.get(&id).copied(), to).map(|new| (id, new)));
                     }
                     done
                 })
@@ -289,6 +344,7 @@ fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
             .collect();
         workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
     });
+    let mut doc = doc.clone();
     for (id, stream) in smaller {
         doc.objects.insert(id, Object::Stream(stream));
     }
@@ -297,11 +353,11 @@ fn compress(bytes: &[u8], level: Level) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     // Object streams pack the many small objects (fonts, page dictionaries) together, compressed.
     doc.save_modern(&mut out).map_err(|e| e.to_string())?;
-    Ok(if out.len() < bytes.len() { out } else { bytes.to_vec() })
+    Ok(out)
 }
 
 /// The picture as a smaller JPEG, or None to leave it as it is. `drawn` is its biggest size on a page, in inches.
-fn shrink(doc: &Document, s: &Stream, drawn: Option<(f32, f32)>, dpi: f32, max_side: u32, quality: u8) -> Option<Stream> {
+fn shrink(doc: &Document, s: &Stream, drawn: Option<(f32, f32)>, Squeeze { dpi, max_side, quality, quick }: Squeeze) -> Option<Stream> {
     let d = &s.dict;
     let int = |key: &[u8]| doc.dereference(d.get(key).ok()?).ok()?.1.as_i64().ok();
     let (w, h) = (u32::try_from(int(b"Width")?).ok()?, u32::try_from(int(b"Height")?).ok()?);
@@ -340,7 +396,8 @@ fn shrink(doc: &Document, s: &Stream, drawn: Option<(f32, f32)>, dpi: f32, max_s
     } else {
         img
     };
-    let jpeg = img::encode(&img, img::Format::Jpeg, quality).ok()?;
+    let encode = if quick { img::encode_quick } else { img::encode };
+    let jpeg = encode(&img, img::Format::Jpeg, quality).ok()?;
     if jpeg.len() > s.content.len() * 9 / 10 {
         return None; // not worth the lost quality
     }
@@ -902,6 +959,12 @@ mod tests {
         // Nothing to gain: the same bytes back.
         let tiny = pdf(&[(612.0, 792.0, 0)]);
         assert_eq!(compress(&tiny, Level::Strong).unwrap(), tiny);
+        // To a size: within it but not far below, untouched if it fits already, and as small as it gets if it can't.
+        let max = smaller.len() * 2;
+        let fitted = compress_to(&original, max).unwrap().len();
+        assert!(fitted <= max && fitted > max / 2, "{fitted} of {max}");
+        assert_eq!(compress_to(&original, original.len()).unwrap(), original);
+        assert!(compress_to(&original, 100).unwrap().len() <= smaller.len());
     }
 
     #[test]

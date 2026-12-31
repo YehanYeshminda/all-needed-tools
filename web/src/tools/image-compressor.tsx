@@ -6,6 +6,7 @@ import { CountUp } from '@/components/count-up'
 import { Dropzone } from '@/components/dropzone'
 import { dropping, Figure, fitHeight, fitPreview, Head, useFitScreen, workbench } from '@/components/editorial'
 import { FadeImg } from '@/components/fade-img'
+import { limitName, SizeLimit } from '@/components/size-limit'
 import { UploadProgress } from '@/components/upload-progress'
 import { passOn, saveAs, UseIn } from '@/components/use-in'
 import { Button } from '@/components/ui/button'
@@ -24,15 +25,25 @@ import { cn, formatBytes } from '@/lib/utils'
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const PARALLEL = 3 // the server runs 4 compressions at once
 
-type Opts = Settings['image']
+/** With `maxBytes`, the server picks the best quality that fits in it instead of using `quality`. */
+type Opts = Settings['image'] & { maxBytes?: number }
 /** `own` is set when this image has its own output settings instead of the shared ones. */
 type Item = { id: string; file: File; url: string; own?: Opts }
-type Result = { url: string; size: number; ext: string; blob: Blob }
+/** `pixels` is only there when aiming for a size: width and height before and after, as it may take fewer to fit. */
+type Result = { url: string; size: number; ext: string; blob: Blob; pixels?: [number, number][] }
 /** One compression of an item. `sig` is the settings it was made with, so changing a setting redoes it. */
 type Job = { sig: string; status: 'working' | 'done' | 'error'; sent: number; result?: Result; error?: string }
 
 const outName = (file: File, ext: string) => `${file.name.replace(/\.[^.]+$/, '')}-compressed.${ext}`
-const sigOf = (o: Opts) => `${o.format}|${o.quality}|${o.maxWidth}`
+const sigOf = (o: Opts) => `${o.format}|${o.maxBytes ? `under ${o.maxBytes}` : o.quality}|${o.maxWidth}`
+
+const pixelsOf = (url: string) =>
+  new Promise<[number, number]>((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve([img.naturalWidth, img.naturalHeight])
+    img.onerror = reject
+    img.src = url
+  })
 
 export default function ImageCompressor() {
   const limits = useLimits()
@@ -100,7 +111,7 @@ export default function ImageCompressor() {
         const item = queue.shift()
         if (!item) return
         const o = optsOf(item)
-        const params = new URLSearchParams({ quality: String(o.quality) })
+        const params = new URLSearchParams(o.maxBytes ? { max_bytes: String(o.maxBytes) } : { quality: String(o.quality) })
         if (o.format !== 'same') params.set('format', o.format)
         if (o.maxWidth !== 'original') params.set('max_width', o.maxWidth)
         try {
@@ -108,8 +119,10 @@ export default function ImageCompressor() {
             signal: ctrl.signal,
             onProgress: (sent) => patch(item.id, { sent }),
           })
-          if (ctrl.signal.aborted) return // finished just as the run was replaced
-          const result = { url: URL.createObjectURL(blob), size: blob.size, ext: EXT[blob.type] ?? 'img', blob }
+          const url = URL.createObjectURL(blob)
+          const pixels = o.maxBytes ? await Promise.all([item.url, url].map(pixelsOf)).catch(() => undefined) : undefined
+          if (ctrl.signal.aborted) return URL.revokeObjectURL(url)
+          const result = { url, size: blob.size, ext: EXT[blob.type] ?? 'img', blob, pixels }
           patch(item.id, { status: 'done', result, error: undefined })
         } catch (e) {
           if (!isAbort(e)) patch(item.id, { status: 'error', error: (e as Error).message, result: undefined })
@@ -141,6 +154,7 @@ export default function ImageCompressor() {
   const current = items.find((i) => i.id === selected) ?? items[0]
   const job = current && jobs[current.id]
   const result = job?.result
+  const ready = job?.status === 'done' ? result : undefined // to save: not the old one while its replacement is being made
 
   // Each new result of the image on stage: its figure pops and the download button gets the stamp.
   // A finished batch stamps the ZIP button.
@@ -178,6 +192,14 @@ export default function ImageCompressor() {
   const after = batch ? done.reduce((s, i) => s + jobs[i.id].result!.size, 0) : (result?.size ?? 0)
   const has = batch ? done.length > 0 : !!result
   const saved = has && before ? Math.round((1 - after / before) * 100) : 0
+  // The image on stage lost pixels to fit, beyond any max width asked for.
+  const { maxWidth, maxBytes } = optsOf(current)
+  const [was, now] = result?.pixels ?? []
+  const shrunk = !!now && now[0] < Math.min(was[0], maxWidth === 'original' ? Infinity : Number(maxWidth)) && job?.status === 'done'
+  const px = (p: number[]) => p.map((v) => v.toLocaleString()).join(' × ')
+  const note = shrunk
+    ? `${batch ? `Image ${n} is` : 'It’s'} now ${px(now)} pixels instead of ${px(was)}: that’s what fits in ${limitName(maxBytes!)}.${result!.ext === 'png' ? ' As JPEG or WebP it could keep more.' : ''}`
+    : `${batch && !editing ? 'Each image stays' : 'It stays'} under this, at the best quality that fits.`
   const savedOf = (i: Item) => (jobs[i.id]?.result ? Math.round((1 - jobs[i.id].result!.size / i.file.size) * 100) : 0)
 
   async function zipAll(hand: typeof saveAs) {
@@ -241,9 +263,9 @@ export default function ImageCompressor() {
               <span className="hidden shrink-0 tabular-nums sm:inline">
                 {formatBytes(current.file.size)} → {result ? formatBytes(result.size) : '…'}
               </span>
-              <Button variant="outline" size="icon-xs" disabled={!result} asChild={!!result} aria-label={`Download ${current.file.name}`} className="shrink-0 text-foreground">
-                {result ? (
-                  <a href={result.url} download={outName(current.file, result.ext)}>
+              <Button variant="outline" size="icon-xs" disabled={!ready} asChild={!!ready} aria-label={`Download ${current.file.name}`} className="shrink-0 text-foreground">
+                {ready ? (
+                  <a href={ready.url} download={outName(current.file, ready.ext)}>
                     <Download />
                   </a>
                 ) : (
@@ -298,7 +320,7 @@ export default function ImageCompressor() {
             label={
               <>
                 {/* A change of format can make a file bigger (a photo as PNG): say so instead of "optimal". */}
-                {!has ? (working ? 'Working…' : 'No result') : saved > 0 ? 'Saved' : saved < 0 ? 'Bigger' : 'Already optimal'}
+                {!has ? (working ? 'Working…' : 'No result') : saved > 0 ? 'Saved' : saved < 0 ? 'Bigger' : shown.maxBytes ? 'Small enough already' : 'Already optimal'}
                 {batch && has && (
                   <>
                     <br />
@@ -324,20 +346,13 @@ export default function ImageCompressor() {
                 {working ? `Compressing ${finished} of ${items.length}…` : `Download all (${done.length}) as ZIP`}
               </Button>
             </UseIn>
-          ) : result ? (
-            <UseIn onClick={() => passOn(outName(current.file, result.ext), result.blob)}>
-              <Button data-anim="download" className="w-full" asChild>
-                <a href={result.url} download={outName(current.file, result.ext)}>
-                  <Download />
-                  Download {result.ext.toUpperCase()}
-                </a>
+          ) : (
+            <UseIn disabled={!ready} onClick={() => ready && passOn(outName(current.file, ready.ext), ready.blob)}>
+              <Button data-anim="download" className="w-full" disabled={!ready} onClick={() => ready && saveAs(outName(current.file, ready.ext), ready.blob)}>
+                <Download />
+                Download {result?.ext.toUpperCase()}
               </Button>
             </UseIn>
-          ) : (
-            <Button className="w-full" disabled>
-              <Download />
-              Download
-            </Button>
           )}
         </section>
 
@@ -365,7 +380,7 @@ export default function ImageCompressor() {
               </p>
             </div>
           )}
-          <OutputSettings value={shown} onChange={editing ? (o) => setOwn(current.id, o) : setOpts} />
+          <OutputSettings note={note} value={shown} onChange={editing ? (o) => setOwn(current.id, o) : setOpts} />
         </section>
 
         {/* With several images these live in the strip. */}
@@ -400,9 +415,11 @@ const formatHint: Record<Opts['format'], string> = {
   webp: 'Usually the smallest. Works in modern browsers.',
 }
 
-/** Format, quality and max width, stacked tight enough to fit beside the preview. */
-function OutputSettings({ value, onChange }: { value: Opts; onChange: (o: Opts) => void }) {
+/** Format, quality (or the size to stay under, with a note on how that went) and max width, stacked tight enough to fit
+ * beside the preview. */
+function OutputSettings({ value, onChange, note }: { value: Opts; onChange: (o: Opts) => void; note: string }) {
   const id = useId()
+  const [limit, setLimit] = useState(1_000_000) // the last one typed, for switching back to it
   // The slider moves freely; the setting (and a new compression) only changes when it's let go.
   const [draft, setDraft] = useState<number>()
   const set = (change: Partial<Opts>) => onChange({ ...value, ...change })
@@ -419,21 +436,31 @@ function OutputSettings({ value, onChange }: { value: Opts; onChange: (o: Opts) 
         <FieldDescription className="text-xs">{formatHint[value.format]}</FieldDescription>
       </Field>
       <Field className="gap-2.5">
-        <div className="flex items-center justify-between">
-          <FieldLabel>Quality</FieldLabel>
-          <span className="text-sm tabular-nums text-muted-foreground" title="70–80 looks the same as the original for most photos.">
-            {draft ?? value.quality}
-          </span>
-        </div>
-        <Slider
-          min={1}
-          max={100}
-          step={1}
-          value={[draft ?? value.quality]}
-          onValueChange={([v]) => setDraft(v)}
-          onValueCommit={([v]) => (setDraft(undefined), set({ quality: v }))}
-          aria-label="Quality"
-        />
+        <FieldLabel>Aim for</FieldLabel>
+        <ToggleGroup type="single" variant="outline" spacing={0} size="sm" className="w-full" value={value.maxBytes ? 'size' : 'quality'} onValueChange={(v) => v && set({ maxBytes: v === 'size' ? limit : undefined })} aria-label="Aim for">
+          <ToggleGroupItem value="quality" className="flex-1">Quality</ToggleGroupItem>
+          <ToggleGroupItem value="size" className="flex-1">File size</ToggleGroupItem>
+        </ToggleGroup>
+        {value.maxBytes ? (
+          <>
+            <SizeLimit value={value.maxBytes} onChange={(maxBytes) => (setLimit(maxBytes), set({ maxBytes }))} />
+            <FieldDescription className="text-xs">{note}</FieldDescription>
+          </>
+        ) : (
+          <div className="flex h-8 items-center gap-3" title="70–80 looks the same as the original for most photos.">
+            <Slider
+              min={1}
+              max={100}
+              step={1}
+              value={[draft ?? value.quality]}
+              onValueChange={([v]) => setDraft(v)}
+              onValueCommit={([v]) => (setDraft(undefined), set({ quality: v }))}
+              aria-label="Quality"
+              className="flex-1"
+            />
+            <span className="w-7 text-right text-sm tabular-nums text-muted-foreground">{draft ?? value.quality}</span>
+          </div>
+        )}
       </Field>
       <Field className="gap-1.5">
         <FieldLabel htmlFor={id}>Max width</FieldLabel>
@@ -520,7 +547,7 @@ function Tile({ n, item, job, saved, selected, onSelect, onRemove }: TileProps) 
           <span className={cn(chip, 'bg-background/90 text-destructive')}>Failed</span>
         ) : result ? (
           <span data-anim="saved" className={cn(chip, 'origin-bottom-left', saved > 0 ? 'bg-primary text-primary-foreground' : 'bg-background/90 text-foreground')}>
-            {saved > 0 ? `−${saved}%` : saved < 0 ? `+${-saved}%` : 'Optimal'}
+            {saved > 0 ? `−${saved}%` : saved < 0 ? `+${-saved}%` : result.pixels ? 'Fits' : 'Optimal'}
           </span>
         ) : null}
       </button>
